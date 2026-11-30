@@ -83,6 +83,7 @@ import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.ui.components.Board
 import id.branchworld.game.ui.legacy.label
 import id.branchworld.game.ui.world.hud.label
+import id.branchworld.game.ui.world.title
 import id.branchworld.game.ui.world.inspector.description
 import id.branchworld.game.ui.world.inspector.label
 import id.branchworld.game.ui.world.timeline.TimelineScrubber
@@ -116,10 +117,10 @@ internal fun ComparisonHeader(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showBranchPickers) {
-                BranchPicker(stringResource(Res.string.comparison_left, view.left.name), order, view.left.id, view.right.id) {
+                BranchPicker(stringResource(Res.string.comparison_left, view.left.title()), order, view.left.id, view.right.id) {
                     island.selectComparison(it, view.right.id)
                 }
-                BranchPicker(stringResource(Res.string.comparison_right, view.right.name), order, view.right.id, view.left.id) {
+                BranchPicker(stringResource(Res.string.comparison_right, view.right.title()), order, view.right.id, view.left.id) {
                     island.selectComparison(view.left.id, it)
                 }
             }
@@ -134,8 +135,8 @@ internal fun ComparisonHeader(
             }
             val side = if (view.showRight) view.right else view.left
             Text(if (diagnostics || island.key.rules < ShapingRulesVersion) {
-                stringResource(Res.string.comparison_viewing, side.name, view.pair.tick.toString())
-            } else stringResource(Res.string.shape_compare_viewing, side.name))
+                stringResource(Res.string.comparison_viewing, side.title(), view.pair.tick.toString())
+            } else stringResource(Res.string.shape_compare_viewing, side.title()))
         }
     }
 }
@@ -153,7 +154,7 @@ internal fun BranchPicker(
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(branch.name)
+                            Text(branch.title())
                             if (showTicks) Text(
                                 stringResource(Res.string.timeline_range, branch.start.toString(), branch.head.toString()),
                                 style = MaterialTheme.typography.bodySmall,
@@ -176,8 +177,8 @@ internal fun ComparisonOverlay(view: ComparisonView, modifier: Modifier = Modifi
     val message = when {
         view.range.isEmpty() -> {
             val earlier = if (view.left.head < view.right.head) view.left else view.right
-            if (diagnostics) stringResource(Res.string.comparison_disjoint, earlier.name, view.range.first.toString())
-            else stringResource(Res.string.shape_compare_disjoint, earlier.name)
+            if (diagnostics) stringResource(Res.string.comparison_disjoint, earlier.title(), view.range.first.toString())
+            else stringResource(Res.string.shape_compare_disjoint, earlier.title())
         }
         view.failed -> stringResource(Res.string.timeline_seek_failed)
         view.pair == null -> if (diagnostics) stringResource(Res.string.comparison_loading, view.tick.toString()) else stringResource(Res.string.shape_compare_loading)
@@ -246,7 +247,7 @@ internal fun ComparisonTable(view: ComparisonView, left: ComparedBranch, right: 
         BoxWithConstraints(Modifier.padding(12.dp)) {
             val compact = maxWidth < 420.dp || LocalDensity.current.fontScale >= 1.3f
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricRow("", view.left.name, view.right.name, stringResource(Res.string.comparison_delta), compact, header = true)
+                MetricRow("", view.left.title(), view.right.title(), stringResource(Res.string.comparison_delta), compact, header = true)
                 HorizontalDivider()
                 val firstShape = left.projection.shaping
                 val secondShape = right.projection.shaping
@@ -328,7 +329,7 @@ private fun MetricRow(label: String, left: String, right: String, delta: String,
 
 @Composable
 private fun ComparisonEvents(island: IslandLoad.Ready, branch: BranchSummary, side: ComparedBranch, view: ComparisonView) {
-    Text(stringResource(Res.string.comparison_events, branch.name), style = MaterialTheme.typography.titleSmall,
+    Text(stringResource(Res.string.comparison_events, branch.title()), style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.semantics { heading() })
     val wildlifeMoments = side.projection.wildlife?.moments.orEmpty().filter { it.tick > branch.start }.takeLast(3)
     val welfare = side.projection.shaping?.welfare

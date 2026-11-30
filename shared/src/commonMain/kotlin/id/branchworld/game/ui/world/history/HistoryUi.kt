@@ -14,9 +14,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.game.ui.world.title
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import branchworld.shared.generated.resources.Res
+import branchworld.shared.generated.resources.population_title
 import branchworld.shared.generated.resources.echo_branch_start
 import branchworld.shared.generated.resources.history_all
 import branchworld.shared.generated.resources.history_boom
@@ -144,6 +150,15 @@ internal fun HistoryBoard(
     val operations = rememberCoroutineScope()
     val browser = remember(island, view.branchId, view.active.head) { island.history(view.branchId) }
     val terrain = island.world.terrain
+
+    if (island.key.living) {
+        val populations by island.populations.collectAsStateWithLifecycle()
+        // Brought up to date every half day of history, so a running world is not replayed on every tick.
+        LaunchedEffect(island, view.branchId, view.active.head / (DayLength / 2)) { island.tracePopulation(view.branchId) }
+        Text(stringResource(Res.string.population_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        PopulationGraph(listOf(PopulationLine(view.active.title(), Wood.Woad, populations[view.branchId])),
+            forkTick = view.active.start.takeIf { view.active.parentId != null }, markTick = view.tick)
+    }
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         // A living world has no villages, and the player's own acts read as their hand.

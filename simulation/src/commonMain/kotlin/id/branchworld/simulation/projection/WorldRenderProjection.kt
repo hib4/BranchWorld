@@ -182,6 +182,8 @@ data class ForagePose(
     val ground: GroundPoint,
     val biomassTier: Int,
     val planted: Boolean = false,
+    /** Rules v14: grazed to the roots and slow to regrow. */
+    val worn: Boolean = false,
 )
 
 data class ClimatePose(
@@ -259,7 +261,7 @@ fun EcologyState.renderProjection(terrain: TerrainMap) = WorldRenderProjection(
         )
     },
     forage = patches.map {
-        ForagePose(it.id, it.kind, it.cell.project(terrain), (it.biomass * 4 + it.capacity - 1) / it.capacity, it.planted)
+        ForagePose(it.id, it.kind, it.cell.project(terrain), (it.biomass * 4 + it.capacity - 1) / it.capacity, it.planted, it.wornUntil > tick)
     },
     springs = springs.map { it.project(terrain) },
     ranges = habitat?.let { RangePose(it.refuges.map { refuge -> refuge.region }, it.herd.bound) },

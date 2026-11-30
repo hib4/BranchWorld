@@ -1,5 +1,6 @@
 package id.branchworld.simulation.ecology
 
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.CanonicalWriter
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.canonicalHash
@@ -37,6 +38,7 @@ internal fun EcologyState.canonicalBytes(): ByteArray = CanonicalWriter().run {
         writeInt(patch.capacity)
         writeInt(patch.regrowth)
         writeInt(patch.biomass)
+        if (rulesVersion >= LivingLandRulesVersion) writeLong(patch.wornUntil)
     }
     writeInt(creatures.size)
     for (animal in creatures) {

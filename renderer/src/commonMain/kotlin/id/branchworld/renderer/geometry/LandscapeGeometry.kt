@@ -15,37 +15,53 @@ private fun MeshArrays.vertex(x: Float, y: Float, z: Float, normal: Point3, colo
 
 private val Up = Point3(0f, 1f, 0f)
 
-/** Weathered stones on the rock props: six slanted faces round a leaning top. */
+/**
+ * Weathered boulders on the rock props: a faceted dome (a ground ring, a shoulder and a flattened crown) in granite
+ * greys, with lichen and moss on the upward faces.
+ */
 internal fun TerrainMap.weatheredStones(): SurfaceMesh {
-    val slate = Rgba(0.40f, 0.44f, 0.37f)
-    val sandstone = Rgba(0.58f, 0.54f, 0.43f)
-    val moss = Rgba(0.31f, 0.40f, 0.24f)
+    val granite = Rgba(0.27f, 0.27f, 0.25f)
+    val pale = Rgba(0.40f, 0.38f, 0.33f)
+    val lichen = Rgba(0.42f, 0.42f, 0.20f)
+    val moss = Rgba(0.18f, 0.27f, 0.12f)
     val out = MeshArrays(0)
     for (index in 0 until propCount) {
         val prop = prop(index)
         if (prop.kind != PropKind.Rock) continue
         val cell = cellAt(prop.x, prop.z) ?: continue
-        val p = cellPosition(prop.x, prop.z, cell.elevationTwice)
+        val center = cellPosition(prop.x, prop.z, cell.elevationTwice)
         val scale = prop.scalePercent / 100f
-        val stretch = 0.85f + (index % 6) * 0.11f
+        val stretch = 0.8f + (index % 6) * 0.1f
         val angle = prop.yawDegrees * 0.017453292f
-        val count = 6
-        val top = Point3(p.x + 0.074f * cos(angle), p.y + 0.14f * scale, p.z + 0.039f * sin(angle))
-        val base = List(count) { step ->
-            val bearing = angle + step * 1.0471976f
-            val radius = (0.12f + ((step * 5 + index) % 7) * 0.014f) * scale
-            val x = p.x + cos(bearing) * radius * stretch
-            val z = p.z + sin(bearing) * radius
-            Point3(x, heightAt(x, z) - 0.013f, z)
+        val height = (0.075f + (index % 5) * 0.012f) * scale
+        val ground = heightAt(center.x, center.z)
+        val count = 7
+        fun ring(level: Float, reach: Float, lift: Float): List<Point3> = List(count) { step ->
+            val bearing = angle + step * (6.2831855f / count)
+            val radius = (0.10f + ((step * 5 + index) % 7) * 0.011f) * scale * reach
+            val x = center.x + cos(bearing) * radius * stretch
+            val z = center.z + sin(bearing) * radius
+            Point3(x, if (level == 0f) heightAt(x, z) - 0.012f else ground + height * level + lift * ((step + index) % 3), z)
         }
-        for (step in base.indices) {
-            val a = base[step]
-            val b = base[(step + 1) % count]
-            val normal = ((top - a) cross (b - a)).norm()
-            var color = slate.mix(sandstone, ((step * 13 + index * 11) % 17) / 22f)
-            if ((step + index * 3) % 13 < 2) color = moss
-            out.triangle(out.vertex(a, normal, color), out.vertex(top, normal, color), out.vertex(b, normal, color))
+        val base = ring(0f, 1f, 0f)
+        val shoulder = ring(0.62f, 0.86f, 0.006f)
+        val crown = ring(1f, 0.42f, 0.004f)
+        fun face(a: Point3, b: Point3, c: Point3, shade: Int) {
+            val normal = ((b - a) cross (c - a)).norm()
+            var color = granite.mix(pale, ((shade * 13 + index * 11) % 17) / 20f)
+            if (normal.y > 0.72f && (shade + index) % 4 == 0) color = lichen
+            if (normal.y > 0.55f && (shade + index * 3) % 9 == 0) color = moss
+            out.triangle(out.vertex(a, normal, color), out.vertex(b, normal, color), out.vertex(c, normal, color))
         }
+        for (step in 0 until count) {
+            val next = (step + 1) % count
+            face(base[step], shoulder[step], shoulder[next], step)
+            face(base[step], shoulder[next], base[next], step)
+            face(shoulder[step], crown[step], crown[next], step + 3)
+            face(shoulder[step], crown[next], shoulder[next], step + 3)
+        }
+        val top = Point3(center.x, ground + height * 1.04f, center.z)
+        for (step in 0 until count) face(crown[step], top, crown[(step + 1) % count], step + 5)
     }
     return out.build()
 }
@@ -148,6 +164,7 @@ internal fun TerrainMap.inlandWaterSurface(): SurfaceMesh {
         else floatArrayOf(level / count, flowX / count, flowZ / count, paint / count)
     }
     val out = MeshArrays(0)
+    val relief = displayRelief
     for (z in grid.min..grid.max) for (x in grid.min..grid.max) {
         var nearby = watershed.waterAt(x, z)
         if (nearby == null) {
@@ -157,7 +174,7 @@ internal fun TerrainMap.inlandWaterSurface(): SurfaceMesh {
         }
         val water = nearby ?: continue
         fun point(cx: Int, cz: Int): Int {
-            val bed = cornerElevation(cx, cz) * ElevationScale
+            val bed = relief.corner(cx, cz) * ElevationScale
             val sample = cornerSample(cx, cz, water)
             val level = sample[0] * ElevationScale / 2
             return out.vertex(cx * CellSize, level, cz * CellSize, Up,

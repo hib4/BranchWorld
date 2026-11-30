@@ -75,6 +75,22 @@ internal fun forageTuft(kind: ForageKind, wildlife: Boolean): SurfaceMesh = Shap
     cylinder(0.024f, 0.008f, second, Point3(0.039f, second / 2, -0.021f), 4)
 }.build()
 
+/** Ground grazed to the roots (rules v14): a ragged patch of bare, trodden earth lying on the grass. */
+internal fun wornGround(): SurfaceMesh {
+    val out = MeshArrays(0)
+    val up = Point3(0f, 1f, 0f)
+    val centre = out.vertex(Point3(0f, 0.012f, 0f), up, Rgba(0.30f, 0.22f, 0.13f))
+    val count = 11
+    val rim = List(count) { step ->
+        val angle = step * (6.2831855f / count)
+        val reach = 0.21f + ((step * 7) % 5) * 0.016f
+        out.vertex(Point3(kotlin.math.cos(angle) * reach, 0.010f, kotlin.math.sin(angle) * reach * 0.86f), up,
+            Rgba(0.39f, 0.31f, 0.18f))
+    }
+    for (step in 0 until count) out.triangle(centre, rim[(step + 1) % count], rim[step])
+    return out.build()
+}
+
 /** A tree the player planted: a trunk and two cones of foliage. */
 internal fun sapling(): SurfaceMesh = ShapeBuilder().apply {
     color = Rgba(0.45f, 0.28f, 0.13f)

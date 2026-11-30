@@ -12,7 +12,12 @@ enum class WorldSound(private val fileName: String) {
     UiSelect("ui-select.wav"),
     UiConfirm("ui-confirm.wav"),
     UiBack("ui-back.wav"),
-    UiOpen("ui-open.wav");
+    UiOpen("ui-open.wav"),
+
+    // The animals of a living world: original synthesized cues (assets/audio/branchworld/generate_life.py).
+    WolfHowl("wolf-howl.wav"),
+    RabbitThump("rabbit-thump.wav"),
+    CatchScuffle("catch-scuffle.wav");
 
     fun assetUri(): String = Res.getUri("files/sounds/$fileName")
 }

@@ -53,10 +53,15 @@ internal class PredatorBehaviour(private val ground: LifeGround) {
             return ground.travel(animal, Goal(Need.Hunt, prior.cell), if (chasing) CreatureAction.Chasing else CreatureAction.Stalking,
                 if (chasing) ground.sprint(animal) else animal.species.gait.stalk, moving = true)
         }
-        val hungry = animal.food < if (animal.species == Species.Wolf) 720 else 640
+        val hungry = animal.food < if (animal.species == Species.Wolf) 720 else if (ground.land) LandFoxHunger else 640
         if (!hungry || tick < wild.huntUntil || animal.matureAt > tick || (tick + animal.id) % ScanEvery != 0L ||
-            life.stamina < 400 || animal.water < 150
+            life.stamina < HuntStamina || animal.water < 150
         ) return null
+        // Rules v14: where rabbits are few, a fox lives on berries and a lone wolf waits until it is desperate.
+        val scarce = ground.land && animal.food >= (if (animal.species == Species.Fox) FoxDesperate else WolfDesperate) &&
+            !rabbitsPlentiful(animal.cell, step.animals, Species.Fox.takeIf { animal.species == Species.Fox }, 1,
+                if (animal.species == Species.Fox) FoxPreyShare else WolfPreyShare)
+        if (scarce) return null
         val sight = if (animal.species == Species.Wolf) WolfSight else FoxSight
         val target = step.animals.asSequence()
             .filter { it.species in animal.species.prey() && (it.species != Species.Deer) && !ground.refuge(it) && ground.sees(animal.cell, it.cell, sight) }
@@ -98,4 +103,19 @@ internal class PredatorBehaviour(private val ground: LifeGround) {
         }
         return intercept(target.cell, target.heading)
     }
+}
+
+/**
+ * Rules v14: are rabbits plentiful around [cell], at least [share] for each hunter within [PreyReach]? Hunters are
+ * the foxes there when [rivals] is a fox, otherwise [hunters] (a lone wolf or a pack). A hunter that is not desperate
+ * leaves scarce rabbits alone, so they find a refuge in their scarcity and predators turn to other food.
+ */
+internal fun rabbitsPlentiful(cell: GridCell, animals: Collection<Creature>, rivals: Species?, hunters: Int, share: Int): Boolean {
+    var rabbits = 0
+    var others = 0
+    for (other in animals) {
+        if (chebyshev(other.cell, cell) > PreyReach) continue
+        if (other.species == Species.Rabbit) rabbits++ else if (other.species == rivals) others++
+    }
+    return rabbits >= share * maxOf(hunters, others, 1)
 }

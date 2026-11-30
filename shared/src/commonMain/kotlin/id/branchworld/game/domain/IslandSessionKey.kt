@@ -3,6 +3,7 @@ package id.branchworld.game.domain
 import id.branchworld.simulation.core.CivilizationRulesVersion
 import id.branchworld.simulation.core.FireRulesVersion
 import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.LifeRulesVersion
 import id.branchworld.simulation.core.RangeRulesVersion
@@ -27,7 +28,7 @@ internal val LivingGallery = IslandSeeds.map { TerrainKey(it, LargeWatershedWorl
 internal data class IslandSessionKey(
     val terrain: TerrainKey,
     val rules: Int = when (terrain.worldgenVersion) {
-        LargeWatershedWorldgenVersion -> LargeLifeRulesVersion
+        LargeWatershedWorldgenVersion -> LivingLandRulesVersion
         WatershedWorldgenVersion -> VillageRulesVersion
         else -> CivilizationRulesVersion
     },
@@ -70,6 +71,6 @@ internal data class IslandSessionKey(
         fun sandbox(seed: Long) = IslandSessionKey(TerrainKey(seed, WatershedWorldgenVersion), FireRulesVersion)
 
         fun living(seed: Long, slot: String, start: WorldStart) =
-            IslandSessionKey(TerrainKey(seed, LargeWatershedWorldgenVersion), LargeLifeRulesVersion, worldSlot = slot, start = start)
+            IslandSessionKey(TerrainKey(seed, LargeWatershedWorldgenVersion), LivingLandRulesVersion, worldSlot = slot, start = start)
     }
 }

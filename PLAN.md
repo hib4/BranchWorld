@@ -47,6 +47,14 @@ A player should want to launch BranchWorld because:
 
 Study why these experiences work: [Tiny Glade](https://store.steampowered.com/app/2198150/Tiny_Glade/) for scene intimacy and satisfying craft; [Terra Nil](https://store.steampowered.com/app/1593030/Terra_Nil/) for legible environmental transformation; [Equilinox](https://store.steampowered.com/app/853550/Equilinox/) for calm ecosystem building. Borrow *design lessons*, never specific art, interfaces, mechanics, marketing or identities. **BranchWorld's differentiator is autonomous life the player places directly, and alternate histories of the same world compared in place.**
 
+**Lessons we act on (studio research, 2026-11-30; sources read that day, secondary coverage noted as such):**
+
+- **Change must be visible on the ground.** Terra Nil (Free Lives, GDC 2023 "Developing Terra Nil") rewards the player by showing land transform; coverage reports animals returning made the payoff feel real. → Forage, grazing, recovery and loss belong in the 3D world, not only in numbers.
+- **Feel is the work in a goal-free toy.** Tiny Glade's developers (80.lv interview, via secondary coverage) name satisfying interaction as one of their hardest problems, and playtests drove their features. Reviewers place it beside Townscaper as a toy whose toolset is slim. → Placement, drop-in, sound and camera must feel tactile; depth comes from the world, not from piling on tools.
+- **Players write the story from relationships and health.** Tynan Sylvester (RimWorld; *Designing Games*, via Stanford GDT and Rock Paper Shotgun) calls apophenia, players perceiving intent where there is none, the key to simulation games, concentrated in health and relationships. → Named animals, kin, packs and their thoughts are the story engine; surface them at the moment they happen.
+- **Creatures that exist for their own sake.** Rain World's ecosystem (Game Developer and Unity features) gives each creature relationship tables and modular behaviour that surprised its own developers. → Deer and foxes need real roles so every species changes outcomes.
+- **Calm freedom sells; opacity does not.** WorldBox (Steam: Overwhelmingly Positive, ~26,000 reviews) is praised for unconstrained experiments and civilisations rising and falling on their own; Equilinox is 93% positive (~2,500 reviews) at $9.99; Ecosystem, an evolution sandbox, sits at Mostly Positive. → A calm sandbox is commercially viable, but players must always be able to see *why* something happened.
+
 ---
 
 ## 2. The player loop
@@ -294,6 +302,15 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 **First-world tour (2026-11-30, owner request):** a learn-by-doing onboarding over the real game: a new player's first world offers a short tour (welcome → look around → set down two rabbits → meet one → its own mind → plant cover → a wolf and faster time → watch → What happened → rewind → another history → "The world is yours"). Every step ends only on a real event; the tour never acts on the world. Spotlights light the piece to use; notes speak mouse or touch; hints appear after 15 s without progress; Skip at every step; replay from Settings; progress survives restarts. Desktop verified with GPU captures at 1440×900 and 412×915; not committed. See Latest Handoff → First-world tour.
 
+**Studio pass (2026-11-30, owner request, in progress):** a studio-style research, critique and improvement pass across Phases 11–13, planned by long-term product value (the owner chose to ignore the Dec 7 contest deadline). Audit verdict: the simulation is deeper than what a player can see. The island read as pale concrete, species blurred together, and alternate histories were shown as a debug tool. Landed so far:
+- **Art:** heath uplands, rock cliffs, rounded shores, boulders, a lower sun and haze moved out to real distance.
+- **Readable species:** coats and sizes.
+- **Two histories:** a population graph per history by deterministic replay, the shorter history living on to meet the other, ghosts of animals that live only in the other history, and the plain words "history" and "start another history here".
+- **Moment cards** with Watch.
+- **Rules v14, the living land,** for new worlds: litters follow food, grazed-out ground wears visibly, and caps no longer set the numbers. Predators leave scarce prey alone, rabbits graze while deer browse, hungry wolves follow prey, packs hunt only when rested, and wolf litters follow prey. Over 39 surveyed worlds, a Wild start keeps rabbits, deer and foxes together for 10 days 92% of the time; wolves set down usually die out within 20 days (E-L6 survey).
+
+Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committed. See Latest Handoff → Studio pass.
+
 **Verified foundations:** see §6. Living worlds use **rules v12** and **save schema 10** (new worlds: **rules v13**, **save schema 11**, world generator 3), adding `life` sections to the state and to each creature only when present, so earlier saves keep their exact bytes and replay hashes. Each world has its own slot (`worlds/world-<n>.json`) beside the player profile.
 
 **Player experience:**
@@ -310,7 +327,7 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 |---|---|---|---|---|
 | 01–09 | COMPLETE | Foundations listed in §6 | Git history up to `573fc23` | — |
 | 10 | COMPLETE | Living sandbox: create, place rabbits and wolves by touch or click, watch hunts, packs, warrens and litters; captured on Desktop and Pixel 9 | `LifeRulesTest`, `GroundPickingTest`, `DesktopLivingSandboxUiTest`, `LivingSandboxDeviceTest`, `build/verification/living-sandbox-10` | PENDING |
-| 11 | NOT STARTED | — | — | — |
+| 11 | IN PROGRESS (studio pass) | Rules v14: food-set litters, worn ground, fox–rabbit cycles, no species at its limit in E-L6 | `LivingLandRulesTest`, E-L6, `studio-art/wear-1` | — |
 | 12 | NOT STARTED | — | — | — |
 | 13 | NOT STARTED | — | — | — |
 | 14 | NOT VERIFIED | — | Independent gate review pending | PENDING |
@@ -359,6 +376,28 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 | **The archipelago is render-only** (`renderer/geometry/Archipelago.kt`) | Scenery from the seed in shared renderer code, drawn on Kool and RealityKit alike; not in state, saves or rules; picking ignores it | The sea is a multi-resolution flat sheet with shallows round each islet; the island grid's sea floor shelves to open water near its edge |
 | **Rules refactors move code verbatim and must keep every pinned replay hash** | `LifeRules` split into ground, placement, prey, predators and everyday needs; v3–v6 animals in `LegacyCreatureRules`; `advance()` hands each rules era its own finish | All 87 simulation fixtures pass on JVM and JS after each move |
 | **A first-world tour teaches by doing (owner request, 2026-11-30)** | New players did not know they could turn the camera, set animals down, look at one, or rewind. A shared, event-driven `TourMachine` (`domain/onboarding`) advances only on real facts (camera travel the player made by hand, set-down animals in the projection, picked/followed creature and its thought, planted cover, clock speed, chronicle encounters, panels, viewing the past); it never issues commands, pauses or seeks | Progress (status, step, slot, step-entry baselines, marks) in `PlayerProfile.onboarding`; restores mid-step without asking twice; players who had worlds before are only offered it (once); Settings replays it |
+| **Studio pass is planned by product value, not the contest date (owner, 2026-11-30)** | The owner chose to ignore the Dec 7, 2026 submission deadline. The audit found presentation, not rules, is the bottleneck. | Iterations: art → readable life → two histories → rules v14 ecology → moments and journal → UX polish |
+| **The drawn ground is a `DisplayRelief`, not the rules' integer corners** | Integer heights and flat shading made one-step terraces, staircase banks and a sawtooth on cliffs. Shared renderer code applies two small blurs: land corners ease by up to 0.8 step; banks may only sink toward water (up to 2.2 steps, which rounds the shore); beds stay at least a step under the lowest adjacent water; coast corners are exact. Each cell splits along the diagonal joining the closer heights. Mesh, `heightAt`, picking and the water bed all read the same relief | Presentation only: rules, saves and hashes unchanged. `TerrainGeometryTest` checks that picking lands on drawn triangles and that beds stay wet |
+| **Terrain paint: heath uplands, rock on steep faces, hollow shading, 85% smooth normals** | The pale upland (0.42 grey under strong light and ACES) read as concrete. It is now olive-ochre heath with heather and moss drifts. Faces steeper than about 30° show banded rock. Hollows darken and crests lighten in the vertex colour | `TerrainGeometry.paintLand` (shared by Kool and RealityKit) |
+| **Land haze starts at 9 units (was 5.2) and water haze at 8 (was 4.8)** | On the 2× island the old range mixed up to ~25% dark teal into the whole mid-ground. Kool lit shaders tone-map with ACES (checked in the Kool 0.19 sources), which lifts mid-tones further | The Metal shader matches. The sun is 16% softer and lower (y −1.02) for relief |
+| **Species coats in every living world: rabbits pale buff, foxes vivid orange, wolves dark slate; deer tallest** | All four Cube Pets read as similar brown boxes at survey distance | Kool `wildlifeCoat` and Metal `coat()` changed together; sizes rabbit 0.182, fox 0.196, wolf 0.255, deer 0.290 |
+| **Population over time is counted by replaying each history, never stored** | A graph must be the world's own numbers. Saves are unchanged. `Timeline.populationStretches` plus `ReplayRequest.samplePopulation` sample every 100 ticks on shared ticks. `PopulationTracer` caches each stretch and extends it incrementally | `PopulationHistoryTest`: replayed counts equal the live world at every sampled tick on both histories |
+| **Comparing lets the shorter history live on by itself** | Starting another history *now* froze the first at the fork, so there was no second future to compare: the signature mechanic could not show its point. `Timeline.liveOn`/`adopt` advance a history from its head with no new commands, off the main thread, which is exactly what playing it on would do | `LiveOnTest`: hash equals playing on; snapshots, save and restore hold; the history in play is untouched |
+| **The other history's animals appear as glowing figures, only where they differ** | Showing every animal duplicated the living ones. `EchoCreature` lists the other history's animals that this one lacks at that cell (lost, never born, or elsewhere), drawn in shared `EffectsGeometry` by kind | Projection only; works on Kool and RealityKit through the same arrays |
+| **Player words: "history" and "start another history here", the first history named "First history", times as "Day 2 · dusk"** | "Branch Main", "Fork here" and "1 percent through the day" read as a debug tool | The stored root name stays "Main" (saves unchanged); the interface shows `BranchSummary.title()` |
+| **Moment cards announce notable moments the world produces, with Watch** | Emergent moments were buried in a list, and nothing drew the eye. Cards only appear for new events of the history in play, never in the past or during comparison; at 4× and above only world-changing kinds appear. Shown for 7 s with a 5 s gap; they never pause or change the world | `MomentCard` |
+| **Rules v14, the living land: new worlds; v12 and v13 untouched** | The audit and E-L6 showed caps, not life, setting numbers. In v13 Wild worlds, deer and foxes sat at their limits 16–74% of the time, and rabbits died out within 4 days on 2 of 3 islands. v14 is marked by `LifeState.rules = 14` (never written before), so earlier bytes and hashes stay exact | Save schema 12; `WorldCode` accepts worldgen 3 + rules 13–14; new worlds, the title island and `IslandSessionKey.living` use v14; existing atlas entries keep their rules |
+| **v14 litters follow food** | A grazing mother raises as many young as the forage within 6 cells, shared among her kind, can feed: full litter at ≥90 per head, one fewer at ≥45, one at ≥20 (deer: none), and one fewer when she is hungry. A vixen counts the rabbits within 12 cells per fox, so berries keep foxes alive but only prey lets them multiply. Wolves were already limited by the hunt | `LifeRules.fedLitter`; E-L6 run 2 |
+| **v14 rabbits feed wolves longer** | Three wolves sharing 900 food per rabbit needed about 12 rabbits a day, more than a young warren breeds | `LandPackRabbitMeat` 1700, `LandRabbitMeatWolf` 700 (E-L6 run 4) |
+| **v14 grazed-out ground wears** | Below 12% of capacity a patch is worn for a day (1,200 ticks) and regrows at a third of the pace. It is drawn as bare, trodden earth (shared `wornGround()`, Kool and RealityKit), so overgrazing is visible on the island | `ForagePatch.wornUntil` (never written before v14; hashed only from v14); the save validator checks it |
+| **v14 limits are a performance ceiling: rabbits 140, deer 40, foxes 20, wolves 28, island 220** | Caps should rarely bind; E-L6 run 2 shows no species reaching its limit | Step cost at these ceilings NOT MEASURED; see E-L6 |
+| **v14 predators leave scarce rabbits alone (type-III response)** | E-L6 survey: in fresh Wild worlds with no wolves, three foxes caught ~13 rabbits each world in two days and rabbits died out in 42% of worlds. A v14 fox that is not desperate (food ≥ 300) hunts only where there are ≥ 3 rabbits per fox within 12 cells, otherwise it eats berries; it starts hunting at 480 food (was 640) and a rabbit feeds it 700 (was 420). A lone v14 wolf waits for plentiful rabbits (≥ 2 each) until its food is below 400 | `PredatorBehaviour.hunt`, `rabbitsPlentiful`; `FoxPreyShare`, `FoxDesperate`, `LandFoxHunger`, `LandRabbitMeatFox`, `WolfPreyShare`, `WolfDesperate` |
+| **v14 packs switch to deer where rabbits are scarce** | Prey switching (plan 4.4). A pack that is not desperate (average food ≥ 400) takes a deer it can see when there are fewer than 2 rabbits per wolf within 12 cells. Neutral in the 12-world survey; kept because it is the intended behaviour and costs nothing | `LifeRules` pack target choice |
+| **v14 rabbits graze, deer browse** | Rabbits stripped the shrubs too, so deer starved in rabbit booms (87 deer starved in 12 wolf-free worlds over 20 days). In v14 rabbits eat meadow only | `EverydayNeeds.edible`; deer alive at day 20 rose from 58–66% to 83–100% (12 worlds) |
+| **v14 hungry wolves follow the scent of prey** | Starving wolves died rallying and roaming around a den the prey had left. A v14 pack leader or lone wolf below 450 food heads for the nearest prey it could take within 40 cells | `EverydayNeeds.wolfDay`, `scent`; `ScentHunger`, `ScentReach` |
+| **Rejected: v14 pack eats in seniority order; v14 pairs of wolves prefer deer** | Neither improved the 39-seed survey (seniority feeding lowered day-10 coexistence with wolves set down near the start from 64% to 48%) | Reverted (E-L6 survey E2, E3) |
+| **v14 packs set out only rested** | The hunt survey showed ~95% of pack hunts ending "tired" within 10 ticks: a pack with an exhausted leader started a hunt, sprinted, dropped it and started again, so it never recovered (a v12 defect, visible as wolves flickering between chasing and idle). From v14 a pack, like a lone hunter, starts only when its leader has ≥ 400 stamina | `LifeRules` pack scan (`HuntStamina`); false starts fell from ~480 to ~20 per 39 worlds. No pinned scenario reaches it, so only the survey covers it |
+| **v14 wolf litters follow prey** | Wolves bred past what they could catch (161 born and 220 starved with 3 wolves set down near the start, 39 worlds). A she-wolf counts rabbits plus 4 per deer within 20 cells for each wolf there: ≥ 6 per wolf gives a full litter, ≥ 3 gives one pup, fewer none | `LifeRules.fedLitter`; births 89, starved 135 on the same worlds; survival to day 20 unchanged (20–23%). Pinned by `aPackHuntsRestedAndBreedsByThePreyAround` (3748a93b4de44ecf) |
 | **Camera travel is reported through `WorldPointer.travel`** | The one renderer→interface channel already shared by every platform; `PreviewController.orbit/pan/zoom` report magnitudes with the input (pointer, touch, keys); focus and follow moves are not counted | Presentation only: no rules, saves or hashes change. `CreatureLifePose.setDown` (projection only) tells hand-placed animals from a Wild start's |
 
 ### Experiment Ledger
@@ -386,8 +425,99 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 | V-1 Large island and archipelago look | Desktop 1440×900, Cairnwater (worldgen 3), hero, zoomed out, orbited, whole island (`build/verification/bigger-island/shots/`) | First capture: islets read as specks, and a square band of shallows outlined the island's 128-cell grid. Islets 1.8–4.6 units with denser pine stands, and the inner sea floor shelving to open water over the last 10 cells: the island fills the hero view and the islets read on the horizon | KEEP. Not yet seen on Android or iOS |
 | I-2 iOS colour pipeline | Same title island, region means compared with the web build's phone screenshot | Default RealityKit crushed darks (sea red 0 vs 51): its filmic tone curve. A flat `ToneMappingComponent` (iOS 27) gave exact sRGB on a grey ramp, but cyan still lost red: RealityKit works in Display P3. Converting sRGB→P3 in the shaders, then Kool-matched diffuse factors (Blinn 0.82, PBR 0.47), brought the whole island to (99,133,116) vs the web's (98,134,121) | KEEP. iOS 18–26 have no `ToneMappingComponent`, so their darks will read slightly deeper (not measured) |
 | T-1 Tour placement and spotlight | Desktop GPU capture of the whole tour at 1440×900 and 412×915, Cairnwater, Empty land (`build/verification/onboarding/{desktop,phone}`) | Notes above the dock and card never covered a control at either size; the walnut dim at 34% measured only ~25% darker (163→122) and read as faint, so 42%; a rectangular ring on the round Play peg looked wrong (now round); on a phone the note covered the followed rabbit until notes without a checklist moved Skip onto the title row (one row shorter) | KEEP. Thresholds (turn 0.6 rad, zoom 0.25 ln, slide 0.12 of the view, hint after 15 s) chosen, not yet tuned with players |
+| V-2 Terrain art | Cairnwater (worldgen 3), Wild start, Desktop 1440×900, same camera steps each run (`build/verification/studio-art/{baseline,relief-1..7}`) | Mean upland pixel at the hero view: baseline (173,176,171) grey-white → relief-3 (131,137,120) after palette and light changes, still grey. Moving the land haze from 5.2–14 to 9–26 gave (139,137,113) warm heath, meadow (164,176,116). A "wall" at the lake was a sun-facing slope, not water (water had no steep triangles; hiding water left it in place). Slope-chosen diagonals removed its sawtooth; letting banks sink rounded the rivers | KEEP. Not yet seen on Android, iOS or web; tarn islands not captured |
+| C-1 Species coats | Same world with three wolves set down (`studio-art/life-1`) | Wolves read dark slate against everything; deer read by size and antlers; foxes vivid orange; rabbits pale grey-buff | KEEP. Deer and fox are both warm; revisit with a deer model or coat if players confuse them |
+| E-L6 Living land (rules v14) | Each large gallery island, Wild start, alone and with 3 wolves, 24,000 ticks (20 days), Apple M4 JVM (`build/verification/studio-art/E-L6-*.txt`, `LivingLandProbe`) | **v13 baseline:** deer and foxes at their limits 16–74% of samples; rabbits extinct by day 4 on 271828 and 424242 (both with and without wolves); on 104729 rabbits sit at 80 (36% at the cap). **v14 run 1:** no kind capped except foxes (20–47%); foxes lived on berries with no rabbits; deer dwindled. **Run 2** (vixens need rabbits; deer keep their fawn while browse lasts): no kind ever reached its limit. Rabbits cycle (104729 alone: 19→59→46→23→81→44→31; 271828 alone: 14→98→51→71→19→51→60). Foxes rise and fall behind rabbits. On 424242, wolves keep foxes down and rabbits thrive (10→75→37→76→28→67), but without wolves rabbits die by day 2. On 271828, wolves and foxes eat every rabbit by day 2 and the wolves starve. Step p95 0.9–1.1 ms at these populations. **Run 3** (Wild rabbits start with warrens) made two islands worse, so it was reverted. **Run 4** (in v14 a rabbit feeds a pack 1,700 and a lone wolf 700, up from 900 and 380): packs now last all 20 days on 104729 (3→8 wolves, rabbits 17–75) and 424242 (3→10 wolves, rabbits 15–109, deer gone by day 16); Cairnwater (271828) with wolves still loses every rabbit by day 2 | KEEP run 4. Next: several placements per island (single runs are chaotic); a gentler Cairnwater-with-wolves first experience; step budget at the v14 ceilings; deer still thin on 104729 |
+| E-L6 survey (rules v14, many worlds) | `LivingLandSurvey` (gated by build/verification/studio-art/survey.txt "ticks extraSeeds rules"): the 3 gallery islands plus extra worldgen-3 seeds (1000 + 7919·i), each as a Wild start alone, with 3 wolves set down 20–50 cells from the start ("Near") and 110–140 cells away ("Far"); 24,000 ticks; share of worlds where each kind lives at days 4/10/20, all kinds together, any kind at its limit; births and deaths by cause. Apple M4 JVM, runs in parallel (12 seeds ≈ 40 s, 39 seeds ≈ 2 min). Files `build/verification/studio-art/E-L6-survey*.txt` | **Baseline (v14 after run 4, 12 seeds):** rabbits alive at day 10 in 58% (alone) / 50% (near) / 50% (far) of worlds; all kinds together at day 20: 41% / 8% / 8%; nobody at a limit. Two-day deaths with no wolves: 154 rabbits caught (foxes), 6 starved. v13 on the same worlds: kinds at their limits in 91–100% of worlds. **C1** (fox hunts only where rabbits are plentiful): rabbits at day 10 alone 100%. **C2** (wolves too, strict): wolves starved, day 20 8–16%; softened to **C2b** (packs switch to deer; lone wolf waits to 400). **C3** (fox hunts below 480, rabbit feeds it 700): rabbits at day 20 near 83%, foxes 75%. **D1** (rabbits graze only): deer at day 20 83–100%. **E1** (hungry wolves follow scent). **39 seeds, kept rules:** alone d10 R92 D100 F100, all 92%; d20 R76 D89 F82, all 66%. Near d10 R82 D92 F94 W79, all 64%; d20 R69 D66 F58 W25, all 15%. Far d10 R79 D94 F89 W69, all 58%; d20 R61 D69 F64 W25, all 12%. At a limit 7–10%. **E2** (seniority feeding) and **E3** (pairs prefer deer): no gain, reverted. Most wolves that starve have 20+ prey within 40 cells, so hunts fail rather than prey running out | KEEP C1, C2b, C3, D1, E1. **Hunt count** (39 worlds, near / far): pack hunts ended caught 520 / 487, time 226 / 335, warren 102 / 133, tired 829 / 1,295, of which ~95% within 10 ticks (false starts). **F1** (packs set out rested): false starts gone, catches unchanged, wolves at day 20 12% / 25%. **F2** (wolf litters follow prey): wolf births 161 → 89 and starvations 220 → 135 (near); day 20: near R64 D76 F56 W20, all 12%; far R66 D64 F56 W23, all 10%; day 10 all-together 69% / 58%. KEEP F1, F2. Hunts succeed ~55% of the time once started, yet packs make only ~0.7 catches per world per day, so the open question is why hungry packs start so few hunts with prey within 40 cells (sight lines, the day threshold of 360, scent only steering the leader). Then step budget at the v14 ceilings |
+| H-1 Two histories | Wild world, play ~1 day, start another history, set down 3 wolves, play, compare (`studio-art/compare-1..4`) | Before living on, the range was one tick and the first history had no future. After: the first history lived on by itself to day 2, and the graph and sentence read "Rabbits: 18 in First history, 13 in History 2" at day 2 night. Ghosts show the rabbits that live only in the other history | KEEP. Ghost shapes are simple glowing ellipsoids; consider silhouettes per species |
 
 ### Latest Handoff
+
+#### Studio pass (owner request, 2026-11-30) — iterations 1–3 and moment cards
+
+```text
+ACTIVE PHASE / STATUS: 10 awaiting acceptance; studio pass PARTIAL (Desktop verified; device runs NOT RUN)
+PLAYER-VISIBLE CHANGE:
+  - The island now reads as a place: heath uplands with heather and moss, rock cliffs, rounded rivers and shores,
+    granite boulders, a deeper sea and crisper colour across the mid-ground.
+  - Wolves, foxes, rabbits and deer are told apart at a glance.
+  - Two histories: compare shows both futures. The shorter history lives on by itself, a graph per kind of animal
+    follows both histories, a sentence says the biggest difference at the moment on view, and glowing figures mark
+    animals that live only in the other history.
+  - The timeline speaks of histories, not branches or ticks. "What happened" opens with a population graph.
+  - Moment cards ("Wolves formed a pack", "Alder raised a first litter") appear as the world makes them, with Watch.
+VISUAL EVIDENCE: build/verification/studio-art/{baseline,relief-1..7,life-1,compare-1..4,moments-1} (Desktop 1440x900,
+  real Kool frames under the App, Apple M4). Android, iOS and web NOT CAPTURED.
+CODE CHANGED:
+  - renderer: geometry/DisplayRelief (new), TerrainGeometry (paint, relief, diagonals), IslandGeometry.heightAt,
+    LandscapeGeometry (boulders, water bed on the relief), EffectsGeometry (ghost animals), lighting/CoastalLight,
+    motion/CreatureMotion sizes, scene/CoastalLight + InlandWater haze, life/Creatures coats, LivingEcho and iOS
+    StageEffects show ghost-only echoes, WorldShaders.metal (haze, coats).
+  - simulation: projection/PopulationHistory (new), LivingEchoProjection (EchoCreature), TimelineExplorer,
+    timeline/Timeline (populationStretches, liveOn, adopt, LiveOnRequest, LivedOn, RootBranchName).
+  - shared: domain/session/PopulationTracing (new), BranchComparing.matchHistories, ComparisonView.livingOn;
+    ui/world/history/PopulationGraph (new), HistoryUi graph, echo/LivingEchoUi (two-histories graph, sentence,
+    ghost legend), hud/MomentCards (new), WorldNames BranchSummary.title(); strings, history.xml, life.xml and
+    onboarding.xml wording.
+BUILDS & TESTS: :simulation:jvmTest 95 PASS, :simulation:jsNodeTest 89 PASS, :shared:jvmTest 52 PASS,
+  :shared:jsNodeTest 49 PASS, :renderer:jsNodeTest 25 PASS, :renderer:jvmTest 58 — DesktopTimelineUiTest updated
+  to the new words and a load race fixed (awaitControl); both pass on rerun. Cross-target builds: see the next handoff
+  update.
+SIMULATION / SAVE / BRANCH: no rule or save format change; every earlier pin passes. New: PopulationHistoryTest,
+  LiveOnTest (living on = playing on, then save and restore). Living on does extend a saved history's head, as playing
+  would.
+PERFORMANCE: NOT MEASURED. Population replay costs one replay per stretch on first open, then incremental.
+PLAYTEST: NOT TESTED by a person.
+RULES v14 (same session): see the Decision Log rows from "Rules v14, the living land" and E-L6. New worlds are v14;
+  LivingLandRulesTest pins cbfd38cfd8a70d7a (re-pinned after the survey tuning; was 6f96d709aba2ee1d) and, for packs over ten days, 3748a93b4de44ecf, both identical on JVM, JS, iOS simulator and Android host, with save, replay and world-code round trips; worn ground
+  appears only under v14. Desktop capture build/verification/studio-art/wear-1 shows bare grazed patches by day 3.
+CROSS-TARGET (after the studio-pass UI work, before v14): PASS :androidApp:assembleDebug, :webApp:jsBrowserDistribution,
+  :iosKit:linkDebugFrameworkIosSimulatorArm64, :desktopApp:test 3, :shared:testAndroidHostTest 50,
+  :renderer:testAndroidHostTest 25. After v14: PASS :simulation:jvmTest 99, :simulation:jsNodeTest 92,
+  :shared:jvmTest 52, :shared:jsNodeTest 49, :renderer:jvmTest 58, :renderer:compileKotlinIosSimulatorArm64.
+ANDROID: Pixel 9 AVD (API 36) title and in-world screenshots of the new art, build/verification/studio-art/android
+  (an older classic world: 40 rabbits pinned at the v12 cap).
+UI FIX (2026-12-01): the timeline scrubber's day label was drawn on top of the track, because the panel wraps the
+  scrubber in a Box (the tour anchor). TimelineScrubber now lays out its label, slider and marks in its own Column,
+  and the track is a slim 6 dp bar that meets the thumb (Material 3's default 16 dp track left a gap). Capture:
+  build/verification/ui-fix/scrubber-after.png (desktop, 720×1000). :shared:jvmTest 52, :renderer:jvmTest 58,
+  :shared:testAndroidHostTest 50 PASS; JS compile PASS.
+KNOWN GAPS: iOS and web not captured; tarn islands not captured; ghost shapes are generic; deer and fox are both warm-toned; in the capture harness, runs with comparisons end
+  with a 1-minute UncompletedCoroutinesError after all shots are taken (harness only); Iteration 2.2–2.4 (behaviour
+  signs, truthful vegetation, animal sounds), 5.2–5.3 (watch mode, field journal) and 6 (phone dock, developer
+  section, hard-coded strings) not started; v14 needs multi-placement soaks and a step-budget measurement.
+ANIMAL SOUND (same session): original synthesized cues wolf-howl, rabbit-thump and catch-scuffle
+  (assets/audio/branchworld/generate_life.py, 22.05 kHz mono) as new WorldSound entries, played on all four
+  platforms by the existing players. Triggers: any animal howling, any rabbit alarmed, a new Hunted chronicle event.
+  Only during live play, never while seeking or comparing; each kind at most once per 9 s, 4 s and 2 s of real time.
+  Heard by a person: NOT TESTED; volumes not measured against the ambience (the files peak at −8, −10 and −14 dBFS).
+FULL RUN (2026-12-01, after the animal sounds, before the survey tuning): PASS :simulation:jvmTest 99,
+  :simulation:jsNodeTest 92, :shared:jvmTest 52, :shared:jsNodeTest 49, :shared:testAndroidHostTest 50,
+  :renderer:jvmTest 58, :renderer:jsNodeTest 25, :renderer:testAndroidHostTest 25, :desktopApp:test 3,
+  :androidApp:assembleDebug, :webApp:jsBrowserDistribution, :iosKit:linkDebugFrameworkIosSimulatorArm64 (tasks whose
+  inputs had not changed since the 2026-11-30 22:00 run were up to date). One earlier attempt failed FireTest's
+  wall-clock replay floor on JS (1,093 ticks/s < 1,500) while every target built in parallel; alone it runs at
+  12,000–13,700 ticks/s and passes.
+SURVEY TUNING (same session, rules v14 only): a many-world survey (LivingLandSurvey, E-L6 survey, 39 worlds per
+  setting) replaced single-island runs. Foxes and lone wolves leave scarce rabbits alone, foxes eat less often,
+  packs switch to deer, rabbits leave shrubs to deer, hungry wolves follow the scent of prey, packs set out only
+  rested, and wolf litters follow prey. Fresh Wild worlds with no wolves keep rabbits, deer and foxes together to
+  day 10 in 92% of worlds (was 58% of 12) and to day 20 in 66% (was 41%). With 3 wolves set down, all four kinds
+  are alive at day 10 in 58–69% (was 33–41%). Wolves still die out by day 20 in about 80% of worlds.
+  Pins: v14 cbfd38cfd8a70d7a (re-pinned) and a new ten-day pack pin 3748a93b4de44ecf; every v3–v13 pin unchanged.
+  After the tuning, all PASS: :simulation:jvmTest 101 (the gated survey counts as one), :simulation:jsNodeTest 93,
+  :simulation:iosSimulatorArm64Test 93, :simulation:testAndroidHostTest 93, :shared:jvmTest 52,
+  :shared:jsNodeTest 49, :shared:testAndroidHostTest 50, :renderer:jvmTest 58, :renderer:jsNodeTest 25,
+  :desktopApp:test 3. NOT RERUN after the tuning: :androidApp:assembleDebug, :webApp:jsBrowserDistribution,
+  :iosKit:linkDebugFrameworkIosSimulatorArm64 (no API change; simulation compiled for every target by the tests
+  above). In-game look at the new behaviour: NOT CAPTURED.
+NEXT ACTION: find why hungry packs start so few hunts with prey within 40 cells (log, per hungry pack tick, whether
+  any member sees prey and why a seen animal is not chosen), tune that in v14, and re-run
+  `echo "24000 36 14" > build/verification/studio-art/survey.txt` + `./gradlew :simulation:jvmTest --tests
+  '*LivingLandSurvey*' --rerun`; then measure the v14 step budget at the ceilings; listen to the animal cues; then
+  behaviour signs over animals and the phone dock (Iteration 6).
+PHASE APPROVAL: AWAITING
+```
 
 #### First-world tour (owner request, 2026-11-30)
 

@@ -32,10 +32,12 @@ class TerrainGeometryTest {
                         for (vertex in vertices) {
                             val existing = corners.put(vertex.x to vertex.z, vertex.y)
                             if (existing != null) assertEquals(existing, vertex.y)
-                            assertEquals(
-                                terrain.cornerElevation((vertex.x / CellSize).roundToInt(), (vertex.z / CellSize).roundToInt()) / 32f,
-                                vertex.y,
-                            )
+                            val cornerX = (vertex.x / CellSize).roundToInt()
+                            val cornerZ = (vertex.z / CellSize).roundToInt()
+                            assertEquals(terrain.displayRelief.corner(cornerX, cornerZ) / 32f, vertex.y)
+                            // The drawn ground stays within its eased reach of the rules' own height.
+                            val rules = terrain.cornerElevation(cornerX, cornerZ).toFloat()
+                            assertTrue(abs(terrain.displayRelief.corner(cornerX, cornerZ) - rules) <= DisplayRelief.MaxBankEase + 1e-4f)
                         }
                         count++
                     }
@@ -74,6 +76,37 @@ class TerrainGeometryTest {
                 assertTrue(abs(terrain.heightAt(x, z) - mesh.positions[v * 3 + 1]) < 1e-5f)
             }
         }
+    }
+
+    @Test
+    fun pickingReadsTheSameTrianglesTheMeshDraws() {
+        for (key in listOf(TerrainKey(271828L, 3), TerrainKey(104729L))) {
+            val terrain = IslandGenerator.generate(key)
+            for (z in terrain.grid.min..terrain.grid.max step ChunkSize) for (x in terrain.grid.min..terrain.grid.max step ChunkSize) {
+                for (face in terrain.facets(x, z)) {
+                    val centroid = (face.a + face.b + face.c) * (1f / 3f)
+                    assertTrue(abs(terrain.heightAt(centroid.x, centroid.z) - centroid.y) < 1e-4f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun easedBanksNeverLiftABedOutOfItsWater() {
+        val terrain = IslandGenerator.generate(TerrainKey(271828L, 3))
+        val watershed = assertNotNull(terrain.watershed)
+        var wet = 0
+        for (z in terrain.grid.min..terrain.grid.max) for (x in terrain.grid.min..terrain.grid.max) {
+            val water = watershed.waterAt(x, z) ?: continue
+            for ((cx, cz) in listOf(x to z, x + 1 to z, x to z + 1, x + 1 to z + 1)) {
+                val raw = terrain.cornerElevation(cx, cz).toFloat()
+                if (raw < water.surfaceTwice / 2f) {
+                    assertTrue(terrain.displayRelief.corner(cx, cz) <= maxOf(raw, water.surfaceTwice / 2f - 1f) + 1e-4f)
+                    wet++
+                }
+            }
+        }
+        assertTrue(wet > 100)
     }
 
     @Test

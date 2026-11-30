@@ -7,6 +7,7 @@ import id.branchworld.simulation.core.EnvironmentalRulesVersion
 import id.branchworld.simulation.core.FireRulesVersion
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.LifeRulesVersion
 import id.branchworld.simulation.core.RangeRulesVersion
@@ -55,6 +56,7 @@ internal const val MaturityTicks = 240L
 internal val LegacySpecies = listOf(Species.Rabbit, Species.Deer)
 
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class ForagePatch(
     val id: Int,
     val cell: GridCell,
@@ -63,6 +65,9 @@ data class ForagePatch(
     val regrowth: Int,
     val biomass: Int = capacity,
     val planted: Boolean = false,
+    /** Rules v14: grazed to the roots, the ground regrows slowly until this tick. Never written before v14. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val wornUntil: Long = 0,
 )
 
 @Serializable
@@ -133,7 +138,11 @@ data class EcologyState(
 ) {
     val rulesVersion: Int get() = when {
         // Rules v13 is the living sandbox on a world generator 3 island; its state has the same sections as v12.
-        life != null -> if (terrain.key.worldgenVersion >= LargeWatershedWorldgenVersion) LargeLifeRulesVersion else LifeRulesVersion
+        life != null -> when {
+            life.rules >= LivingLandRulesVersion -> life.rules
+            terrain.key.worldgenVersion >= LargeWatershedWorldgenVersion -> LargeLifeRulesVersion
+            else -> LifeRulesVersion
+        }
         fire != null -> FireRulesVersion
         habitat != null -> RangeRulesVersion
         settlements?.village != null -> VillageRulesVersion

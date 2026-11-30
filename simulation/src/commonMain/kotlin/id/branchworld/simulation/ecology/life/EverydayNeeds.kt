@@ -134,7 +134,10 @@ internal class EverydayNeeds(private val ground: LifeGround) {
             Species.Deer -> if (patch.kind == ForageKind.Browse) 5 else 3
             else -> 4
         }
-        patches[index] = patch.copy(biomass = patch.biomass - eaten)
+        val left = patch.biomass - eaten
+        // Rules v14: ground grazed to the roots wears thin and regrows slowly for a while.
+        val worn = ground.land && left * 100 < patch.capacity * WornPercent
+        patches[index] = patch.copy(biomass = left, wornUntil = if (worn) step.tick + WornTicks else patch.wornUntil)
         // Rabbits take most of their water from the grass they eat.
         val moisture = if (animal.species == Species.Rabbit) eaten * 3 else 0
         return animal.copy(goal = Goal(Need.Food, patch.cell), food = minOf(MaxReserve, animal.food + eaten * nutrition),
@@ -144,7 +147,8 @@ internal class EverydayNeeds(private val ground: LifeGround) {
     private fun edible(patch: ForagePatch, species: Species): Boolean {
         val available = patch.availableBrowse(true)
         return when (species) {
-            Species.Rabbit -> available >= 5 && (patch.kind == ForageKind.Meadow || available >= 22)
+            // Rules v14: rabbits graze; the shrubs are left to the deer that browse them.
+            Species.Rabbit -> available >= 5 && (patch.kind == ForageKind.Meadow || !ground.land && available >= 22)
             Species.Deer -> available >= 5
             Species.Fox -> patch.kind == ForageKind.Browse && available >= 14
             Species.Wolf -> false
@@ -219,6 +223,11 @@ internal class EverydayNeeds(private val ground: LifeGround) {
             if (other != null && chebyshev(other.cell, animal.cell) > 2) {
                 return ground.travel(animal, Goal(Need.Rally, other.cell), CreatureAction.Walking, animal.species.gait.walk, moving = true)
             }
+            if (ground.land && animal.food < ScentHunger) {
+                val trail = if (animal.goal?.need == Need.Roam && animal.goal.cell != animal.cell && (tick + animal.id) % 200L != 0L) animal.goal.cell
+                    else scent(animal, 1, step)
+                if (trail != null) return ground.travel(animal, Goal(Need.Roam, trail), CreatureAction.Walking, animal.species.gait.walk, moving = true)
+            }
             return null
         }
         val members = step.animals.filter { it.species == Species.Wolf && step.packOf[it.id] == packId }
@@ -251,9 +260,17 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         val hunger = members.sumOf { it.food } / members.size
         val range = if (hunger < 450) ground.limits.hungryTerritory else Territory
         val patrol = if (prior?.need == Need.Roam && prior.cell != animal.cell && (tick + animal.id) % 200L != 0L) prior.cell
-            else roamCell(animal, pack.den, range, { true }, tick)
+            // Rules v14: a hungry pack follows the scent of prey beyond its usual round.
+            else (if (ground.land && hunger < ScentHunger) scent(animal, members.size, step) else null)
+                ?: roamCell(animal, pack.den, range, { true }, tick)
         return ground.travel(animal, Goal(Need.Roam, patrol), CreatureAction.Walking, animal.species.gait.walk, moving = true)
     }
+
+    /** Rules v14: the nearest prey a hungry wolf (or its pack of [hunters]) could take, within [ScentReach]. */
+    private fun scent(wolf: Creature, hunters: Int, step: LifeStep): GridCell? = step.animals.asSequence()
+        .filter { it.species in Species.Wolf.prey() && (it.species != Species.Deer || hunters >= 2) && !ground.refuge(it) &&
+            chebyshev(it.cell, wolf.cell) <= ScentReach }
+        .minWithOrNull(compareBy<Creature> { octile(it.cell, wolf.cell) }.thenBy { it.id })?.cell
 
     private fun mate(animal: Creature, step: LifeStep): Creature? {
         val tick = step.tick

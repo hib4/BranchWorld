@@ -67,7 +67,7 @@
     <string name="tour_rewind_hint">Close What happened first if it covers the dock.</string>
 
     <string name="tour_branch_title">Another history</string>
-    <string name="tour_branch_body">Set anything down here, or choose Fork here, and a new history grows beside the first. Close the Timeline when you’ve seen enough.</string>
+    <string name="tour_branch_body">Set anything down here, or choose Start another history here, and a new history grows beside the first. Close the Timeline when you’ve seen enough.</string>
 
     <string name="tour_finale_title">The world is yours</string>
     <string name="tour_finale_body">Set anything down, rewind any moment, and watch what it becomes. The tour waits in Settings if you want it again.</string>

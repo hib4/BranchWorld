@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +42,7 @@ class DesktopTimelineUiTest {
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
         beginFadingGrove()
+        awaitControl("Pause")
         tap("Pause")
         tap("Menu")
         tap("Settings")
@@ -53,16 +55,16 @@ class DesktopTimelineUiTest {
         enterTick("20")
         onNodeWithText("Go to tick").performClick()
         waitUntil(timeoutMillis = 5_000) { viewport?.poses?.value?.tick == 20L }
-        onNodeWithText("Fork here").performClick()
+        onNodeWithText("Start another history here").performClick()
         onNodeWithText("Create a branch at tick 20").assertIsDisplayed()
         onAllNodes(hasSetTextAction())[1].performTextReplacement("Restored Forest")
-        onNodeWithText("Create branch").performClick()
-        awaitText("Branch Restored Forest")
+        onNodeWithText("Start this history").performClick()
+        awaitText("History: Restored Forest")
         enterTick("60")
         onNodeWithText("Play to tick").performClick()
         waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
-        onNodeWithText("Main").performClick()
-        awaitText("Branch Main")
+        onNodeWithText("First history").performClick()
+        awaitText("History: First history")
         waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
     }
 
@@ -79,6 +81,7 @@ class DesktopTimelineUiTest {
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
         beginFadingGrove()
+        awaitControl("Pause")
         tap("Pause")
         tap("Menu")
         tap("Settings")
@@ -91,21 +94,21 @@ class DesktopTimelineUiTest {
         enterTick("20")
         click("Go to tick")
         waitUntil(timeoutMillis = 5_000) { viewport?.poses?.value?.tick == 20L }
-        click("Fork here")
-        onNodeWithText("Create branch").performClick()
-        awaitText("Branch Branch 2")
+        click("Start another history here")
+        onNodeWithText("Start this history").performClick()
+        awaitText("History: History 2")
         enterTick("60")
         click("Play to tick")
         waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
         val stableViewport = checkNotNull(viewport)
-        click("Compare branches")
-        awaitText("Viewing Branch 2 at tick 60")
+        click("Compare histories")
+        awaitText("Viewing History 2 at tick 60")
         click("Compare details")
         onNodeWithContentDescription("Timeline position").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
-        awaitText("Viewing Branch 2 at tick 20")
+        awaitText("Viewing History 2 at tick 20")
         click("Show left")
-        awaitText("Viewing Main at tick 20")
+        awaitText("Viewing First history at tick 20")
         assertEquals(1, stableViewport.poses.value.branchId)
         assertEquals(20L, stableViewport.poses.value.tick)
         assertEquals(stableViewport, viewport)
@@ -120,6 +123,14 @@ class DesktopTimelineUiTest {
 
     private fun ComposeUiTest.enterTick(tick: String) {
         onNode(hasSetTextAction()).performScrollTo().performTextReplacement(tick)
+    }
+
+    /** Waits for the world to open: a control shown by its label (wide) or its description (narrow). */
+    private fun ComposeUiTest.awaitControl(label: String) {
+        waitUntil(timeoutMillis = 20_000) {
+            onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() ||
+                onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun ComposeUiTest.awaitText(text: String) {

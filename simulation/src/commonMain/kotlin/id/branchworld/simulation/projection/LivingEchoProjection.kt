@@ -2,6 +2,7 @@ package id.branchworld.simulation.projection
 
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.EcologyState
+import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.environment.RegionalWater
 import id.branchworld.simulation.ecology.environment.rainCovers
 import id.branchworld.simulation.ecology.environment.rooted
@@ -14,8 +15,16 @@ import id.branchworld.simulation.ecology.settlement.VillageState
 import id.branchworld.simulation.terrain.TerrainMap
 import kotlin.math.abs
 
-/** Locations where the two reconstructed histories differ at the same moment. */
-data class LivingEchoProjection(val sites: List<EchoSite>)
+/**
+ * Where the two reconstructed histories differ at the same moment: changed [sites], and in a living world the
+ * [others], every animal the other history holds at that moment, drawn faintly beside this history's own.
+ */
+data class LivingEchoProjection(val sites: List<EchoSite>, val others: List<EchoCreature> = emptyList()) {
+    val isEmpty get() = sites.isEmpty() && others.isEmpty()
+}
+
+/** An animal of the other history, where it stands at the compared moment. */
+data class EchoCreature(val species: Species, val ground: GroundPoint, val juvenile: Boolean)
 
 /** Structures range from -1 burned to 3 enlarged. Household values count members at home. */
 enum class EchoKind { Bank, Field, Grove, Homes, WetGround, Well, Clearing, Household, Burned, Stand }
@@ -152,7 +161,7 @@ internal fun livingEcho(terrain: TerrainMap, visible: EcologyState, alternate: E
             }
         }
     }
-    return LivingEchoProjection(sites.sortedWith(compareBy({ it.kind }, { it.ground.z }, { it.ground.x })))
+    return LivingEchoProjection(sites.sortedWith(compareBy({ it.kind }, { it.ground.z }, { it.ground.x })), alternate.echoCreatures(terrain, except = visible))
 }
 
 private fun Structure.echoStage() = when {
@@ -160,4 +169,16 @@ private fun Structure.echoStage() = when {
     !complete && level == 1 -> 1
     complete && level >= 2 -> 3
     else -> 2
+}
+
+/**
+ * The animals of a living world's [EcologyState] that the shown history ([except]) does not hold where they stand:
+ * ones it lost or never had, or that wandered elsewhere. These are the other history's faint figures; earlier rule
+ * sets have none.
+ */
+internal fun EcologyState.echoCreatures(terrain: TerrainMap, except: EcologyState): List<EchoCreature> {
+    if (life == null) return emptyList()
+    val here = except.creatures.mapTo(HashSet()) { Triple(it.id, it.species, it.cell) }
+    return creatures.filter { Triple(it.id, it.species, it.cell) !in here }
+        .map { EchoCreature(it.species, it.cell.project(terrain), juvenile = tick < it.matureAt) }
 }

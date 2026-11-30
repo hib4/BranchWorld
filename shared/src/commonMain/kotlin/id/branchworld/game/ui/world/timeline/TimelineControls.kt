@@ -124,6 +124,7 @@ import id.branchworld.game.ui.components.BlockSize
 import id.branchworld.game.ui.legacy.title
 import id.branchworld.game.ui.legacy.warningMoment
 import id.branchworld.game.ui.theme.Wood
+import id.branchworld.game.ui.world.title
 import id.branchworld.game.ui.world.echo.echoDay
 import id.branchworld.game.ui.world.inspector.label
 import id.branchworld.game.ui.world.inspector.regionName
@@ -197,7 +198,7 @@ private fun TimelinePanel(island: IslandLoad.Ready, view: TimelineView, showTick
     }
     val tree = remember(view.branches) { view.branches.inTreeOrder() }
 
-    Text(stringResource(Res.string.timeline_branch, branch.name), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(Res.string.timeline_branch, branch.title()), style = MaterialTheme.typography.titleMedium)
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         for ((entry, depth) in tree) {
             val active = entry.id == branch.id
@@ -205,7 +206,7 @@ private fun TimelinePanel(island: IslandLoad.Ready, view: TimelineView, showTick
                 if (entry.parentId == null) Res.string.timeline_range else Res.string.timeline_forked_at,
                 entry.start.toString(), entry.head.toString(),
             )
-            Block(entry.name, { if (!active) operations.launch { island.switchBranch(entry.id) } },
+            Block(entry.title(), { if (!active) operations.launch { island.switchBranch(entry.id) } },
                 Modifier.fillMaxWidth().padding(start = (depth.coerceAtMost(5) * 9).dp),
                 selected = active, enabled = !view.seeking, detail = detail,
                 paint = if (active) Wood.Woad else Wood.BeechLight, size = BlockSize.Compact)
@@ -334,9 +335,9 @@ private fun TimelinePanel(island: IslandLoad.Ready, view: TimelineView, showTick
     }
     if (renameDialog) {
         BranchNameDialog(
-            title = stringResource(Res.string.timeline_rename_title, branch.name),
+            title = stringResource(Res.string.timeline_rename_title, branch.title()),
             action = stringResource(Res.string.timeline_rename),
-            suggestedName = branch.name,
+            suggestedName = branch.title(),
             onDismiss = { renameDialog = false },
             onFork = { if (island.renameActive(it)) renameDialog = false },
         )
@@ -399,67 +400,75 @@ internal fun TimelineScrubber(
     val preview = previewLabel?.invoke(drag?.let(::target) ?: tick)
     val previousLabel = stringResource(Res.string.history_previous_mark)
     val nextLabel = stringResource(Res.string.history_next_mark)
+    val scrubColors = SliderDefaults.colors(activeTrackColor = Wood.Woad, inactiveTrackColor = Wood.BeechEdge)
     val seekMark by rememberUpdatedState<(Long) -> Unit> { target ->
         onStart()
         onSeek(target)
     }
-    if (preview != null) Text(preview, style = MaterialTheme.typography.labelLarge)
-    Slider(
-        value = value,
-        onValueChange = {
-            if (drag == null) onStart()
-            drag = it
-        },
-        onValueChangeFinished = {
-            val released = drag
-            drag = null
-            if (released != null) onSeek(target(released))
-        },
-        modifier = Modifier.fillMaxWidth().keepFromSystemGestures().semantics {
-            contentDescription = label
-            stateDescription = preview ?: position
-            if (enabled && marks.isNotEmpty()) customActions = buildList {
-                marks.lastOrNull { it.tick < tick }?.let { mark ->
-                    add(CustomAccessibilityAction(previousLabel) { seekMark(mark.tick); true })
-                }
-                marks.firstOrNull { it.tick > tick }?.let { mark ->
-                    add(CustomAccessibilityAction(nextLabel) { seekMark(mark.tick); true })
-                }
-            }
-        },
-        enabled = enabled && range.first < range.last,
-        colors = SliderDefaults.colors(activeTrackColor = Wood.Woad, inactiveTrackColor = Wood.BeechEdge),
-        thumb = {
-            Box(Modifier.size(22.dp).background(if (enabled) Wood.Weld else Wood.BeechEdge, CircleShape)
-                .border(2.dp, Wood.edgeOf(Wood.Weld), CircleShape))
-        },
-    )
-    if (marks.isNotEmpty()) {
-        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        fun position(mark: ScrubMark, width: Float): Float {
-            val fraction = range.fractionAt(mark.tick)
-            return width * if (rtl) 1f - fraction else fraction
-        }
-        Canvas(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 11.dp)
-            .pointerInput(marks, range, rtl, enabled) {
-                if (enabled) detectTapGestures { tap ->
-                    val width = size.width.toFloat()
-                    marks.minByOrNull { kotlin.math.abs(position(it, width) - tap.x) }
-                        ?.takeIf { kotlin.math.abs(position(it, width) - tap.x) <= 20.dp.toPx() }
-                        ?.let { seekMark(it.tick) }
-                }
-            }) {
-            for (mark in marks) {
-                val center = Offset(position(mark, size.width), 8.dp.toPx())
-                when (mark.kind) {
-                    ScrubMarkKind.Bookmark -> {
-                        drawLine(Wood.Woad, center.copy(y = 2.dp.toPx()), center.copy(y = 17.dp.toPx()), 1.5.dp.toPx())
-                        val x = center.x - if (center.x > size.width - 7.dp.toPx()) 7.dp.toPx() else 0f
-                        drawRect(Wood.Woad, Offset(x, 2.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()))
+    // One column: callers may wrap the scrubber in a Box (the tour anchor), which would stack the label on the track.
+    Column(Modifier.fillMaxWidth()) {
+        if (preview != null) Text(preview, style = MaterialTheme.typography.labelLarge)
+        Slider(
+            value = value,
+            onValueChange = {
+                if (drag == null) onStart()
+                drag = it
+            },
+            onValueChangeFinished = {
+                val released = drag
+                drag = null
+                if (released != null) onSeek(target(released))
+            },
+            modifier = Modifier.fillMaxWidth().keepFromSystemGestures().semantics {
+                contentDescription = label
+                stateDescription = preview ?: position
+                if (enabled && marks.isNotEmpty()) customActions = buildList {
+                    marks.lastOrNull { it.tick < tick }?.let { mark ->
+                        add(CustomAccessibilityAction(previousLabel) { seekMark(mark.tick); true })
                     }
-                    ScrubMarkKind.FireStart, ScrubMarkKind.FireOut -> drawCircle(Wood.Madder, 3.5.dp.toPx(), center)
-                    ScrubMarkKind.TurningPoint -> drawCircle(Wood.Umber, 3.5.dp.toPx(), center)
-                    ScrubMarkKind.Keeper -> drawCircle(Wood.Woad, 2.5.dp.toPx(), center)
+                    marks.firstOrNull { it.tick > tick }?.let { mark ->
+                        add(CustomAccessibilityAction(nextLabel) { seekMark(mark.tick); true })
+                    }
+                }
+            },
+            enabled = enabled && range.first < range.last,
+            colors = scrubColors,
+            track = { state ->
+                SliderDefaults.Track(sliderState = state, modifier = Modifier.height(6.dp), enabled = enabled && range.first < range.last,
+                    colors = scrubColors, drawStopIndicator = null, thumbTrackGapSize = 0.dp)
+            },
+            thumb = {
+                Box(Modifier.size(22.dp).background(if (enabled) Wood.Weld else Wood.BeechEdge, CircleShape)
+                    .border(2.dp, Wood.edgeOf(Wood.Weld), CircleShape))
+            },
+        )
+        if (marks.isNotEmpty()) {
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            fun position(mark: ScrubMark, width: Float): Float {
+                val fraction = range.fractionAt(mark.tick)
+                return width * if (rtl) 1f - fraction else fraction
+            }
+            Canvas(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 11.dp)
+                .pointerInput(marks, range, rtl, enabled) {
+                    if (enabled) detectTapGestures { tap ->
+                        val width = size.width.toFloat()
+                        marks.minByOrNull { kotlin.math.abs(position(it, width) - tap.x) }
+                            ?.takeIf { kotlin.math.abs(position(it, width) - tap.x) <= 20.dp.toPx() }
+                            ?.let { seekMark(it.tick) }
+                    }
+                }) {
+                for (mark in marks) {
+                    val center = Offset(position(mark, size.width), 8.dp.toPx())
+                    when (mark.kind) {
+                        ScrubMarkKind.Bookmark -> {
+                            drawLine(Wood.Woad, center.copy(y = 2.dp.toPx()), center.copy(y = 17.dp.toPx()), 1.5.dp.toPx())
+                            val x = center.x - if (center.x > size.width - 7.dp.toPx()) 7.dp.toPx() else 0f
+                            drawRect(Wood.Woad, Offset(x, 2.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()))
+                        }
+                        ScrubMarkKind.FireStart, ScrubMarkKind.FireOut -> drawCircle(Wood.Madder, 3.5.dp.toPx(), center)
+                        ScrubMarkKind.TurningPoint -> drawCircle(Wood.Umber, 3.5.dp.toPx(), center)
+                        ScrubMarkKind.Keeper -> drawCircle(Wood.Woad, 2.5.dp.toPx(), center)
+                    }
                 }
             }
         }

@@ -63,7 +63,7 @@ internal class StageAtmosphere(private val stage: WorldStage, ids: StageIds, pri
             shownContacts = contacts
             shadows.show(terrain.contactShadows(contacts, world.wildlife != null, WildlifeBodyScale))
         }
-        val next = world.livingEcho?.takeIf { it.sites.isNotEmpty() }
+        val next = world.livingEcho?.takeUnless { it.isEmpty }
         if (next != shownEcho) {
             shownEcho = next
             echo.show(next?.let { terrain.livingEcho(it) })

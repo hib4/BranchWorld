@@ -106,7 +106,7 @@ internal class InlandWater : KslShader("Inland water") {
                         smoothStep(-0.16f.const, 0.88f.const, seaCross), "coastRipple")
                     tidal += float3Value(0.64f, 0.89f, 0.85f) * ((shoreWave + seaCross) * 0.008f.const + coastRipple * 0.031f.const)
                     val inland = float1Var(smoothStep(0.018f.const, 0.17f.const, p.y), "inlandMix")
-                    val horizon = float1Var(smoothStep(4.8f.const, 16f.const, distance(camera.position, p)), "inlandHorizon")
+                    val horizon = float1Var(smoothStep(8f.const, 28f.const, distance(camera.position, p)), "inlandHorizon")
                     val color = float3Var(mix(tidal, water, inland), "estuaryColor")
                     colorOutput(mix(color, mist.rgb, horizon * (0.42f.const + 0.24f.const * air.z)), 1f.const)
                 }

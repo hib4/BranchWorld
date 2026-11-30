@@ -82,7 +82,7 @@ float viewDistance(realitykit::surface_parameters params) {
 
 // The land haze: distant ground and trees fade toward the sky's colour (Kool coastalHaze).
 float3 hazed(float3 base, float distance, Light light) {
-    return mix(base, light.mist.rgb, smoothstep(5.2, 14.0, distance) * light.mist.a);
+    return mix(base, light.mist.rgb, smoothstep(9.0, 26.0, distance) * light.mist.a);
 }
 
 // RealityKit works in Display P3; Kool's colours, like the web's, use sRGB primaries. Converting keeps a cyan sea cyan
@@ -106,13 +106,13 @@ float3 linearFromDisplay(float3 c) {
 float3 coat(float3 source, int variant) {
     if (variant == 1) {
         float light = dot(source, float3(0.35, 0.50, 0.15));
-        return mix(source, float3(light * 1.31, light * 1.24, light * 1.14), 0.63);
+        return mix(source, float3(light * 1.50, light * 1.36, light * 1.12), 0.72);
     }
     if (variant == 2) {
         float light = dot(source, float3(0.30, 0.55, 0.15));
-        return mix(source, float3(light * 0.84, light * 0.88, light * 0.95), 0.80);
+        return mix(source, float3(light * 0.60, light * 0.64, light * 0.72), 0.85);
     }
-    if (variant == 3) return source * float3(1.16, 0.91, 0.83);
+    if (variant == 3) return source * float3(1.38, 0.80, 0.46);
     return source;
 }
 
@@ -197,7 +197,7 @@ void seaSurface(realitykit::surface_parameters params) {
     float wash = sin(shore * 38.0 - clock * 1.72 + swell * 0.89);
     float reflection = (ripple * 0.031 + smoothstep(0.44, 0.98, wash) * foam * (0.065 + crossWave * 0.026)) * detail;
     color += float3(0.64, 0.89, 0.85) * (brush + reflection);
-    float horizon = smoothstep(4.8, 16.0, distance);
+    float horizon = smoothstep(8.0, 28.0, distance);
     float3 eye = -normalize(params.geometry().view_direction());
     float sunPath = smoothstep(0.51, 0.91, dot(eye, float3(-0.64, -0.24, -0.71)));
     float duskReflection = (0.030 + ripple * 0.086) * dusk * sunPath * detail * (1.0 - overcast);
@@ -289,7 +289,7 @@ void riverSurface(realitykit::surface_parameters params) {
     float coastRipple = smoothstep(0.53, 0.96, shoreWave) * smoothstep(-0.16, 0.88, seaCross);
     tidal += float3(0.64, 0.89, 0.85) * ((shoreWave + seaCross) * 0.008 + coastRipple * 0.031);
     float inland = smoothstep(0.018, 0.17, p.y);
-    float horizon = smoothstep(4.8, 16.0, viewDistance(params));
+    float horizon = smoothstep(8.0, 28.0, viewDistance(params));
     float3 color = mix(tidal, water, inland);
     color = mix(color, light.haze, horizon * (0.42 + 0.24 * air.z));
     emit(params, linearFromDisplay(color), 1.0);

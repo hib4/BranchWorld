@@ -1,5 +1,8 @@
 package id.branchworld.game.ui.world
 
+import androidx.compose.runtime.mutableStateOf
+import id.branchworld.simulation.ecology.chronicle.WorldEventKind
+import id.branchworld.simulation.projection.ThoughtKind
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -105,6 +108,25 @@ internal fun WorldEffects(
             sound.play(WorldSound.Thunder)
         }
     }
+    // A living world's animals are heard as well as seen: a pack's howl, a rabbit's alarm thump, the scuffle of a
+    // catch. Each is read from the world as it plays live (never while seeking or comparing), and each kind is
+    // heard at most once in a while, so a busy island never becomes noise.
+    if (living && sound.active && isWorld && comparison == null && pose?.interpolateCreatures == true) {
+        val thoughts = pose.creatures.mapNotNull { it.thought?.kind }
+        val howling = ThoughtKind.Howling in thoughts
+        val thumping = ThoughtKind.Alarmed in thoughts
+        val catches = session.clock.state.chronicle?.events?.lastOrNull { it.kind == WorldEventKind.Hunted }?.id
+        val gate = remember(session) { CueGate() }
+        LaunchedEffect(session, howling) { if (howling && gate.open(WorldSound.WolfHowl, 9_000)) sound.play(WorldSound.WolfHowl) }
+        LaunchedEffect(session, thumping) { if (thumping && gate.open(WorldSound.RabbitThump, 4_000)) sound.play(WorldSound.RabbitThump) }
+        val heardCatch = remember(session) { mutableStateOf(catches) }
+        LaunchedEffect(session, catches) {
+            if (catches != null && catches != heardCatch.value) {
+                heardCatch.value = catches
+                if (gate.open(WorldSound.CatchScuffle, 2_000)) sound.play(WorldSound.CatchScuffle)
+            }
+        }
+    }
     sound.sounds?.let { sounds ->
         val sink by rememberUpdatedState(sounds)
         val mix = worldAmbience(sound.enabled, sound.active, pose?.climate, calledRain = shower != null,
@@ -162,5 +184,17 @@ internal fun WorldEffects(
             delay(2_600)
             ui.clearNote()
         }
+    }
+}
+
+/** Lets each cue through at most once per its own interval of real time. */
+private class CueGate {
+    private val last = mutableMapOf<WorldSound, kotlin.time.TimeSource.Monotonic.ValueTimeMark>()
+
+    fun open(cue: WorldSound, everyMillis: Long): Boolean {
+        val previous = last[cue]
+        if (previous != null && previous.elapsedNow().inWholeMilliseconds < everyMillis) return false
+        last[cue] = kotlin.time.TimeSource.Monotonic.markNow()
+        return true
     }
 }

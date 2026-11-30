@@ -1,9 +1,12 @@
 package id.branchworld.simulation.ecology.life
 
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.mix64
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.terrain.TerrainGrid
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.max
@@ -85,6 +88,7 @@ data class Warren(val cell: GridCell, val dugAt: Long)
 data class Census(val species: Species, val low: Int, val high: Int)
 
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class LifeState(
     val start: WorldStart,
     /** Animals the player set down, plus the Wild starters. */
@@ -99,6 +103,9 @@ data class LifeState(
     val census: List<Census> = emptyList(),
     /** One-shot milestones already recorded, as a bit set. */
     val firsts: Int = 0,
+    /** The living-world rule set when it is v14 or later; 0 (never written) for v12 and v13, whose bytes stay as they were. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val rules: Int = 0,
 )
 
 internal const val CensusInterval = 600L
@@ -140,7 +147,19 @@ internal class LifeLimits private constructor(
             loneSearch = LoneSearch, hungryTerritory = HungryTerritory,
             wildStart = listOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3))
 
-        fun of(grid: TerrainGrid) = if (grid == TerrainGrid.Large) Large else Classic
+        /**
+         * Rules v14. Food now sets how many young are born, so these are a ceiling for the step's cost, not the usual
+         * size of a population. Provisional, measured in E-L6.
+         */
+        val Land = LifeLimits(140, 40, 20, 28, island = 220, packs = 12, warrens = 64, planted = 384,
+            loneSearch = LoneSearch, hungryTerritory = HungryTerritory,
+            wildStart = listOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3))
+
+        fun of(grid: TerrainGrid, rules: Int = 0) = when {
+            rules >= LivingLandRulesVersion -> Land
+            grid == TerrainGrid.Large -> Large
+            else -> Classic
+        }
     }
 }
 

@@ -57,5 +57,12 @@ const val WatershedWorldgenVersion = 2
  */
 const val LargeLifeRulesVersion = 13
 
+/**
+ * Rules v14, the living land: rules v13 islands where food, not a fixed cap, sets how many young are born, grazed-out
+ * ground wears thin and recovers slowly, and the island's room is a performance ceiling rather than the usual limit.
+ * Marked in the state by [id.branchworld.simulation.ecology.life.LifeState.rules], so v12 and v13 bytes never change.
+ */
+const val LivingLandRulesVersion = 14
+
 /** World generator v3: the drainage island of v2, laid out on a 128-cell grid at twice the scale. */
 const val LargeWatershedWorldgenVersion = 3

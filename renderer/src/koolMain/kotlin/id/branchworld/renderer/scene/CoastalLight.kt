@@ -46,7 +46,7 @@ internal fun KslProgram.coastalHaze() {
             val position = getFloat3Port("worldPos").output
             val material = getFloat4Port("materialColor")
             val original = checkNotNull(material.input.input)
-            val depth = smoothStep(5.2f.const, 14f.const, distance(camera.position, position))
+            val depth = smoothStep(9f.const, 26f.const, distance(camera.position, position))
             material.input(float4Value(mix(original.rgb, air.rgb, depth * air.a), original.a))
         }
     }
@@ -116,7 +116,7 @@ internal class CoastalWater : KslShader("Coastal water") {
                     val reflection = (ripple * 0.031f.const + smoothStep(0.44f.const, 0.98f.const, wash) * foam *
                         (0.065f.const + crossWave * 0.026f.const)) * detail
                     color += float3Value(0.64f, 0.89f, 0.85f) * (brush + reflection)
-                    val horizon = float1Var(smoothStep(4.8f.const, 16f.const, distance), "horizon")
+                    val horizon = float1Var(smoothStep(8f.const, 28f.const, distance), "horizon")
                     val eye = normalize(p - camera.position)
                     val sunPath = smoothStep(0.51f.const, 0.91f.const, dot(eye, float3Value(-0.64f, -0.24f, -0.71f)))
                     val duskReflection = (0.030f.const + ripple * 0.086f.const) * dusk * sunPath * detail * (1f.const - overcast)

@@ -459,5 +459,67 @@ internal fun TerrainMap.livingEcho(echo: LivingEchoProjection): SurfaceMesh {
             }
         }
     }
+    // The other history's animals: faint, glowing figures tinted by kind, each over a ring on the ground, so the
+    // player sees who would be here instead.
+    for ((index, other) in echo.others.withIndex()) {
+        val tint = other.species.ghostTint()
+        val size = other.species.ghostSize() * if (other.juvenile) 0.7f else 1f
+        val cell = cellPosition(other.ground.x, other.ground.z, other.ground.elevationTwice)
+        val jitter = ((index * 37) % 7 - 3) * 0.012f
+        val x = cell.x + jitter
+        val z = cell.z - jitter
+        val floor = heightAt(x, z).coerceAtLeast(0f)
+        color = tint.copy(a = 0.5f)
+        val ring = List(12) { step ->
+            val angle = step * (PI * 2 / 12)
+            vertex(Point3(x + cos(angle).toFloat() * size * 1.2f, floor + 0.02f, z + sin(angle).toFloat() * size * 1.2f)) to
+                vertex(Point3(x + cos(angle).toFloat() * size * 0.95f, floor + 0.02f, z + sin(angle).toFloat() * size * 0.95f))
+        }
+        for (step in ring.indices) {
+            val (a, b) = ring[step]
+            val (c, d) = ring[(step + 1) % ring.size]
+            out.triangle(a, c, b)
+            out.triangle(c, d, b)
+        }
+        ghostBody(out, Point3(x, floor + size * 0.85f, z), size, size * 0.8f, tint.copy(a = 0.58f))
+        ghostBody(out, Point3(x + size * 0.55f, floor + size * 1.55f, z), size * 0.48f, size * 0.48f, tint.copy(a = 0.7f))
+    }
     return out.build()
+}
+
+/** A faceted ellipsoid, [radius] wide and [height] tall, for the other history's animals. */
+private fun ghostBody(out: MeshArrays, center: Point3, radius: Float, height: Float, color: Rgba) {
+    val sides = 7
+    val bands = 4
+    fun point(band: Int, side: Int): Int {
+        val polar = PI * band / bands
+        val angle = PI * 2 * side / sides
+        val ring = sin(polar).toFloat()
+        val p = Point3(center.x + cos(angle).toFloat() * ring * radius, center.y - cos(polar).toFloat() * height,
+            center.z + sin(angle).toFloat() * ring * radius)
+        return out.vertex(p, Point3(0f, 1f, 0f), color)
+    }
+    for (band in 0 until bands) for (side in 0 until sides) {
+        val a = point(band, side)
+        val b = point(band, (side + 1) % sides)
+        val c = point(band + 1, side)
+        val d = point(band + 1, (side + 1) % sides)
+        out.triangle(a, c, b)
+        out.triangle(b, c, d)
+    }
+}
+
+private fun Species.ghostTint() = when (this) {
+    Species.Rabbit -> Rgba(1f, 0.96f, 0.84f)
+    Species.Deer -> Rgba(0.98f, 0.80f, 0.56f)
+    Species.Fox -> Rgba(1f, 0.60f, 0.28f)
+    Species.Wolf -> Rgba(0.66f, 0.76f, 1f)
+}
+
+/** A ghost's body radius in scene units: a touch larger than the animal, so it reads around a living one. */
+private fun Species.ghostSize() = when (this) {
+    Species.Rabbit -> 0.072f
+    Species.Fox -> 0.084f
+    Species.Wolf -> 0.105f
+    Species.Deer -> 0.12f
 }

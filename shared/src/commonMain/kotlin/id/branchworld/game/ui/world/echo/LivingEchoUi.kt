@@ -39,13 +39,22 @@ import id.branchworld.game.ui.legacy.label
 import id.branchworld.game.ui.legacy.warningMoment
 import id.branchworld.game.ui.theme.GameIcons
 import id.branchworld.game.ui.theme.Wood
+import id.branchworld.game.ui.world.title
 import id.branchworld.game.ui.world.comparison.BranchPicker
 import id.branchworld.game.ui.world.comparison.ComparisonTable
 import id.branchworld.game.ui.world.hud.label
 import id.branchworld.game.ui.world.inspector.description
 import id.branchworld.game.ui.world.inspector.label
+import id.branchworld.game.ui.world.inspector.plural
 import id.branchworld.game.ui.world.timeline.TimelineScrubber
 import id.branchworld.game.ui.world.timeline.label
+import id.branchworld.game.ui.world.dayLabel
+import id.branchworld.game.ui.world.history.PopulationGraph
+import id.branchworld.game.ui.world.history.PopulationLine
+import id.branchworld.game.ui.world.history.at
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.branchworld.simulation.ecology.Species
+import kotlin.math.abs
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.ecology.environment.DayLength
 import id.branchworld.simulation.ecology.fire.Succession
@@ -88,11 +97,13 @@ internal fun LivingEchoDock(
 
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val enabled = !timeline.seeking && view.pair != null
-        Block(view.left.name, { island.showComparisonSide(false) }, Modifier.weight(1f), enabled = enabled,
+        Block(view.left.title(), { island.showComparisonSide(false) }, Modifier.weight(1f), enabled = enabled,
             paint = if (!view.showRight) Wood.Woad else Wood.BeechLight, selected = !view.showRight, size = BlockSize.Compact)
-        Block(view.right.name, { island.showComparisonSide(true) }, Modifier.weight(1f), enabled = enabled,
+        Block(view.right.title(), { island.showComparisonSide(true) }, Modifier.weight(1f), enabled = enabled,
             paint = if (view.showRight) Wood.Woad else Wood.BeechLight, selected = view.showRight, size = BlockSize.Compact)
     }
+
+    if (island.key.sandbox) TwoHistoriesPopulation(island, view)
 
     if (view.failed) OutlinedButton(onClick = island::retryComparison) { Text(stringResource(Res.string.echo_retry)) }
     if (timeline.failed && view.pair != null) {
@@ -125,9 +136,9 @@ internal fun LivingEchoDock(
     if (details) {
         val branches = remember(timeline.branches) { timeline.branches.inTreeOrder().map { it.branch } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BranchPicker(stringResource(Res.string.comparison_left, view.left.name),
+            BranchPicker(stringResource(Res.string.comparison_left, view.left.title()),
                 branches, view.left.id, view.right.id, showTicks = false) { island.selectComparison(it, view.right.id) }
-            BranchPicker(stringResource(Res.string.comparison_right, view.right.name),
+            BranchPicker(stringResource(Res.string.comparison_right, view.right.title()),
                 branches, view.right.id, view.left.id, showTicks = false) { island.selectComparison(view.left.id, it) }
         }
         if (view.sharedPast?.tick?.let { it !in view.range } == true) {
@@ -216,7 +227,7 @@ private fun VillageState?.wells() = this?.structures?.count { it.kind == Structu
 @Composable
 private fun echoOutcome(label: StringResource, left: Int?, right: Int?, view: ComparisonView): String? =
     if (left == null || right == null || left == right) null
-    else stringResource(label, if (left > right) view.left.name else view.right.name)
+    else stringResource(label, if (left > right) view.left.title() else view.right.title())
 
 @Composable
 private fun shortMomentLabel(moment: HistoryMoment, chapter: Chapter?): String {
@@ -233,8 +244,7 @@ private fun shortMomentLabel(moment: HistoryMoment, chapter: Chapter?): String {
 }
 
 @Composable
-internal fun echoDay(tick: Long): String =
-    stringResource(Res.string.echo_day, tick / DayLength + 1, (tick % DayLength * 100 / DayLength).toInt())
+internal fun echoDay(tick: Long): String = dayLabel(tick, null)
 
 internal fun HistoryMoment.rank() = when (kind) {
     HistoryMoment.Kind.Warning -> 0
@@ -308,8 +318,8 @@ private fun EchoChronicle(island: IslandLoad.Ready, view: ComparisonView) {
     Text(stringResource(Res.string.echo_chronicle), Modifier.semantics { heading() },
         style = MaterialTheme.typography.titleMedium)
     if (trails.first.isNotEmpty()) ChronicleTrail(stringResource(Res.string.echo_shared_past), trails.first, island, view)
-    ChronicleTrail(view.left.name, trails.second, island, view)
-    ChronicleTrail(view.right.name, trails.third, island, view)
+    ChronicleTrail(view.left.title(), trails.second, island, view)
+    ChronicleTrail(view.right.title(), trails.third, island, view)
 }
 
 @Composable
@@ -352,4 +362,43 @@ private fun ChronicleTrail(name: String, entries: List<ChronicleEntry>, island: 
     if (ordered.size > limit) TextButton(onClick = { limit += 8 }) {
         Text(stringResource(Res.string.echo_more_events))
     }
+}
+
+/**
+ * The two histories' animals over time, on one graph, and in words at the moment on view: the kind whose numbers
+ * differ most, counted in each history. Both come from replaying each history with the play rules.
+ */
+@Composable
+private fun TwoHistoriesPopulation(island: IslandLoad.Ready, view: ComparisonView) {
+    val populations by island.populations.collectAsStateWithLifecycle()
+    LaunchedEffect(island, view.left.id, view.right.id, view.left.head, view.right.head) { island.matchHistories() }
+    view.livingOn?.let { behind ->
+        Text(stringResource(Res.string.population_living_on, behind.title(),
+            dayLabel(maxOf(view.left.head, view.right.head), null)),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = Wood.WalnutSoft)
+    }
+    LaunchedEffect(island, view.left.id, view.left.head) { island.tracePopulation(view.left.id) }
+    LaunchedEffect(island, view.right.id, view.right.head) { island.tracePopulation(view.right.id) }
+    val left = populations[view.left.id]
+    val right = populations[view.right.id]
+    PopulationGraph(
+        listOf(PopulationLine(view.left.title(), Wood.Woad, left), PopulationLine(view.right.title(), Wood.Madder, right)),
+        forkTick = view.sharedPast?.tick, markTick = view.tick,
+        // Open on the parting: a little of the shared past, then both futures across the graph.
+        fromTick = view.sharedPast?.tick?.let { fork ->
+            (fork - maxOf(DayLength / 2, (maxOf(view.left.head, view.right.head) - fork) / 2)).coerceAtLeast(0L)
+        } ?: 0L,
+    )
+    if (view.echoEnabled && view.pair != null) {
+        Text(stringResource(Res.string.echo_ghosts, if (view.showRight) view.left.title() else view.right.title()),
+            style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+    }
+    val tick = view.tick ?: return
+    val here = left?.at(tick) ?: return
+    val there = right?.at(tick) ?: return
+    val species = Species.entries.maxBy { abs(here[it] - there[it]) }
+    val text = if (here[species] == there[species]) stringResource(Res.string.population_same, dayLabel(tick, null))
+    else stringResource(Res.string.population_difference, dayLabel(tick, null), species.plural(),
+        here[species], view.left.title(), there[species], view.right.title())
+    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
 }

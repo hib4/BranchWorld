@@ -61,4 +61,11 @@
     <string name="outcome_ember_recovering">Patches growing back: %1$d</string>
     <string name="outcome_ember_plan">The storm plan: %1$s</string>
     <string name="atlas_ember_burned">Homes lost to fire: %1$d</string>
+    <string name="history_first">First history</string>
+    <string name="population_graph_description">%1$s: %2$s began at %3$d, peaked at %4$d and stand at %5$d.</string>
+    <string name="population_graph_counting">Counting…</string>
+    <string name="population_difference">%1$s · %2$s: %3$d in %4$s, %5$d in %6$s.</string>
+    <string name="population_same">%1$s · both histories hold the same animals.</string>
+    <string name="population_living_on">%1$s lives on to %2$s…</string>
+    <string name="population_title">Who lived here</string>
 </resources>

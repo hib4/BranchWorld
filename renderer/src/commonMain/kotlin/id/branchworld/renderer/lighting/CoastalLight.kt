@@ -25,9 +25,9 @@ internal data class CoastalLight(
     val strength: Float get() = if (storm) 0.24f + 0.42f * sun
     else if (rain) 0.26f + 0.64f * sun
     else if (dryStorm) 0.23f + 0.75f * sun + 0.28f * twilight
-    else 0.20f + 1.00f * sun + 0.46f * twilight
-    val fill: Float get() = 0.40f + sun * 0.14f + (if (rain) 0.12f else 0f) + flash
-    val direction: Point3 get() = Point3(-0.58f - twilight * 0.42f, -1.45f + twilight * 0.92f, -0.86f)
+    else 0.20f + 0.84f * sun + 0.46f * twilight
+    val fill: Float get() = 0.36f + sun * 0.08f + (if (rain) 0.12f else 0f) + flash
+    val direction: Point3 get() = Point3(-0.58f - twilight * 0.42f, -1.02f + twilight * 0.62f, -0.86f)
 }
 
 internal fun coastalLight(climate: ClimatePose?, opening: Boolean, dryStorm: Boolean = false, flash: Float = 0f): CoastalLight {

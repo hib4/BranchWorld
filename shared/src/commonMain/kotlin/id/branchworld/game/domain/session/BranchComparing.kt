@@ -28,6 +28,12 @@ internal interface BranchComparing {
     suspend fun loadComparison(target: ComparisonTarget)
     fun inspectComparisonEvent(branchId: Int, marker: InterventionMarker)
     suspend fun loadComparisonEvent(event: ComparisonEvent)
+
+    /**
+     * Lets whichever compared history is behind live on, by the same rules and with no new hand, to the other's
+     * latest moment, so both futures can be seen side by side. Then shows that moment.
+     */
+    suspend fun matchHistories()
 }
 
 internal class BranchComparisons(private val session: WorldSessionCore) : BranchComparing {
@@ -128,6 +134,32 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
         } catch (error: Exception) {
             println("BranchWorldComparison failed: ${error::class.simpleName}")
             state.value?.takeIf { it.target == target }?.let { state.value = it.copy(failed = true) }
+        }
+    }
+
+    override suspend fun matchHistories() {
+        val view = state.value ?: return
+        if (session.timelineState.value.seeking || view.livingOn != null) return
+        val through = maxOf(view.left.head, view.right.head)
+        val behind = listOf(view.left, view.right).firstOrNull { it.head < through } ?: return
+        val request = timeline.liveOn(behind.id, through) ?: return
+        state.value = view.copy(livingOn = behind)
+        try {
+            val lived = withContext(Dispatchers.Default) { request.run() }
+            val current = state.value ?: return
+            if (!timeline.adopt(lived)) {
+                state.value = current.copy(livingOn = null)
+                return
+            }
+            session.updateTimeline()
+            selectComparison(current.left.id, current.right.id)
+            state.value?.let { refreshed -> refreshed.range.lastOrNull()?.let { compareAt(it) } }
+        } catch (error: CancellationException) {
+            state.value?.let { state.value = it.copy(livingOn = null) }
+            throw error
+        } catch (error: Exception) {
+            println("BranchWorldComparison live on failed: ${error::class.simpleName}")
+            state.value?.let { state.value = it.copy(livingOn = null) }
         }
     }
 

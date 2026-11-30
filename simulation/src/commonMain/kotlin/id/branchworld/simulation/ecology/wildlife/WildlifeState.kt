@@ -84,7 +84,7 @@ internal const val WildlifeFounderCount = 9
 
 internal fun Species.populationLimit(rulesVersion: Int = WildlifeRulesVersion, grid: TerrainGrid = TerrainGrid.Classic) =
     if (rulesVersion >= LifeRulesVersion) {
-    LifeLimits.of(grid).of(this)
+    LifeLimits.of(grid, rulesVersion).of(this)
 } else if (this == Species.Wolf) 0 else if (rulesVersion >= FireRulesVersion) {
     // Rules v11: renewed ground after fire can carry larger herds, warrens and packs.
     when (this) {

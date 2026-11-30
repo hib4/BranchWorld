@@ -91,10 +91,11 @@ internal class CreatureMotion(val species: Species, private val terrain: Terrain
             else -> if (species == Species.Rabbit) 0.5f else 0.34f
         }).coerceAtLeast(0.2f)
         scale = when (species) {
+            // Sizes rank as the animals do: deer stand tallest, then wolves, foxes and rabbits.
             Species.Rabbit -> 0.182f
-            Species.Deer -> 0.253f
-            Species.Fox -> 0.205f
-            Species.Wolf -> 0.262f
+            Species.Deer -> 0.290f
+            Species.Fox -> 0.196f
+            Species.Wolf -> 0.255f
         } * if (pose.intent != null) WildlifeBodyScale else 1f
         if (pose.juvenile) scale *= 0.73f
         // In a living world the animals are the subject: drawn a size up so they read across the island.

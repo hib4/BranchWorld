@@ -124,7 +124,7 @@ data class ComparisonReplay(
             right.read(b, rightEvents).let { side ->
                 side.copy(projection = side.projection.copy(livingEcho = echo.copy(sites = echo.sites.map {
                     it.copy(here = it.other, other = it.here)
-                })))
+                }, others = a.echoCreatures(left.terrain, except = b))))
             },
             leftEvents.filterNot { it in shared }, rightEvents.filterNot { it in shared }, shared.toList())
     }

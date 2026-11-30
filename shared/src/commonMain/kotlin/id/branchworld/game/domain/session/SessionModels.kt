@@ -60,6 +60,8 @@ internal data class ComparisonView(
     val sharedPast: SharedPast? = null,
     val moments: List<HistoryMoment> = emptyList(),
     val revision: Int,
+    /** The history living on to meet the other one, while it does. */
+    val livingOn: BranchSummary? = null,
 ) {
     val target get() = tick?.let { ComparisonTarget(left.id, right.id, it, revision) }
     val visibleBranchId get() = if (showRight) right.id else left.id

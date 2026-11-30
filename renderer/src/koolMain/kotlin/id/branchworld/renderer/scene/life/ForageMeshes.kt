@@ -11,6 +11,8 @@ import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.geometry.wornGround
+import id.branchworld.renderer.scene.addSurface
 import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.projection.ForagePose
 import id.branchworld.simulation.projection.GroundPoint
@@ -21,7 +23,7 @@ import kotlin.math.sin
 
 internal class ForageMeshes(
     scene: Scene,
-    terrain: TerrainMap,
+    private val terrain: TerrainMap,
     springs: List<GroundPoint>,
     wildlife: Boolean,
     private val shaping: Boolean,
@@ -96,6 +98,14 @@ internal class ForageMeshes(
             color { vertexColor() }
         }
     }
+    private val worn = scene.addColorMesh("Worn ground", instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
+        generate { addSurface(wornGround()) }
+        shader = KslBlinnPhongShader {
+            vertices { instancedModelMatrix() }
+            color { vertexColor() }
+            specularStrength(0.02f)
+        }
+    }
     private var previous: List<ForagePose>? = null
     private var previousTick: Long? = null
     private var previousBranch: Int? = null
@@ -151,6 +161,7 @@ internal class ForageMeshes(
             for ((kind, mesh) in meshes) {
                 mesh.show(patches.filter { it.kind == kind && !it.planted && it.biomassTier > 0 })
             }
+            worn.show(patches.filter { it.worn && !it.planted })
         }
         if (update || sprouting.isNotEmpty() || previousGrowth < 1f) {
             val progress = if (sprouting.isEmpty()) 1f else ((seconds - plantedAt) / 0.35f).coerceIn(0f, 1f)
@@ -175,12 +186,15 @@ internal class ForageMeshes(
                 val location = patch.ground
                 val point = cellPosition(location.x, location.z, location.elevationTwice)
                 val height = when {
+                    this == worn -> 1f
                     !patch.planted -> patch.biomassTier / 4f
                     shaping -> 0.22f + patch.biomassTier * 0.25f
                     else -> 0.6f + patch.biomassTier * 0.13f
                 }
                 val rise = if (patch.id in sprouting) 1f - 0.70f * (1f - growth) * (1f - growth) else 1f
-                transform.setIdentity().translate(point).scale(Vec3f(1f, height * rise, 1f))
+                // Plants stand on the drawn ground, which the display relief may ease a little from the cell's height.
+                val ground = Vec3f(point.x, terrain.heightAt(point.x, point.z), point.z)
+                transform.setIdentity().translate(ground).scale(Vec3f(1f, height * rise, 1f))
                 buffer.put { set(it.modelMat, transform) }
             }
         }

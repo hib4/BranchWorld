@@ -177,7 +177,7 @@ private class IsletRelief(private val islet: Islet) {
                 add(TerrainFacet(a, d, b, biome))
             }
         }
-        return if (faces.isEmpty()) null else paintLand(faces, null, ::biome)
+        return if (faces.isEmpty()) null else paintLand(faces, null, { x, z -> corner(x.coerceIn(x0, x1), z.coerceIn(z0, z1)) }, ::biome)
     }
 }
 

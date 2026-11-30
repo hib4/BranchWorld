@@ -1,5 +1,6 @@
 package id.branchworld.simulation.ecology.life
 
+import id.branchworld.simulation.ecology.environment.availableBrowse
 import id.branchworld.simulation.core.CreatureHeading
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.Creature
@@ -46,8 +47,8 @@ internal data class Arrival(val species: Species, val cell: GridCell)
  * Rules v12 creature behaviour. Every animal decides from what it can perceive on the previous tick, so the order in
  * which creatures are processed never changes a decision; random choices are counter-based [lifeRoll]s.
  */
-internal class LifeRules(island: IslandEcology) {
-    private val ground = LifeGround(island)
+internal class LifeRules(island: IslandEcology, rules: Int) {
+    private val ground = LifeGround(island, rules)
     private val grid = island.grid
     val placement = LifePlacement(ground)
     private val prey = PreyBehaviour(ground)
@@ -131,12 +132,21 @@ internal class LifeRules(island: IslandEcology) {
                 }
             }
             val settled = members.all { tick >= checkNotNull(it.wildlife).huntUntil || it.wildlife.prey != null }
-            if (current.target == 0L && settled && (tick + pack.id) % ScanEvery == 0L) {
+            // Rules v14: like a lone hunter, a pack sets out only once its leader has its wind back; before, a tired
+            // leader started and dropped a hunt every few ticks and never recovered.
+            val rested = !ground.land || checkNotNull(leader.life).stamina >= HuntStamina
+            if (current.target == 0L && settled && rested && (tick + pack.id) % ScanEvery == 0L) {
                 val hunger = members.sumOf { it.food } / members.size
                 if (hunger < packHunger(tick)) {
-                    val choice = start.asSequence()
+                    val seen = start.asSequence()
                         .filter { it.species in Species.Wolf.prey() && (it.species != Species.Deer || members.size >= 2) && !ground.refuge(it) }
                         .filter { prey -> members.any { ground.sees(it.cell, prey.cell, WolfSight) } }
+                        .toList()
+                    // Rules v14: where rabbits are scarce a pack that is not desperate turns to the deer it can see.
+                    val switching = ground.land && hunger >= WolfDesperate && seen.any { it.species == Species.Deer } &&
+                        !rabbitsPlentiful(leader.cell, start, null, members.size, WolfPreyShare)
+                    val choice = seen.asSequence()
+                        .filter { !switching || it.species != Species.Rabbit }
                         .minWithOrNull(compareBy<Creature> { prey ->
                             octile(leader.cell, prey.cell) - (if (prey.species == Species.Deer && members.size >= 3) 40 else 0) -
                                 (if (prey.matureAt > tick) 20 else 0)
@@ -225,7 +235,7 @@ internal class LifeRules(island: IslandEcology) {
             }
             if (prey.species == Species.Deer || hunterPack != 0) {
                 // A pack shares every kill among the members close enough to reach it.
-                val meat = if (prey.species == Species.Deer) DeerMeat else PackRabbitMeat
+                val meat = if (prey.species == Species.Deer) DeerMeat else if (ground.land) LandPackRabbitMeat else PackRabbitMeat
                 val feeders = animals.indices.filter {
                     animals[it].species == Species.Wolf && (packOf[animals[it].id] ?: checkNotNull(animals[it].life).packId) == hunterPack &&
                         chebyshev(animals[it].cell, prey.cell) <= 6
@@ -233,7 +243,7 @@ internal class LifeRules(island: IslandEcology) {
                 val share = meat / feeders.size.coerceAtLeast(1)
                 for (f in feeders) animals[f] = feed(animals[f], share, tick, f == i)
             } else {
-                animals[i] = feed(hunter, if (hunter.species == Species.Wolf) RabbitMeatWolf else RabbitMeatFox, tick, true)
+                animals[i] = feed(hunter, if (hunter.species == Species.Wolf) (if (ground.land) LandRabbitMeatWolf else RabbitMeatWolf) else if (ground.land) LandRabbitMeatFox else RabbitMeatFox, tick, true)
             }
             if (hunterPack != 0) packs = packs.map {
                 if (it.id == hunterPack) it.copy(target = 0, huntFrom = 0, lastKillAt = tick) else it
@@ -272,7 +282,8 @@ internal class LifeRules(island: IslandEcology) {
             if (motherLife.pregnantUntil == 0L || motherLife.pregnantUntil > tick) continue
             val room = minOf(ground.limits.of(mother.species) - (animals.count { it.species == mother.species } +
                 births.count { it.species == mother.species }), ground.limits.island - animals.size - births.size)
-            val size = minOf(room, litterSize(mother, tick))
+            val litter = litterSize(mother, tick).let { if (ground.land) fedLitter(mother, it, patches, animals) else it }
+            val size = minOf(room, litter)
             val nest = if (mother.species == Species.Rabbit) {
                 warrens.filter { chebyshev(it.cell, mother.cell) <= 4 }.minByOrNull { octile(it.cell, mother.cell) }?.cell ?: mother.cell
             } else mother.cell
@@ -474,6 +485,47 @@ internal class LifeRules(island: IslandEcology) {
     }
 
     private fun Creature.event(tick: Long, kind: WildlifeMilestone) = WildlifeEvent(tick, id, species, kind, cell)
+
+    /**
+     * Rules v14: a mother raises only as many young as her ground can feed, and one fewer when she is herself hungry.
+     * A grazer counts the forage within [FoodReach] shared among her kind there. A fox counts the rabbits within
+     * [PreyReach] shared among foxes, so berries may keep a fox alive but only prey lets foxes multiply. A she-wolf
+     * counts the prey within [WolfLitterReach] for each wolf there, so a pack does not breed past what it can catch.
+     */
+    private fun fedLitter(mother: Creature, litter: Int, patches: List<ForagePatch>, animals: List<Creature>): Int {
+        fun near(species: Species, reach: Int) = animals.count { it.species == species && chebyshev(it.cell, mother.cell) <= reach }
+        val fed = when (mother.species) {
+            Species.Wolf -> {
+                val prey = near(Species.Rabbit, WolfLitterReach) + near(Species.Deer, WolfLitterReach) * DeerAsRabbits
+                val share = prey * 10 / near(Species.Wolf, WolfLitterReach).coerceAtLeast(1)
+                when {
+                    share >= 60 -> litter
+                    share >= 30 -> 1
+                    else -> 0
+                }
+            }
+            Species.Fox -> {
+                val share = near(Species.Rabbit, PreyReach) * 10 / near(Species.Fox, PreyReach).coerceAtLeast(1)
+                when {
+                    share >= 40 -> litter
+                    share >= 20 -> litter - 1
+                    share >= 10 -> 1
+                    else -> 0
+                }
+            }
+            else -> {
+                val food = patches.sumOf { if (chebyshev(it.cell, mother.cell) <= FoodReach) it.availableBrowse(true) else 0 }
+                val perHead = food / near(mother.species, FoodReach).coerceAtLeast(1)
+                when {
+                    perHead >= 90 -> litter
+                    perHead >= 45 -> (litter - 1).coerceAtLeast(1)
+                    perHead >= 20 -> if (mother.species == Species.Deer) 0 else 1
+                    else -> 0
+                }
+            }
+        }
+        return (if (mother.food < 520) fed - 1 else fed).coerceIn(0, litter)
+    }
 
     private fun litterSize(mother: Creature, tick: Long) = when (mother.species) {
         Species.Rabbit -> 2 + lifeRoll(ground.seed, tick, mother.id, RollLitter, 3)

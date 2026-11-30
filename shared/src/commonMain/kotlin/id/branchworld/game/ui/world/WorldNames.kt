@@ -14,10 +14,13 @@ import branchworld.shared.generated.resources.day_midday
 import branchworld.shared.generated.resources.day_morning
 import branchworld.shared.generated.resources.day_night
 import branchworld.shared.generated.resources.earlier_rules_title
+import branchworld.shared.generated.resources.history_first
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.ui.legacy.Story
 import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.simulation.timeline.BranchSummary
+import id.branchworld.simulation.timeline.RootBranchName
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -57,3 +60,8 @@ internal fun dayLabel(tick: Long, dayPhase: Float?): String {
 internal fun worldTitle(key: IslandSessionKey, profile: PlayerProfile?): String =
     profile?.atlas?.firstOrNull { it.slot == key.slot }?.name?.takeIf { it.isNotBlank() }
         ?: stringResource(islandTitle(key.terrain))
+
+/** A history's name as the player reads it: the world's first history is "The first history", not a stored label. */
+@Composable
+internal fun BranchSummary.title(): String =
+    if (parentId == null && name == RootBranchName) stringResource(Res.string.history_first) else name

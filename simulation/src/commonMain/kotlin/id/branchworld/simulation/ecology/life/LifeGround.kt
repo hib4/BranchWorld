@@ -1,5 +1,6 @@
 package id.branchworld.simulation.ecology.life
 
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.Creature
 import id.branchworld.simulation.ecology.CreatureAction
@@ -18,9 +19,11 @@ import kotlin.math.abs
  * The ground a living world's animals know (rules v12): the island's reachable cells, its meadows, woods and edges, the
  * cover and warrens they hide in this tick, and how they move across it, with a small cache of shortest-path fields.
  */
-internal class LifeGround(val island: IslandEcology) {
+internal class LifeGround(val island: IslandEcology, rules: Int) {
     val grid = island.grid
-    val limits = LifeLimits.of(grid)
+    val limits = LifeLimits.of(grid, rules)
+    /** Rules v14: food sets litters and grazed-out ground wears. */
+    val land = rules >= LivingLandRulesVersion
     val terrain = island.terrain
     val navigation = island.navigation
     val reachable = island.reachable.toHashSet()

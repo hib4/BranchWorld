@@ -25,6 +25,7 @@ import id.branchworld.simulation.projection.ComparisonReplay
 import id.branchworld.simulation.projection.HistoryMoment
 import id.branchworld.simulation.projection.InterventionMarker
 import id.branchworld.simulation.projection.OwnedIntervention
+import id.branchworld.simulation.projection.PopulationStretch
 import id.branchworld.simulation.projection.SharedPast
 import id.branchworld.simulation.projection.marker
 import id.branchworld.simulation.projection.throughTarget
@@ -38,6 +39,9 @@ internal const val MaxCommands = 16_384
 internal const val SnapshotInterval = 300L
 internal const val RetainedSnapshots = 8
 const val MaxBranchNameLength = 40
+
+/** The stored name of every world's first history; the interface shows its own words for it. */
+const val RootBranchName = "Main"
 const val FadingGroveRecovery = 900L
 
 @Serializable
@@ -176,6 +180,18 @@ class Timeline private constructor(
             limit = minOf(limit, current.start.tick)
             current = current.parentId?.let(branches::get)
         }
+    }
+
+    /**
+     * The stretches that make up [branchId]'s whole history, oldest first: each ancestor up to the fork that led on,
+     * then the branch itself to its head. Each stretch replays through [seek] on its own branch.
+     */
+    fun populationStretches(branchId: Int): List<PopulationStretch> {
+        var end = branches[branchId]?.head?.tick ?: return emptyList()
+        return lineage(branchId, Long.MAX_VALUE).map { origin ->
+            val branch = branches.getValue(origin.branchId)
+            PopulationStretch(branch.id, branch.start.tick, end).also { end = branch.start.tick }
+        }.asReversed()
     }
 
     fun history(branchId: Int): HistoryBrowser {
@@ -327,6 +343,38 @@ class Timeline private constructor(
         return ReplayRequest(terrain, branchId, tick, start, branch.commands.subList(firstCommand, branch.commands.size).toList() + pending)
     }
 
+    /**
+     * Lets history [branchId] live on from its head to [through] on its own, with no new hand in it: exactly what
+     * playing it on would do. Null unless it is behind [through] and, for the history in play, the world is at its head.
+     */
+    fun liveOn(branchId: Int, through: Long): LiveOnRequest? {
+        val branch = branches[branchId] ?: return null
+        if (through <= branch.head.tick) return null
+        if (branchId == this.branchId && state.tick != branch.head.tick) return null
+        parkPending()
+        return LiveOnRequest(terrain, branchId, branch.head, branch.pending, through)
+    }
+
+    /** Takes in a history's [lived] days, if it still stands where they began. */
+    fun adopt(lived: LivedOn): Boolean {
+        val branch = branches[lived.branchId] ?: return false
+        if (branch.head.tick != lived.from) return false
+        if (lived.branchId == branchId && state.tick != branch.head.tick) return false
+        branch.head = lived.head
+        branch.commands.addAll(lived.commands)
+        branch.interventions += lived.commands.count { it !is SetDestination }
+        branch.pending = lived.pending
+        for (snapshot in lived.snapshots) {
+            branch.snapshots.addLast(snapshot)
+            if (branch.snapshots.size > RetainedSnapshots) branch.snapshots.removeFirst()
+        }
+        if (lived.branchId == branchId) {
+            engine = EcologyEngine(terrain, branch.head, branch.pending, recordHistory = false)
+            interventionCount = engine.countPendingInterventions()
+        }
+        return true
+    }
+
     fun show(replayed: ReplayResult) {
         parkPending()
         branchId = replayed.branchId
@@ -383,7 +431,7 @@ class Timeline private constructor(
         }
 
         fun root(start: EcologyState, pending: List<WorldCommand>) = TimelineCheckpoint(
-            1, start.tick, listOf(BranchCheckpoint(1, "Main", null, start, start, emptyList(), emptyList(), pending)),
+            1, start.tick, listOf(BranchCheckpoint(1, RootBranchName, null, start, start, emptyList(), emptyList(), pending)),
         )
 
         suspend fun restore(terrain: TerrainMap, checkpoint: TimelineCheckpoint): Timeline {
@@ -419,6 +467,39 @@ data class ReplayRequest(
 }
 
 data class ReplayResult(val branchId: Int, val engine: EcologyEngine)
+
+/** A history living on from [head] to [through], run off the main thread; [Timeline.adopt] takes in the result. */
+data class LiveOnRequest(
+    val terrain: TerrainMap,
+    val branchId: Int,
+    val head: EcologyState,
+    val pending: List<WorldCommand>,
+    val through: Long,
+) {
+    suspend fun run(): LivedOn {
+        val context = currentCoroutineContext()
+        val engine = EcologyEngine(terrain, head, pending, recordHistory = false)
+        val applied = ArrayList<WorldCommand>()
+        val snapshots = ArrayList<EcologyState>()
+        while (engine.state.tick < through) {
+            context.ensureActive()
+            val next = engine.advance()
+            applied += engine.appliedCommands
+            if (next.tick % SnapshotInterval == 0L) snapshots += next
+        }
+        return LivedOn(branchId, head.tick, engine.state, applied, snapshots.takeLast(RetainedSnapshots), engine.pendingCommands())
+    }
+}
+
+/** The days a history lived on its own, from tick [from] to its new [head]. */
+data class LivedOn(
+    val branchId: Int,
+    val from: Long,
+    val head: EcologyState,
+    val commands: List<WorldCommand>,
+    val snapshots: List<EcologyState>,
+    val pending: List<WorldCommand>,
+)
 
 private fun List<WorldCommand>.firstAfter(tick: Long): Int {
     var low = 0

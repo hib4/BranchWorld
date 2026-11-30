@@ -146,13 +146,13 @@ private fun KslProgram.wildlifeCoat(species: Species) {
             val source = checkNotNull(material.input.input)
             val coat = if (species == Species.Rabbit) {
                 val light = float1Var(dot(source.rgb, float3Value(0.35f.const, 0.50f.const, 0.15f.const)), "coatLight")
-                mix(source.rgb, float3Value(light * 1.31f.const, light * 1.24f.const, light * 1.14f.const), 0.63f.const)
+                mix(source.rgb, float3Value(light * 1.50f.const, light * 1.36f.const, light * 1.12f.const), 0.72f.const)
             } else if (species == Species.Wolf) {
-                // A grey wolf's coat: the toy dog's colours drawn toward cool slate.
+                // A grey wolf's coat: the toy dog's colours drawn toward dark slate, the darkest animal on the island.
                 val light = float1Var(dot(source.rgb, float3Value(0.30f.const, 0.55f.const, 0.15f.const)), "wolfLight")
-                mix(source.rgb, float3Value(light * 0.84f.const, light * 0.88f.const, light * 0.95f.const), 0.80f.const)
+                mix(source.rgb, float3Value(light * 0.60f.const, light * 0.64f.const, light * 0.72f.const), 0.85f.const)
             } else {
-                source.rgb * float3Value(1.16f.const, 0.91f.const, 0.83f.const)
+                source.rgb * float3Value(1.38f.const, 0.80f.const, 0.46f.const)
             }
             material.input(float4Value(coat, source.a))
         }

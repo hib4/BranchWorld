@@ -1,5 +1,6 @@
 package id.branchworld.renderer.stage
 
+import id.branchworld.renderer.geometry.wornGround
 import id.branchworld.renderer.WorldStage
 import id.branchworld.renderer.assets.CreatureClips
 import id.branchworld.renderer.assets.DioramaAsset
@@ -260,7 +261,8 @@ private class StageForage(private val stage: WorldStage, private val ids: StageI
     private val material = ids.take().also { stage.defineMaterial(it, StageShading.Plain, -1, 1f, 1f, 1f, 1f, 0) }
     private val shapes = ForageKind.entries.associateWith { forageTuft(it, wildlife) }
     private val tree = sapling()
-    private val meshes = (ForageKind.entries.map { it.name } + "Planted").associateWith { ids.take() }
+    private val bare = wornGround()
+    private val meshes = (ForageKind.entries.map { it.name } + "Planted" + "Worn").associateWith { ids.take() }
     private val entities = meshes.mapValues { (_, mesh) -> ids.take().also { stage.addEntity(it, -1, mesh, material) } }
     private var shown: List<ForagePose>? = null
 
@@ -272,17 +274,20 @@ private class StageForage(private val stage: WorldStage, private val ids: StageI
             update(kind.name, checkNotNull(shapes[kind]), patches.filter { it.kind == kind && !it.planted && it.biomassTier > 0 }, snapshot)
         }
         update("Planted", tree, patches.filter { it.planted }, snapshot)
+        update("Worn", bare, patches.filter { it.worn && !it.planted }, snapshot, flat = true)
     }
 
-    private fun update(key: String, shape: id.branchworld.renderer.geometry.SurfaceMesh, visible: List<ForagePose>, snapshot: WorldRenderProjection) {
+    private fun update(key: String, shape: id.branchworld.renderer.geometry.SurfaceMesh, visible: List<ForagePose>, snapshot: WorldRenderProjection,
+        flat: Boolean = false) {
         val placements = visible.map { patch ->
             val p = cellPosition(patch.ground.x, patch.ground.z, patch.ground.elevationTwice)
             val height = when {
+                flat -> 1f
                 !patch.planted -> patch.biomassTier / 4f
                 snapshot.shaping != null -> 0.22f + patch.biomassTier * 0.25f
                 else -> 0.6f + patch.biomassTier * 0.13f
             }
-            Mat4.trs(p.x, p.y, p.z, 0f, 0f, 0f, 1f, 1f, height, 1f)
+            Mat4.trs(p.x, terrain.heightAt(p.x, p.z), p.z, 0f, 0f, 0f, 1f, 1f, height, 1f)
         }
         stage.define(checkNotNull(meshes[key]), instanced(shape, placements))
     }

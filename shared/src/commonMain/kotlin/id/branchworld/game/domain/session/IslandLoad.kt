@@ -19,6 +19,7 @@ internal sealed interface IslandLoad {
         WorldPlacement by WorldPlacementActions(core),
         HistoryNavigation by HistoryNavigator(core),
         BranchComparing by BranchComparisons(core),
+        PopulationTracing by PopulationTracer(core),
         ChapterControls by LegacyChapterControls(core) {
 
         constructor(terrain: TerrainMap, timeline: Timeline, sharedOrigin: String? = null, worldSlot: String? = null) :

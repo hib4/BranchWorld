@@ -130,7 +130,7 @@ internal class DioramaSession(
         livingEcho?.show(snapshot.livingEcho)
         herdTrail?.show(snapshot.ranges, snapshot.settlements.orEmpty())
         val mode = when {
-            snapshot.livingEcho?.sites?.isNotEmpty() == true -> "echo-on"
+            snapshot.livingEcho?.isEmpty == false -> "echo-on"
             !fire?.burning.isNullOrEmpty() -> "fire-active"
             dryStorm -> "dry-storm"
             fire != null -> "fire-quiet"

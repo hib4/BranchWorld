@@ -1,5 +1,8 @@
 package id.branchworld.simulation.engine
 
+import id.branchworld.simulation.ecology.life.WornGrowth
+import id.branchworld.simulation.ecology.life.WornTicks
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.command.CallRainRegion
 import id.branchworld.simulation.command.ClearPlant
 import id.branchworld.simulation.command.CutFirebreak
@@ -139,7 +142,7 @@ class EcologyEngine(
     private val ranges by lazy { island.baseline.let { SeasonalRanges(island, it.springs, it.patches) } }
     private val villageRules by lazy { VillageRules(island, economy) { if (rulesVersion >= RangeRulesVersion) ranges else null } }
     private val fireRules by lazy { FireRules(island) }
-    private val lifeRules by lazy { LifeRules(island) }
+    private val lifeRules by lazy { LifeRules(island, rulesVersion) }
     private val legacyCreatures by lazy { LegacyCreatureRules(island) }
     val story: Chapter? = if (rulesVersion >= LifeRulesVersion) null else chapterOf(rulesVersion, terrain.key.seed,
         checkpoint?.habitat ?: if (rulesVersion >= RangeRulesVersion) HabitatState(newChapter?.code ?: 0) else null)
@@ -158,12 +161,13 @@ class EcologyEngine(
 
     var state: EcologyState = checkpoint ?: island.initialState().let {
         when (rulesVersion) {
-            LifeRulesVersion, LargeLifeRulesVersion -> {
+            LifeRulesVersion, LargeLifeRulesVersion, LivingLandRulesVersion -> {
                 // A living world: terrain, wild plants, weather and fire, but no village, story or founders.
                 val land = it.copy(creatures = emptyList(), nextEntityId = 1,
                     environment = Environment.start(terrain.key.seed, watershed = true, firstRain = openingRain, recharge = openingRecharge),
                     shaping = ShapingState(), fire = FireState.start(terrain.key.seed), chronicle = WorldChronicle(),
-                    wildlife = WildlifeHistory(), life = LifeState(newStart))
+                    wildlife = WildlifeHistory(),
+                    life = LifeState(newStart, rules = if (rulesVersion >= LivingLandRulesVersion) rulesVersion else 0))
                 if (newStart == WorldStart.Wild) lifeRules.placement.seedWild(land) else land
             }
             FireRulesVersion, RangeRulesVersion, VillageRulesVersion, ShapingRulesVersion, WildlifeRulesVersion, WatershedRulesVersion -> {
@@ -189,8 +193,8 @@ class EcologyEngine(
 
     init {
         require(state.rulesVersion == rulesVersion)
-        require((rulesVersion in WatershedRulesVersion..LargeLifeRulesVersion) == (terrain.watershed != null))
-        require((rulesVersion == LargeLifeRulesVersion) == (terrain.key.worldgenVersion == LargeWatershedWorldgenVersion))
+        require((rulesVersion in WatershedRulesVersion..LivingLandRulesVersion) == (terrain.watershed != null))
+        require((rulesVersion >= LargeLifeRulesVersion) == (terrain.key.worldgenVersion == LargeWatershedWorldgenVersion))
         require(story != Chapter.LastCrossing || terrain.key.seed == CrossingSeed)
         require(story != Chapter.EmberSeason || terrain.key.seed == EmberSeed && rulesVersion >= FireRulesVersion)
         require((state.fire == null) == (state.chronicle == null) && (state.fire == null || state.habitat != null || state.life != null))
@@ -339,9 +343,11 @@ class EcologyEngine(
         checkNotNull(state.wildlife).validate(state, island)
         require(state.creatures.all { it.matureAt >= 0 && it.breedAfter >= 0 && it.depletedTicks in 0 until SurvivalTicks })
         val natural = state.patches.filterNot { it.planted }
-        require(natural.map { it.copy(biomass = it.capacity) } == baseline.patches)
+        require(natural.map { it.copy(biomass = it.capacity, wornUntil = 0) } == baseline.patches)
+        // Rules v14 alone wears ground, and never for longer than one rest.
+        require(state.patches.all { it.wornUntil == 0L || state.rulesVersion >= LivingLandRulesVersion && it.wornUntil in 1..state.tick + WornTicks })
         val planted = state.patches.filter { it.planted }
-        require(planted.size == life.planted - life.cleared && planted.size <= LifeLimits.of(grid).planted)
+        require(planted.size == life.planted - life.cleared && planted.size <= LifeLimits.of(grid, state.rulesVersion).planted)
         require(planted.all { lifeRules.placement.validPlanted(it, state.springs) })
         val supply = ledger.introduced.toULong() + ledger.regrown.toULong()
         val required = ledger.consumed.toULong() + state.patches.sumOf { it.biomass }.toULong()
@@ -651,7 +657,9 @@ class EcologyEngine(
                         // Rules v11: nothing grows in fresh ash; grass returns to burned ground in a rich flush.
                         fire?.let { base * fireRules.growthFactor(it, patch.cell, tick) } ?: base
                     }
-                    patches[index] = patch.copy(biomass = minOf(patch.capacity, patch.biomass + growth))
+                    // Rules v14: worn ground regrows at a third of its pace until it has rested.
+                    val grown = if (patch.wornUntil > tick) growth / WornGrowth else growth
+                    patches[index] = patch.copy(biomass = minOf(patch.capacity, patch.biomass + grown))
                 }
             }
         }

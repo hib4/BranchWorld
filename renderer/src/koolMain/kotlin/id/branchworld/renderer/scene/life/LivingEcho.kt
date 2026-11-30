@@ -17,7 +17,7 @@ internal class LivingEcho(private val scene: Scene, private val terrain: Terrain
     private var previous: Pair<LivingEchoProjection, Node>? = null
 
     fun show(echo: LivingEchoProjection?) {
-        if (echo == null || echo.sites.isEmpty()) {
+        if (echo == null || echo.isEmpty) {
             mesh?.isVisible = false
             return
         }

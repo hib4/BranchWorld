@@ -1,5 +1,6 @@
 package id.branchworld.simulation.save
 
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.command.CallRainRegion
 import id.branchworld.simulation.command.ClearPlant
 import id.branchworld.simulation.command.CutFirebreak
@@ -126,10 +127,10 @@ object WorldCode {
         if (version != Version) fail(WorldCodeProblem.Invalid)
         val worldgen = input.int()
         val rules = input.int()
-        if (worldgen > LargeWatershedWorldgenVersion || rules > LargeLifeRulesVersion) fail(WorldCodeProblem.Newer)
+        if (worldgen > LargeWatershedWorldgenVersion || rules > LivingLandRulesVersion) fail(WorldCodeProblem.Newer)
         if (!(worldgen == 1 && rules in EnvironmentalRulesVersion..CivilizationRulesVersion ||
                 worldgen == WatershedWorldgenVersion && rules in WatershedRulesVersion..LifeRulesVersion ||
-                worldgen == LargeWatershedWorldgenVersion && rules == LargeLifeRulesVersion)
+                worldgen == LargeWatershedWorldgenVersion && rules in LargeLifeRulesVersion..LivingLandRulesVersion)
         ) fail(WorldCodeProblem.Invalid)
         input.grid = TerrainGrid.of(worldgen)
         val chapterId = input.int()

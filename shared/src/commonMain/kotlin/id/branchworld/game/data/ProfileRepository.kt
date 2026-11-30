@@ -4,6 +4,7 @@ import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.onboarding.FirstWorldTour
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.ecology.life.WorldStart
 import kotlinx.coroutines.CancellationException
@@ -59,7 +60,7 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
         val number = current.value?.nextWorld ?: 1
         val slot = "world-$number.json"
         update {
-            it.copy(nextWorld = number + 1).visit(AtlasEntry(slot, seed, LargeWatershedWorldgenVersion, LargeLifeRulesVersion, name = name, start = start.code))
+            it.copy(nextWorld = number + 1).visit(AtlasEntry(slot, seed, LargeWatershedWorldgenVersion, LivingLandRulesVersion, name = name, start = start.code))
         }
         return IslandSessionKey.living(seed, slot, start)
     }

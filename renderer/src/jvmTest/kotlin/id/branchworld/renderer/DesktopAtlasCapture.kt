@@ -75,7 +75,7 @@ class DesktopAtlasCapture {
     fun captureTheJourney() {
         val root = File(System.getProperty("user.dir")).parentFile
         // The newest phase's request wins; captures land beside the request that asked for them.
-        val request = listOf("onboarding", "bigger-island", "living-sandbox-10", "living-worlds-09", "atlas-08").map { File(root, "build/verification/$it/capture.txt") }
+        val request = listOf("studio-art", "onboarding", "bigger-island", "living-sandbox-10", "living-worlds-09", "atlas-08").map { File(root, "build/verification/$it/capture.txt") }
             .firstOrNull { it.exists() } ?: return
         val (fixture, outName, size) = request.readText().trim().split(" ")
         val (width, height) = size.split("x").map { it.toInt() }

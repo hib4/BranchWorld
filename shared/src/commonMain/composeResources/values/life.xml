@@ -151,4 +151,6 @@
     <string name="controls_place">Tap or click the land: set down the chosen animal or plant</string>
     <string name="settings_earlier_stories">Show earlier content</string>
     <string name="settings_earlier_stories_detail">Islands from earlier versions of the game, kept so their saves still open.</string>
+    <string name="moment_watch">Watch</string>
+    <string name="moment_dismiss">Dismiss</string>
 </resources>

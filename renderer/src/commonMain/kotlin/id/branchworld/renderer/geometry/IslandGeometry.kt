@@ -28,20 +28,21 @@ internal data class Point3(val x: Float, val y: Float, val z: Float) {
 internal fun cellPosition(x: Int, z: Int, elevationTwice: Int) =
     Point3((x + 0.5f) * CellSize, elevationTwice * (ElevationScale / 2), (z + 0.5f) * CellSize)
 
-/** The drawn ground height at a scene point: the same two triangles per cell the terrain mesh draws. */
+/** The drawn ground height at a scene point: the same two triangles per cell the terrain mesh draws, on the [displayRelief]. */
 internal fun TerrainMap.heightAt(x: Float, z: Float): Float {
     val cellX = floor(x / CellSize).toInt().coerceIn(grid.min, grid.max)
     val cellZ = floor(z / CellSize).toInt().coerceIn(grid.min, grid.max)
     val fx = (x / CellSize - cellX).coerceIn(0f, 1f)
     val fz = (z / CellSize - cellZ).coerceIn(0f, 1f)
-    val a = cornerElevation(cellX, cellZ)
-    val d = cornerElevation(cellX + 1, cellZ + 1)
-    val diagonal = if (fx <= fz) {
-        val c = cornerElevation(cellX, cellZ + 1)
-        a + (c - a) * fz + (d - c) * fx
+    val relief = displayRelief
+    val a = relief.corner(cellX, cellZ)
+    val b = relief.corner(cellX + 1, cellZ)
+    val c = relief.corner(cellX, cellZ + 1)
+    val d = relief.corner(cellX + 1, cellZ + 1)
+    val diagonal = if (relief.splitsFromA(cellX, cellZ)) {
+        if (fx <= fz) a + (c - a) * fz + (d - c) * fx else a + (b - a) * fx + (d - b) * fz
     } else {
-        val b = cornerElevation(cellX + 1, cellZ)
-        a + (b - a) * fx + (d - b) * fz
+        if (fx + fz <= 1f) a + (b - a) * fx + (c - a) * fz else d + (c - d) * (1f - fx) + (b - d) * (1f - fz)
     }
     return diagonal * ElevationScale
 }

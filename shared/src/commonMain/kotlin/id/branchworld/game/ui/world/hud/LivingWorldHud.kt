@@ -80,6 +80,15 @@ internal fun BoxScope.LivingWorldHud(
                 .widthIn(max = if (wide) 265.dp else 124.dp)) { hud() }
         }
     }
+    if (comparison == null && ui.overlay == null && !guided && timelineView != null) {
+        val clock by session.clock.playback.collectAsStateWithLifecycle()
+        MomentCard(session.clock.state.chronicle?.events.orEmpty(), timelineView.branchId,
+            live = timelineView.tick == timelineView.active.head && !timelineView.seeking,
+            fast = clock.speed.multiplier >= 4, terrain = session.world.terrain, onWatch = ui::requestFocus,
+            // On a phone the name board fills the top corner, so the card sits beneath it.
+            modifier = if (wide) Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 12.dp)
+            else Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(start = 12.dp, end = 12.dp, top = 132.dp))
+    }
     val selected = ui.selectedId?.takeIf { id -> pose?.creatures?.any { it.id == id } == true }
     val card = selected?.let { id -> pose?.creatures?.firstOrNull { it.id == id } }
     val tool = ui.tool

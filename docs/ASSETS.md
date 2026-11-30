@@ -13,7 +13,7 @@
 | [delthas](https://github.com/delthas/JavaMP3) | JavaMP3 1.0.1, the Desktop MP3 decoder | MIT |
 | Fredoka and Nunito authors, via Google Fonts | Fredoka, Nunito | SIL Open Font License 1.1 |
 
-Each pack's licence file sits next to it under `assets/`. The music credit is also shown in the game under **Settings → Credits**, and its licence note is tracked in `assets/audio/branchworld/MUSIC_LICENSE.txt`. The surf, wind, rain and bird ambience is original to BranchWorld.
+Each pack's licence file sits next to it under `assets/`. The music credit is also shown in the game under **Settings → Credits**, and its licence note is tracked in `assets/audio/branchworld/MUSIC_LICENSE.txt`. The surf, wind, rain and bird ambience and the animal cues (a wolf's howl, a rabbit's alarm thump, the scuffle of a catch) are original to BranchWorld, synthesized by `assets/audio/branchworld/generate_coast.py` and `generate_life.py`.
 
 ## Source packs
 
