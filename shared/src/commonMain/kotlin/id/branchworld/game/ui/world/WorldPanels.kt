@@ -28,6 +28,7 @@ import id.branchworld.game.data.Bookmark
 import id.branchworld.game.data.GameSettings
 import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.data.key
+import id.branchworld.game.domain.onboarding.TourProgress
 import id.branchworld.game.domain.session.ComparisonView
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.platform.getPlatform
@@ -91,7 +92,14 @@ internal fun BoxScope.WorldPanelHost(
         .safeDrawingPadding().padding(spacing.edge(10.dp)).then(panelSize)
     if (activePanel == WorldPanel.Settings) {
         SettingsSheet(settings, worldSounds = worldSounds,
-            onChange = { next -> updateProfile { it.copy(settings = next) } }, onClose = { ui.showPanel(null) }, modifier = placement)
+            onChange = { next -> updateProfile { it.copy(settings = next) } }, onClose = { ui.showPanel(null) }, modifier = placement,
+            onReplayTour = if (session?.key?.living == true) {
+                {
+                    // Begins again at once in this world, from the welcome.
+                    updateProfile { it.copy(onboarding = TourProgress()) }
+                    ui.showPanel(null)
+                }
+            } else null)
     } else {
         val content: @Composable () -> Unit = {
             ScrollColumn(Modifier.fillMaxWidth(), spacing = 10.dp) {

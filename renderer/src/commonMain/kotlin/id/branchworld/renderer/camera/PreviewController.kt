@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import id.branchworld.simulation.projection.CameraInput
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldPick
 import id.branchworld.simulation.projection.WorldRenderSource
@@ -12,6 +13,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -79,22 +83,26 @@ internal class PreviewController {
 
     private var focusAnimation: Job? = null
 
-    fun orbit(dx: Float, dy: Float) {
+    /** Turns the camera by [dx], [dy] fractions of the view; the player's own hand, so it is reported as travel. */
+    fun orbit(dx: Float, dy: Float, input: CameraInput = CameraInput.Pointer) {
         focusAnimation?.cancel()
         manualOrbit.update { it + 1 }
         camera.update { it.orbit(dx, dy) }
+        renderWorld?.pointer?.travelled(input, orbit = abs(dx * OrbitYaw) + abs(dy * OrbitPitch))
     }
 
-    fun pan(dx: Float, dy: Float) {
+    fun pan(dx: Float, dy: Float, input: CameraInput = CameraInput.Pointer) {
         focusAnimation?.cancel()
         _tracking.value = false
         camera.update { it.pan(dx, dy) }
+        renderWorld?.pointer?.travelled(input, pan = hypot(dx, dy))
     }
 
-    fun zoom(factor: Float) {
+    fun zoom(factor: Float, input: CameraInput = CameraInput.Pointer) {
         focusAnimation?.cancel()
         _tracking.value = false
         camera.update { it.zoom(factor) }
+        if (factor.isFinite() && factor > 0f) renderWorld?.pointer?.travelled(input, zoom = ln(factor))
     }
 
     /** What lies under a pixel of a [width]×[height] view of the island. */

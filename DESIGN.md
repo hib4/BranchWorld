@@ -341,6 +341,13 @@ A board (max 340 dp) for the creature the player picked: species icon, name in h
 - **Hand note:** a small board with one body-medium line that says what the chosen tool does, or why a spot was refused; it fades after a few seconds.
 - **Past-edit prompt:** when the player reaches into a past moment, a board names the day and offers "Start a new history here" (woad, branch icon) or "Back to now".
 
+### First-world tour (notes and spotlight)
+The one guide in the game, offered once on a new player's first world, skippable at every moment and repeatable from Settings. It teaches the hand's verbs by doing, never sets goals, never pauses or changes the world, and ends for good.
+- **Tour note:** a board (max 360 dp) set down just above the dock and creature card (top-right on short windows; bottom-left or below the name board while a panel is open), so it never covers a control. Title-large stamped title with a "3 of 10" peg, one or two body-large lines worded for the hand in use (mouse or touch), an optional 64 dp drawn gesture (a mouse with the button or wheel to use lit in leaf, or leaf fingertips turning, pinching or sliding), ticking checklist pegs (leaf with a tick when done), a soft-walnut hint line after 15 s without progress, and a bare Compact "Skip tour" block. The body is a polite live region.
+- **Spotlight:** when the note points at a piece, a warm walnut dim at 42% with that piece cut clear and a breathing leaf ring around it. When the note points at the island itself there is no dim. The spotlight draws only: every tap reaches the world and the pieces beneath. Reduce Motion stills the breath.
+- **Welcome and finale:** the same board with a headline-small title; the welcome offers "Show me around" (leaf) or "I'll explore on my own" (bare), the finale one leaf "Off you go" and fades on its own.
+- **Title:** for a player with no worlds yet, a leaf "Start here" peg above New world, whose block breathes a leaf ring.
+
 ### Placement ghost and selection ring (in the 3D world)
 - **Ghost:** a painted peg standing on the hovered cell: a raised band round the cell, a stake and a round knob, leaf when the tool can act there and madder when it cannot. It bobs gently unless Reduce Motion is on, and is slightly smaller for plants.
 - **Selection ring:** a cream band with walnut notches round the picked creature, turning slowly and following it as it moves.
@@ -361,7 +368,7 @@ A painted map drawn from the island's real generated terrain, inlaid in a beech-
 
 ### Don't:
 - **Don't** use dark glass, vellum or parchment sheets, gold ornament or translucent HUD panels.
-- **Don't** put objectives, requests or nagging guide notes in play; the world is never waiting for the player.
+- **Don't** put objectives, requests or nagging guide notes in play; the world is never waiting for the player. The first-world tour is the single exception, and only because it is offered once, can be skipped at any moment and never acts on the world.
 - **Don't** use tracked uppercase kickers or eyebrow lines over titles; headings are stamped Fredoka in mixed case.
 - **Don't** build menus as icon-title-subtitle lists; a menu is a few blocks on a shelf.
 - **Don't** draw a piece without its thickness band or add strokes and borders to outline it.

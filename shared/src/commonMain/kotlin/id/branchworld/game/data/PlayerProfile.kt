@@ -1,5 +1,6 @@
 package id.branchworld.game.data
 
+import id.branchworld.game.domain.onboarding.TourProgress
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -75,6 +76,8 @@ internal data class PlayerProfile(
     val legacyImported: Boolean = false,
     /** The number the next living world's slot takes. */
     val nextWorld: Int = 1,
+    /** How far the player has come through the first-world tour. Absent from profiles written before it existed. */
+    val onboarding: TourProgress = TourProgress(),
 ) {
     val lastPlayed: AtlasEntry? get() = atlas.maxByOrNull { it.order }
 

@@ -251,7 +251,7 @@ internal fun Block(
 
 /** A round wooden peg with one icon: close, back and other small actions. Always 48 dp to touch. */
 @Composable
-internal fun PegButton(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun PegButton(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -261,7 +261,7 @@ internal fun PegButton(icon: ImageVector, label: String, onClick: () -> Unit, en
     val animatedSink by animateDpAsState(targetSink)
     val sink = if (ui.reducedMotion) targetSink else animatedSink
     Box(
-        Modifier.size(48.dp).hoverable(interaction, enabled)
+        modifier.size(48.dp).hoverable(interaction, enabled)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button) {
                 ui.click(WorldSound.UiBack)
                 onClick()

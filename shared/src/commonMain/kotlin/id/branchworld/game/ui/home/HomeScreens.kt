@@ -41,12 +41,14 @@ import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.data.WorldCodeImport
 import id.branchworld.game.data.key
 import id.branchworld.game.domain.LivingGallery
+import id.branchworld.game.domain.onboarding.TourStatus
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.ui.app.navigation.HomeScreen
 import id.branchworld.game.ui.components.Block
 import id.branchworld.game.ui.components.BlockSize
 import id.branchworld.game.ui.components.Board
 import id.branchworld.game.ui.components.IslandMiniMap
+import id.branchworld.game.ui.components.Peg
 import id.branchworld.game.ui.components.PegButton
 import id.branchworld.game.ui.components.warmMiniMaps
 import id.branchworld.game.ui.share.WorldCodeImportControl
@@ -56,6 +58,7 @@ import id.branchworld.game.ui.theme.LocalUi
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.world.dayOf
 import id.branchworld.game.ui.world.islandTitle
+import id.branchworld.game.ui.world.onboarding.tourGlow
 import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.ecology.chapters.IslandSeeds
 import id.branchworld.simulation.ecology.life.WorldStart
@@ -91,7 +94,10 @@ internal fun LivingTitleMenu(
                     detail = stringResource(Res.string.menu_continue_world, worldName(last), dayOf(last.tick)),
                     icon = GameIcons.Play, enabled = ready, size = if (short) BlockSize.Medium else BlockSize.Large, sound = WorldSound.UiConfirm)
             }
-            Block(stringResource(Res.string.menu_new_world), { onScreen(HomeScreen.NewWorld) }, Modifier.fillMaxWidth(),
+            // A new player's first move: the piece breathes gently until they make their first world.
+            val firstVisit = last == null && profile.onboarding.status == TourStatus.NotStarted
+            if (firstVisit) Peg(stringResource(Res.string.tour_start_here), paint = Wood.Leaf)
+            Block(stringResource(Res.string.menu_new_world), { onScreen(HomeScreen.NewWorld) }, Modifier.fillMaxWidth().tourGlow(firstVisit && ready),
                 paint = if (last == null) Wood.Leaf else Wood.BeechLight,
                 detail = if (last == null) stringResource(Res.string.menu_new_world_detail) else null, icon = GameIcons.Sparkle,
                 enabled = ready, size = if (last == null && !short) BlockSize.Large else BlockSize.Small, sound = WorldSound.UiConfirm)

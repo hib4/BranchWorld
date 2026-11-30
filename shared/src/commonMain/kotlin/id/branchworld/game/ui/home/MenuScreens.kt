@@ -113,6 +113,10 @@ internal fun SettingsSheet(
     onChange: (GameSettings) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Shows the first-world tour again; null where it cannot be offered. */
+    onReplayTour: (() -> Unit)? = null,
+    /** The tour will begin in the next world opened, rather than here. */
+    tourQueued: Boolean = false,
 ) {
     BoardSheet(stringResource(Res.string.settings_title), modifier, onClose = onClose) {
         ScrollColumn(spacing = 6.dp) {
@@ -135,6 +139,12 @@ internal fun SettingsSheet(
             for (line in listOf(Res.string.controls_place, Res.string.controls_look, Res.string.controls_zoom, Res.string.controls_follow,
                 Res.string.controls_pause)) {
                 Text(stringResource(line), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+            }
+            if (onReplayTour != null) {
+                Block(stringResource(Res.string.tour_replay), onReplayTour, Modifier.padding(top = 4.dp),
+                    detail = stringResource(Res.string.tour_replay_detail), paint = Wood.BeechLight, size = BlockSize.Small)
+                if (tourQueued) Text(stringResource(Res.string.tour_replay_queued), style = MaterialTheme.typography.bodySmall,
+                    color = Wood.WalnutSoft)
             }
             Text(stringResource(Res.string.settings_developer), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
             WoodSwitchRow(stringResource(Res.string.shape_tick_tools), null, settings.tickTools) { onChange(settings.copy(tickTools = it)) }

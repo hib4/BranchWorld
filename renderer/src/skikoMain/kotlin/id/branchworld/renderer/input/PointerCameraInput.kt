@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import id.branchworld.renderer.camera.PreviewController
+import id.branchworld.simulation.projection.CameraInput
 import kotlin.math.exp
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -39,8 +40,8 @@ internal fun Modifier.pointerCameraInput(controller: PreviewController): Modifie
             Key.DirectionRight -> controller.moveByKey(0.08f, 0f, event.isShiftPressed)
             Key.DirectionUp -> controller.moveByKey(0f, -0.08f, event.isShiftPressed)
             Key.DirectionDown -> controller.moveByKey(0f, 0.08f, event.isShiftPressed)
-            Key.Equals, Key.Plus, Key.NumPadAdd -> controller.zoom(1.16f)
-            Key.Minus, Key.NumPadSubtract -> controller.zoom(1f / 1.16f)
+            Key.Equals, Key.Plus, Key.NumPadAdd -> controller.zoom(1.16f, CameraInput.Keys)
+            Key.Minus, Key.NumPadSubtract -> controller.zoom(1f / 1.16f, CameraInput.Keys)
             Key.MoveHome -> controller.focus(motion)
             else -> return@onPreviewKeyEvent false
         }
@@ -83,7 +84,7 @@ internal fun Modifier.pointerCameraInput(controller: PreviewController): Modifie
 }
 
 private fun PreviewController.moveByKey(x: Float, y: Float, panning: Boolean) {
-    if (panning) pan(x, y) else orbit(x, -y)
+    if (panning) pan(x, y, CameraInput.Keys) else orbit(x, -y, CameraInput.Keys)
 }
 
 private class ViewportDrag(private val controller: PreviewController) {

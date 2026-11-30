@@ -1,6 +1,7 @@
 package id.branchworld.game.data
 
 import id.branchworld.game.domain.IslandSessionKey
+import id.branchworld.game.domain.onboarding.FirstWorldTour
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.simulation.core.LargeLifeRulesVersion
 import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
@@ -38,6 +39,12 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
             val entry = worlds.importLegacy(store)
             loaded = (entry?.let(loaded::visit) ?: loaded).copy(legacyImported = true)
         }
+        // A player who already made worlds before the tour existed is offered it, not walked into it. Once only, so a
+        // tour asked for again from Settings still begins after a restart.
+        if (!loaded.seen(TourSettled)) {
+            loaded = loaded.copy(onboarding = FirstWorldTour.settle(loaded.onboarding, hasWorlds = loaded.worlds.isNotEmpty()))
+                .see(TourSettled)
+        }
         beforePublish(loaded)
         current.value = loaded
         store?.let { runCatching { it.writeFile(ProfileFile, PlayerProfileCodec.encode(loaded)) } }
@@ -73,5 +80,8 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
 
     private companion object {
         const val UnreadableProfileFile = "profile-unreadable.json"
+
+        /** Marks a profile whose tour status has been settled for a player who had worlds before the tour. */
+        const val TourSettled = "tour-settled"
     }
 }

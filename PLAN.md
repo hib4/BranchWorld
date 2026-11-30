@@ -39,7 +39,7 @@ A player should want to launch BranchWorld because:
 - A tech demo whose controls are raw ticks and diagnostics.
 - A menu-heavy idle simulator where the world is merely decorative.
 - A random generator with no coherent ecological consequences.
-- A mission game: no objectives, requests or guided steps stand between the player and their world.
+- A mission game: no objectives, requests or guided steps stand between the player and their world. (The one exception is the optional first-world tour: offered once, skippable at any moment, it teaches the hand's verbs and never acts on the world.)
 - A scripted experience where outcomes claim to be simulated but are predetermined.
 - A clone of an existing ecology, god or sandbox game.
 
@@ -292,6 +292,8 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 **Bigger island and archipelago (2026-11-26, player request):** new living worlds are twice as wide and long (4× the land) through **world generator 3** (a 128-cell grid) and **rules v13**, with up to six drinking banks and population limits sized for the larger land. A decorative archipelago of islets (wooded humps, sea stacks, sandbars) sits in the sea around every island; it is scenery only. Existing worlds keep their 64-cell island, bytes and replay hashes. Desktop verified with real captures; not committed (branch `bigger-island`). See Latest Handoff → Bigger island.
 
+**First-world tour (2026-11-30, owner request):** a learn-by-doing onboarding over the real game: a new player's first world offers a short tour (welcome → look around → set down two rabbits → meet one → its own mind → plant cover → a wolf and faster time → watch → What happened → rewind → another history → "The world is yours"). Every step ends only on a real event; the tour never acts on the world. Spotlights light the piece to use; notes speak mouse or touch; hints appear after 15 s without progress; Skip at every step; replay from Settings; progress survives restarts. Desktop verified with GPU captures at 1440×900 and 412×915; not committed. See Latest Handoff → First-world tour.
+
 **Verified foundations:** see §6. Living worlds use **rules v12** and **save schema 10** (new worlds: **rules v13**, **save schema 11**, world generator 3), adding `life` sections to the state and to each creature only when present, so earlier saves keep their exact bytes and replay hashes. Each world has its own slot (`worlds/world-<n>.json`) beside the player profile.
 
 **Player experience:**
@@ -340,6 +342,7 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 | Desktop and web share camera input in `renderer/src/skikoMain` (`pointerCameraInput`), with Android-style multi-touch added | One implementation for mouse, keyboard, wheel and touch on both Skiko targets; desktop mouse behaviour unchanged | Wheel notch normalised per platform (`ScrollNotch`: 1 line on JVM, 100 CSS px in browsers) |
 | Web saves: IndexedDB per file plus a synchronous localStorage write-ahead journal | Browsers abort in-flight IndexedDB transactions on unload; closing a tab is how players leave | Journal cleared only by the write that made it (token match); reads prefer a pending journal |
 | Common tests use `runTest` (`runSimulationTest`) instead of `runBlocking` | `runBlocking` does not exist on Kotlin/JS; the same fixtures now run on JVM, Android host, iOS and JS | 30-minute wall-clock limit for soak fixtures |
+| Web dev link runs without the JS IR incremental cache (`kotlin.incremental.js.ir=false`) | 2026-11-30: Android Studio's web run crashed in `CacheUpdater.actualizeCaches` with `IrClassSymbolImpl is already bound … org.w3c.dom.events/EventListener` (Kotlin 2.4.21 bug when reloading dirty files); dependencies were clean (one `kotlin-dom-api-compat`) | `gradle.properties`; re-enable after a Kotlin fix |
 | **The deterministic rules live in their own `:simulation` module** (core, terrain, ecology, command, engine, timeline, save, projection, runtime) | The compiler now keeps Compose and platform code out of the rules; four package cycles removed | Package moves do not change saves: JSON uses property names and explicit `@SerialName`s; hashes use explicit codes |
 | **`:shared` is layered ui → data → domain → platform**; hosts pass one `AppServices` (WorldViewport, WorldSoundPlayer, PhotoSaver, WorldSaveStore) | Replaces 11 loose lambdas in `App()`; each host implements small ports and reuses the shared save layout (`KeyedWorldSaveStore` over `BlobStorage`) | Existing desktop and IndexedDB saves verified to open unchanged |
 | **An open world is one `WorldSessionCore` plus role classes joined by interface delegation** (placement, history navigation, branch comparison, earlier chapters) | Interface segregation without changing any caller; earlier-chapter controls are isolated from living worlds | `IslandLoad.Ready` kept as the composed type |
@@ -355,6 +358,8 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 | **Rules v13 = v12 life on a world-generator-3 island, with `LifeLimits.Large`** (rabbits 80, deer 28, foxes 16, wolves 24, island 160, packs 12, warrens 48, planted 384; wild forage ×3; Wild start 14/7/3) | Distances in cells (sight, territory, searches) stay as v12, because a cell keeps its size. v13 is derived from the terrain key, so no new state field is encoded | Save schema 11; WorldCode accepts worldgen 3 + rules 13; v12 worlds still open as v12 |
 | **The archipelago is render-only** (`renderer/geometry/Archipelago.kt`) | Scenery from the seed in shared renderer code, drawn on Kool and RealityKit alike; not in state, saves or rules; picking ignores it | The sea is a multi-resolution flat sheet with shallows round each islet; the island grid's sea floor shelves to open water near its edge |
 | **Rules refactors move code verbatim and must keep every pinned replay hash** | `LifeRules` split into ground, placement, prey, predators and everyday needs; v3–v6 animals in `LegacyCreatureRules`; `advance()` hands each rules era its own finish | All 87 simulation fixtures pass on JVM and JS after each move |
+| **A first-world tour teaches by doing (owner request, 2026-11-30)** | New players did not know they could turn the camera, set animals down, look at one, or rewind. A shared, event-driven `TourMachine` (`domain/onboarding`) advances only on real facts (camera travel the player made by hand, set-down animals in the projection, picked/followed creature and its thought, planted cover, clock speed, chronicle encounters, panels, viewing the past); it never issues commands, pauses or seeks | Progress (status, step, slot, step-entry baselines, marks) in `PlayerProfile.onboarding`; restores mid-step without asking twice; players who had worlds before are only offered it (once); Settings replays it |
+| **Camera travel is reported through `WorldPointer.travel`** | The one renderer→interface channel already shared by every platform; `PreviewController.orbit/pan/zoom` report magnitudes with the input (pointer, touch, keys); focus and follow moves are not counted | Presentation only: no rules, saves or hashes change. `CreatureLifePose.setDown` (projection only) tells hand-placed animals from a Wild start's |
 
 ### Experiment Ledger
 
@@ -380,8 +385,61 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 | E-L5 Wolves on the large island | Same soak | First run: wolves starved within 2 days on every island; the hungry pack ranged 45 cells and the 2 drinking banks were 27+ cells apart. Hungry range back to v12's 30 and lone search to 22: still starved. Up to 6 banks, spaced ≥ 18 cells: Cairnwater and Heron Reach packs live all 20 days (65 and 88 catches, 6–9 wolves); Fading Grove starves by day 2, as on the classic island | KEEP banks and v12 distances. Pending (Phase 11): predation does not yet regulate rabbits (the cap does) |
 | V-1 Large island and archipelago look | Desktop 1440×900, Cairnwater (worldgen 3), hero, zoomed out, orbited, whole island (`build/verification/bigger-island/shots/`) | First capture: islets read as specks, and a square band of shallows outlined the island's 128-cell grid. Islets 1.8–4.6 units with denser pine stands, and the inner sea floor shelving to open water over the last 10 cells: the island fills the hero view and the islets read on the horizon | KEEP. Not yet seen on Android or iOS |
 | I-2 iOS colour pipeline | Same title island, region means compared with the web build's phone screenshot | Default RealityKit crushed darks (sea red 0 vs 51): its filmic tone curve. A flat `ToneMappingComponent` (iOS 27) gave exact sRGB on a grey ramp, but cyan still lost red: RealityKit works in Display P3. Converting sRGB→P3 in the shaders, then Kool-matched diffuse factors (Blinn 0.82, PBR 0.47), brought the whole island to (99,133,116) vs the web's (98,134,121) | KEEP. iOS 18–26 have no `ToneMappingComponent`, so their darks will read slightly deeper (not measured) |
+| T-1 Tour placement and spotlight | Desktop GPU capture of the whole tour at 1440×900 and 412×915, Cairnwater, Empty land (`build/verification/onboarding/{desktop,phone}`) | Notes above the dock and card never covered a control at either size; the walnut dim at 34% measured only ~25% darker (163→122) and read as faint, so 42%; a rectangular ring on the round Play peg looked wrong (now round); on a phone the note covered the followed rabbit until notes without a checklist moved Skip onto the title row (one row shorter) | KEEP. Thresholds (turn 0.6 rad, zoom 0.25 ln, slide 0.12 of the view, hint after 15 s) chosen, not yet tuned with players |
 
 ### Latest Handoff
+
+#### First-world tour (owner request, 2026-11-30)
+
+```text
+ACTIVE PHASE / STATUS: 10 — awaiting acceptance (unchanged); first-world tour — PARTIAL (Desktop verified; device runs NOT RUN)
+PLAYER-VISIBLE CHANGE: A new player's title shows a "Start here" peg on a gently breathing New world block. Their first
+  world opens with "A world of your own": Show me around, or I'll explore on my own. The tour then teaches by doing, each
+  note set down above the dock (or beside an open panel) with the piece to use lit by a walnut dim and a breathing leaf
+  ring: turn/zoom/slide the camera (ticking pegs, a drawn mouse or fingertips), set down two rabbits, choose Look and
+  tap one, watch it decide for itself (Play if paused), plant a tree, set down a wolf and speed time, watch the rabbits
+  react, open What happened, open the Timeline and drag back, then fork or close: "The world is yours". Skip at every
+  step; Settings → Show the tour again (at once inside a world, or in the next world from the title). Progress is kept
+  in the profile and resumes at the same step; players who already had worlds are not interrupted.
+VISUAL EVIDENCE: build/verification/onboarding/desktop/01–14 (1440x900) and phone/01–14 (412x915), real Kool frames under
+  the App on an Apple M4 (Vulkan). Android device, iOS simulator and web NOT CAPTURED.
+CODE CHANGED:
+  shared domain/onboarding: Tour.kt (reusable TourMachine, TourProgress, TourStep/TourPart), FirstWorldTour.kt (facts,
+  the 11 steps, cues); data PlayerProfile.onboarding, ProfileRepository settles existing players once ("tour-settled");
+  ui/world/onboarding: TourSpotlight (anchors, spotlight, glow, gesture glyph), TourNotes, FirstWorldTourHost (facts
+  from projection, clock, chronicle, timeline, camera travel; placement of notes); anchors on palette, time controls,
+  Follow, What happened/Timeline pegs, scrubber, Fork; PegButton gains a modifier; old ToolHint/empty-island line quiet
+  while guided; Settings replay; title glow; composeResources values/onboarding.xml; Platform.touchFirst.
+  simulation projection: WorldPointer.travel/CameraTravel/CameraInput; CreatureLifePose.setDown (projection only).
+  renderer: PreviewController reports hand camera moves (OrbitYaw/OrbitPitch named), touch and keys tagged.
+  Tests: FirstWorldTourTest (13), TourProfileTest (3), CameraTravelTest (3), DesktopOnboardingUiTest (4: complete,
+  skip + restart, resume after restart, replay from Settings); capture harness verbs pan/tapopen/respots/scrub;
+  LivingSandboxDeviceTest and IosLivingSandboxUiTest decline the tour like a player.
+BUILDS & TESTS (all PASS, logs build/verification/onboarding/gradle-full.log and gradle-android.log):
+  :simulation:jvmTest 93, :simulation:jsNodeTest 87, :shared:jvmTest 52, :shared:jsNodeTest 49,
+  :shared:testAndroidHostTest 50, :renderer:jvmTest 56 (incl. DesktopOnboardingUiTest 4 and every earlier Desktop UI
+  test), :renderer:jsNodeTest 23, :renderer:testAndroidHostTest 23, :desktopApp:test 3, :androidApp:assembleDebug,
+  :androidApp:compileDebugAndroidTestKotlin, :webApp:jsBrowserDistribution, :iosKit:linkDebugFrameworkIosSimulatorArm64,
+  :renderer:compileTestKotlinIosSimulatorArm64. :renderer:compileAndroidMain first failed on a stale Kotlin incremental
+  cache ("FqNames can't be derived ... TerrainGrid") and passed with -Pkotlin.incremental=false.
+  NOT RUN: connected Android tests, iOS simulator tests, xcodebuild, a browser walkthrough.
+SIMULATION / SAVE / BRANCH: no rule, save or hash changed (tour reads only). Profiles from before the tour decode with
+  defaults (FirstWorldTourTest, TourProfileTest). The UI test asserts the tour created no animals of its own.
+PERFORMANCE: facts are read only while the tour runs; NOT MEASURED separately.
+PLAYTEST: NOT TESTED by a person; scripted mouse walkthroughs only.
+DECISIONS / EXPERIMENTS: Decision Log rows "A first-world tour teaches by doing" and "Camera travel"; Experiment T-1.
+KNOWN GAPS:
+  1. No device run: Android touch (View-level CameraTouch under the Compose overlay), iOS and web not exercised with
+     the tour; the touch gesture glyph has not been seen on a real touchscreen.
+  2. The tour cannot point at a spot in the 3D world (no world-to-screen anchor); ground steps rely on the peg ghost.
+  3. Closing the Timeline in the past ends the tour while viewing the past (by design: nothing is navigated for the
+     player), which can leave a new player looking at an earlier moment.
+  4. Thresholds and the 15 s hint delay are untuned; strings are English only.
+NEXT ACTION: run `./gradlew :androidApp:connectedDebugAndroidTest` on the Pixel 9 AVD, then play the tour by touch on
+  the emulator and the web build at 390×844; tune thresholds from a first real player session.
+PHASE APPROVAL: AWAITING
+```
+
 
 #### Bigger island and archipelago (player request, 2026-11-26)
 

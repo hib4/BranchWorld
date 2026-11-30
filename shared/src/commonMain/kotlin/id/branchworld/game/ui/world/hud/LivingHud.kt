@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import branchworld.shared.generated.resources.*
+import id.branchworld.game.domain.onboarding.TourTarget
 import id.branchworld.game.domain.species
 import id.branchworld.game.ui.components.Block
 import id.branchworld.game.ui.components.BlockSize
@@ -45,6 +46,7 @@ import id.branchworld.game.ui.world.dayLabel
 import id.branchworld.game.ui.world.inspector.label
 import id.branchworld.game.ui.world.inspector.plural
 import id.branchworld.game.ui.world.inspector.wildlifeName
+import id.branchworld.game.ui.world.onboarding.tourAnchor
 import id.branchworld.game.ui.world.timeline.label
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.environment.DayLength
@@ -98,14 +100,15 @@ internal val Species.icon: ImageVector get() = when (this) {
 
 /** The world's name, the time of day and who lives here, as small painted pegs. */
 @Composable
-internal fun LivingTopBoard(title: String, pose: WorldRenderProjection?, wide: Boolean, modifier: Modifier = Modifier) {
+internal fun LivingTopBoard(title: String, pose: WorldRenderProjection?, wide: Boolean, modifier: Modifier = Modifier, guided: Boolean = false) {
     Board(modifier.widthIn(max = 360.dp), padding = 12.dp, gap = 6.dp) {
         Text(title, Modifier.semantics { heading() },
             style = if (wide) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge, maxLines = 1)
         val census = pose?.life?.census.orEmpty()
         pose?.let { Text(dayLabel(it.tick, it.climate?.dayPhase), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft) }
         if (census.values.all { it == 0 }) {
-            Text(stringResource(Res.string.hud_empty_world), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+            // While the tour is guiding the player, it alone says what to do next.
+            if (!guided) Text(stringResource(Res.string.hud_empty_world), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (species in Species.entries) {
@@ -129,8 +132,9 @@ internal fun LivingTopBoard(title: String, pose: WorldRenderProjection?, wide: B
 internal fun TimeControls(playing: Boolean, speed: WorldSpeed, enabled: Boolean, onToggle: () -> Unit, onSpeed: (WorldSpeed) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PegButton(if (playing) GameIcons.Pause else GameIcons.Play,
-            stringResource(if (playing) Res.string.pause_world else Res.string.play_world), onToggle, enabled)
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            stringResource(if (playing) Res.string.pause_world else Res.string.play_world), onToggle, enabled,
+            Modifier.tourAnchor(TourTarget.Play))
+        Row(Modifier.selectableGroup().tourAnchor(TourTarget.Speed), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for (option in WorldSpeed.entries) {
                 val label = stringResource(option.label)
                 Block(label, { onSpeed(option) }, Modifier.semantics { contentDescription = "Speed $label" },
@@ -155,7 +159,8 @@ internal fun PlacePalette(tool: PlaceTool, compact: Boolean, onTool: (PlaceTool)
     FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (option in PlaceTool.entries) {
             val chosen = option == tool
-            Block(stringResource(option.label), { onTool(option) }, icon = option.icon, iconOnly = compact,
+            val anchor = option.tourTarget?.let { Modifier.tourAnchor(it) } ?: Modifier
+            Block(stringResource(option.label), { onTool(option) }, anchor, icon = option.icon, iconOnly = compact,
                 paint = when {
                     !chosen -> Wood.BeechLight
                     option == PlaceTool.Eraser -> Wood.Madder
@@ -164,6 +169,15 @@ internal fun PlacePalette(tool: PlaceTool, compact: Boolean, onTool: (PlaceTool)
                 }, size = BlockSize.Compact, selected = chosen)
         }
     }
+}
+
+/** The palette pieces the first-world tour can point at. */
+private val PlaceTool.tourTarget: TourTarget? get() = when (this) {
+    PlaceTool.Inspect -> TourTarget.Look
+    PlaceTool.Rabbit -> TourTarget.Rabbit
+    PlaceTool.Wolf -> TourTarget.Wolf
+    PlaceTool.Tree -> TourTarget.Tree
+    else -> null
 }
 
 /** What the chosen tool does, said once in plain words above the dock. */
@@ -257,7 +271,8 @@ internal fun CreatureCard(
             Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Block(stringResource(if (following) Res.string.card_following else Res.string.card_follow), onFollow, Modifier.weight(1f),
+            Block(stringResource(if (following) Res.string.card_following else Res.string.card_follow), onFollow,
+                Modifier.weight(1f).tourAnchor(TourTarget.Follow),
                 paint = if (following) Wood.Woad else Wood.BeechLight, icon = GameIcons.Eye, size = BlockSize.Small, checked = following)
             if (canRemove) Block(stringResource(Res.string.card_remove), onRemove, Modifier.weight(1f), paint = Wood.BeechLight,
                 icon = GameIcons.Lift, size = BlockSize.Small)

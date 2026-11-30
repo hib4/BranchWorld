@@ -1,0 +1,80 @@
+<resources>
+    <!-- The first-world tour: a few short notes that teach the player's hand by doing, then leave -->
+    <string name="tour_step">%1$d of %2$d</string>
+    <string name="tour_skip">Skip tour</string>
+    <string name="tour_done_label">%1$s, done</string>
+    <string name="tour_not_done_label">%1$s, not yet</string>
+
+    <string name="tour_welcome_title">A world of your own</string>
+    <string name="tour_welcome_body">This island is yours to fill. Whatever you set down lives by its own choices, and you can always rewind and try again.</string>
+    <string name="tour_welcome_go">Show me around</string>
+    <string name="tour_welcome_explore">I’ll explore on my own</string>
+
+    <string name="tour_look_title">Look around</string>
+    <string name="tour_look_turn_mouse">Drag across the island to turn around it.</string>
+    <string name="tour_look_turn_touch">Drag one finger across the island to turn around it.</string>
+    <string name="tour_look_zoom_mouse">Scroll to move closer, then back out.</string>
+    <string name="tour_look_zoom_touch">Pinch two fingers to move closer, then back out.</string>
+    <string name="tour_look_slide_mouse">Drag with the right button, or hold Shift, to slide across the land.</string>
+    <string name="tour_look_slide_touch">Drag two fingers together to slide across the land.</string>
+    <string name="tour_look_hint_mouse">Arrow keys turn the view too; Shift and an arrow slides it; + and − zoom.</string>
+    <string name="tour_look_hint_touch">Start your drag on the island itself, away from the wooden pieces.</string>
+    <string name="tour_part_turn">Turn</string>
+    <string name="tour_part_zoom">Zoom</string>
+    <string name="tour_part_slide">Slide</string>
+
+    <string name="tour_rabbits_title">Set down rabbits</string>
+    <string name="tour_rabbits_choose">Choose the Rabbit piece in the dock.</string>
+    <string name="tour_rabbits_place">Tap green ground to set a rabbit down. Two can start a family.</string>
+    <string name="tour_rabbits_one_more">One rabbit. Set down another nearby.</string>
+    <string name="tour_rabbits_hint">The peg turns green where a rabbit can live and madder where it can’t, and says why.</string>
+
+    <string name="tour_meet_title">Meet one</string>
+    <string name="tour_meet_choose">Choose Look in the dock.</string>
+    <string name="tour_meet_tap">Now tap one of your rabbits.</string>
+    <string name="tour_meet_hint">Rabbits are small: move closer first, then tap right on one.</string>
+
+    <string name="tour_mind_title">Its own mind</string>
+    <string name="tour_mind_follow">Its card shows what it’s doing and why. Choose Follow to keep it in view.</string>
+    <string name="tour_mind_play">Time is paused. Press Play and see what it does next.</string>
+    <string name="tour_mind_watch">Nobody steers it. Watch the card: it decides for itself what to do next.</string>
+    <string name="tour_mind_hint">It changes its mind when it’s hungry, thirsty, tired or afraid.</string>
+
+    <string name="tour_plant_title">Change its world</string>
+    <string name="tour_plant_choose">Choose the Tree piece. Young pines give rabbits cover to hide in.</string>
+    <string name="tour_plant_place">Plant a tree near your rabbits.</string>
+    <string name="tour_plant_hint">Trees take open, dry ground: not water, rock or another planting.</string>
+
+    <string name="tour_wolf_title">Bring a wolf</string>
+    <string name="tour_wolf_choose">Choose the Wolf piece.</string>
+    <string name="tour_wolf_place">Set a wolf down a little way from the rabbits.</string>
+    <string name="tour_wolf_speed">Now make time run faster.</string>
+    <string name="tour_wolf_play">Press Play, then make time run faster.</string>
+    <string name="tour_part_wolf">Wolf</string>
+    <string name="tour_part_faster">Faster</string>
+    <string name="tour_wolf_hint">Nothing here is scripted: the wolf and the rabbits act on what they see.</string>
+
+    <string name="tour_watch_title">Watch what follows</string>
+    <string name="tour_watch_body">Rabbits that see a moving wolf thump an alarm and run for cover.</string>
+    <string name="tour_watch_hint">A wolf that was just set down rests before it hunts. Try 8× and keep watching.</string>
+
+    <string name="tour_moments_title">What happened</string>
+    <string name="tour_moments_body">The world keeps its own record of hunts, escapes, births and your own acts. Open it.</string>
+
+    <string name="tour_rewind_title">Rewind</string>
+    <string name="tour_rewind_open">Every moment is kept. Open the Timeline.</string>
+    <string name="tour_rewind_drag">Drag the timeline back to before the wolf arrived.</string>
+    <string name="tour_rewind_hint">Close What happened first if it covers the dock.</string>
+
+    <string name="tour_branch_title">Another history</string>
+    <string name="tour_branch_body">Set anything down here, or choose Fork here, and a new history grows beside the first. Close the Timeline when you’ve seen enough.</string>
+
+    <string name="tour_finale_title">The world is yours</string>
+    <string name="tour_finale_body">Set anything down, rewind any moment, and watch what it becomes. The tour waits in Settings if you want it again.</string>
+    <string name="tour_finale_close">Off you go</string>
+
+    <string name="tour_start_here">Start here</string>
+    <string name="tour_replay">Show the tour again</string>
+    <string name="tour_replay_detail">Walk through looking around, setting down life and rewinding</string>
+    <string name="tour_replay_queued">The tour will begin in the next world you open.</string>
+</resources>

@@ -47,6 +47,8 @@ import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.theme.chapterPaint
 import id.branchworld.game.ui.world.hud.HandMessages
 import id.branchworld.game.ui.world.hud.LivingWorldHud
+import id.branchworld.game.ui.world.onboarding.FirstWorldTourHost
+import id.branchworld.game.ui.world.onboarding.LocalTourAnchors
 import id.branchworld.simulation.projection.WorldRenderProjection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +149,12 @@ internal fun BoxScope.WorldScreen(
             comparisonDetailsOpen, onComparisonDetails,
             bookmarks = profile?.bookmarks.orEmpty().filter { it.slot == islandKey.slot },
             sound = sound, operations = operations, updateProfile = actions::updateProfile)
+    }
+
+    // The first-world tour sits over the HUD and any open panel, so it can light a piece inside either.
+    val anchors = LocalTourAnchors.current
+    if (session != null && session.key.living && profile != null && anchors != null && ui.closed == null) {
+        FirstWorldTourHost(session, pose, ui, timelineView, comparison, layout, profile, anchors, actions::updateProfile)
     }
 
     if (session != null && ui.overlay == WorldOverlay.Pause) {

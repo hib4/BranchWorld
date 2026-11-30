@@ -64,6 +64,8 @@ The browser build is Kotlin/JS (Kool publishes no Wasm target) and draws with We
 ./gradlew :webApp:jsBrowserDistribution          # static site in webApp/build/dist/js/productionExecutable
 ```
 
+`gradle.properties` sets `kotlin.incremental.js.ir=false`: Kotlin 2.4.21's incremental JS link cache intermittently crashed with `IrClassSymbolImpl is already bound … org.w3c.dom.events/EventListener`. Each development link is therefore a full link; re-enable it after a Kotlin update fixes the cache.
+
 The distribution uses relative paths, so any static host serves it from any folder. Worlds save in the browser's IndexedDB; photos go to the browser's downloads.
 
 Every push to `main` runs `.github/workflows/web.yml`. It checks out the Git LFS models, checks the shared rules under Kotlin/JS, refuses to publish if any model is still an LFS pointer, and publishes the bundle to GitHub Pages. In the repository settings, set **Pages → Source** to **GitHub Actions** once.

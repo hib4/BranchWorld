@@ -1,6 +1,7 @@
 package id.branchworld.renderer.input
 
 import id.branchworld.renderer.camera.PreviewController
+import id.branchworld.simulation.projection.CameraInput
 import kotlin.math.hypot
 
 /** A finger on the view, in pixels from its top-left corner. */
@@ -44,10 +45,10 @@ internal class TouchGestureTracker(private val controller: PreviewController) {
             val dx = (x - centroidX) / side
             val dy = (y - centroidY) / side
             if (fingers >= 2) {
-                controller.pan(dx, dy)
-                if (span > 0f && nextSpan > 0f) controller.zoom(nextSpan / span)
+                controller.pan(dx, dy, CameraInput.Touch)
+                if (span > 0f && nextSpan > 0f) controller.zoom(nextSpan / span, CameraInput.Touch)
             } else {
-                controller.orbit(dx, -dy)
+                controller.orbit(dx, -dy, CameraInput.Touch)
             }
         }
         rebase(down)

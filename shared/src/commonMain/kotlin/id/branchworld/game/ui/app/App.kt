@@ -38,6 +38,7 @@ import id.branchworld.game.data.key
 import id.branchworld.game.domain.AutosaveQuietMillis
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.autosaveMoments
+import id.branchworld.game.domain.onboarding.TourProgress
 import id.branchworld.game.domain.places
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.platform.AppServices
@@ -58,6 +59,8 @@ import id.branchworld.game.ui.world.WorldScreen
 import id.branchworld.game.ui.world.WorldScreenState
 import id.branchworld.game.ui.world.WorldSoundState
 import id.branchworld.game.ui.world.hud.HandMessages
+import id.branchworld.game.ui.world.onboarding.LocalTourAnchors
+import id.branchworld.game.ui.world.onboarding.TourAnchors
 import id.branchworld.simulation.ecology.life.PlacementCheck
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.projection.PlaceTool
@@ -191,7 +194,8 @@ fun App(services: AppServices = AppServices(), foreground: Boolean = true) {
             } else false
         }) {
             val layout = ShellLayout.of(this)
-            CompositionLocalProvider(LocalSpacing provides Spacing(compact = layout.compact)) {
+            val tourAnchors = remember { TourAnchors() }
+            CompositionLocalProvider(LocalSpacing provides Spacing(compact = layout.compact), LocalTourAnchors provides tourAnchors) {
                 if (viewport == null && session != null) {
                     PlaceholderIsland(Modifier.matchParentSize())
                 } else {
@@ -215,6 +219,7 @@ fun App(services: AppServices = AppServices(), foreground: Boolean = true) {
                             }
                             override fun retry() = retryOpen()
                             override fun changeSettings(next: GameSettings) = profiles.update { it.copy(settings = next) }
+                            override fun replayTour() = profiles.update { it.copy(onboarding = TourProgress()) }
                         },
                         hud = viewport?.takeIf { session != null }?.let { { it.Hud() } })
                 } else {

@@ -20,6 +20,7 @@ import branchworld.shared.generated.resources.moments_title
 import branchworld.shared.generated.resources.open_timeline
 import branchworld.shared.generated.resources.world_menu
 import id.branchworld.game.data.PlayerProfile
+import id.branchworld.game.domain.onboarding.TourTarget
 import id.branchworld.game.domain.session.ComparisonView
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.domain.session.PlaceOutcome
@@ -35,6 +36,7 @@ import id.branchworld.game.ui.world.WorldPanel
 import id.branchworld.game.ui.world.WorldScreenState
 import id.branchworld.game.ui.world.WorldSoundState
 import id.branchworld.game.ui.world.comparison.ComparisonOverlay
+import id.branchworld.game.ui.world.onboarding.tourAnchor
 import id.branchworld.game.ui.world.worldTitle
 import id.branchworld.simulation.ecology.environment.DayLength
 import id.branchworld.simulation.projection.PlaceTool
@@ -67,9 +69,12 @@ internal fun BoxScope.LivingWorldHud(
 ) {
     val spacing = LocalSpacing.current
     val wide = layout.wide
+    // While the first-world tour runs, its notes alone say what to try next.
+    val guided = profile?.onboarding?.active == true
     if (comparison == null && ui.overlay == null) {
         LivingTopBoard(worldTitle(session.key, profile), pose, wide,
-            Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(spacing.edge(12.dp)))
+            Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(spacing.edge(12.dp))
+                .tourAnchor(TourTarget.NameBoard), guided = guided)
         if (hud != null && (!layout.sidePanel || ui.panel == null)) {
             Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(12.dp))
                 .widthIn(max = if (wide) 265.dp else 124.dp)) { hud() }
@@ -79,7 +84,7 @@ internal fun BoxScope.LivingWorldHud(
     val card = selected?.let { id -> pose?.creatures?.firstOrNull { it.id == id } }
     val tool = ui.tool
     if (comparison == null && ui.overlay == null && ui.panel == null) {
-        Column(Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(spacing.edge(10.dp)),
+        Column(Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(spacing.edge(10.dp)).tourAnchor(TourTarget.Dock),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ui.pastPick?.let {
                 PastEditPrompt(((pose?.tick ?: 0) / DayLength + 1).toInt(), onBranch = {
@@ -107,7 +112,7 @@ internal fun BoxScope.LivingWorldHud(
                     },
                     onClose = { ui.selectedId = null; ui.focus = null })
             }
-            val note = ui.handNote ?: if (pose?.life?.census?.values?.sum() == 0 && profile?.seen("living-hand") != true)
+            val note = ui.handNote ?: if (!guided && pose?.life?.census?.values?.sum() == 0 && profile?.seen("living-hand") != true)
                 ToolHint(tool) else null
             note?.let { HandNote(it) }
             Board(padding = if (layout.tightDock) 4.dp else 6.dp, depth = 4.dp) {
@@ -120,8 +125,10 @@ internal fun BoxScope.LivingWorldHud(
                         if (it != PlaceTool.Inspect) updateProfile { p -> p.see("living-hand") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PegButton(GameIcons.Book, stringResource(Res.string.moments_title), { ui.showPanel(WorldPanel.Moments) })
-                        PegButton(GameIcons.Branches, stringResource(Res.string.open_timeline), { ui.showPanel(WorldPanel.Timeline) })
+                        PegButton(GameIcons.Book, stringResource(Res.string.moments_title), { ui.showPanel(WorldPanel.Moments) },
+                            modifier = Modifier.tourAnchor(TourTarget.Moments))
+                        PegButton(GameIcons.Branches, stringResource(Res.string.open_timeline), { ui.showPanel(WorldPanel.Timeline) },
+                            modifier = Modifier.tourAnchor(TourTarget.Timeline))
                         PegButton(GameIcons.Menu, stringResource(Res.string.world_menu), {
                             session.clock.pause()
                             ui.overlay = WorldOverlay.Pause

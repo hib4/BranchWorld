@@ -101,6 +101,8 @@ class IosLivingSandboxUiTest {
         // The island went onto the stage: terrain chunks, sea, pines and details.
         waitUntil(timeoutMillis = 10_000) { stage.tick() && stage.meshes > 20 }
         val islandEntities = stage.entities.size
+        // A first world offers the tour; this walkthrough explores on its own (the tour has its own tests).
+        tap("I’ll explore on my own")
         tap("Pause")
         tap("Rabbit")
         // Touch taps across the middle of the island, through Compose touch input into the shared picking.

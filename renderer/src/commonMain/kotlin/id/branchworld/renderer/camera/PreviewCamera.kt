@@ -43,8 +43,8 @@ internal data class PreviewCamera(
     }
 
     fun orbit(dx: Float, dy: Float): PreviewCamera = copy(
-        yaw = (yaw - dx * 4f) % Tau,
-        pitch = (pitch + dy * 3f).coerceIn(0.17f, 1.35f),
+        yaw = (yaw - dx * OrbitYaw) % Tau,
+        pitch = (pitch + dy * OrbitPitch).coerceIn(0.17f, 1.35f),
     )
 
     fun pan(dx: Float, dy: Float): PreviewCamera {
@@ -96,6 +96,10 @@ internal fun heroCamera(aspect: Float, opening: Boolean, terrain: TerrainMap? = 
 
 /** The nearest the view may come. */
 internal const val NearestView = 3f
+
+/** Radians the camera turns for a drag across the whole view: sideways, then up and down. */
+internal const val OrbitYaw = 4f
+internal const val OrbitPitch = 3f
 
 /** How much farther back a large island is framed than a classic one. */
 private const val LargeIslandReach = 1.3f

@@ -44,6 +44,8 @@ data class CreatureLifePose(
     val litters: Int,
     /** Centi-cells it covers per tick on its current gait; 0 while it stands. The renderer eases each step over this. */
     val pace: Int,
+    /** The player set it down by hand (not born on the island, not part of a Wild start). */
+    val setDown: Boolean = false,
 )
 
 data class PackPose(val id: Int, val den: GroundPoint, val members: List<Long>, val hunting: Long?)
@@ -84,7 +86,7 @@ internal fun Creature.lifePose(): CreatureLifePose? {
         else -> 0
     }
     return CreatureLifePose(life.sex, life.origin != Origin.Born, wildlife?.bornAt ?: 0, lifespan(), food, water, energy,
-        life.stamina, life.packId, life.pregnantUntil != 0L, life.kills, life.litters, pace)
+        life.stamina, life.packId, life.pregnantUntil != 0L, life.kills, life.litters, pace, life.origin == Origin.Placed)
 }
 
 /** The plain-language reading of what [animal] is doing on this tick. */

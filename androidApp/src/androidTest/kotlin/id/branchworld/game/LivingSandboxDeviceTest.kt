@@ -36,6 +36,9 @@ class LivingSandboxDeviceTest {
             click { it == "Create world" }
             // The island is ready when the palette is.
             waitUntil("the palette", 60_000) { find { it == "Rabbit" } != null }
+            // A first world offers the tour; this walkthrough explores on its own (the tour has its own tests).
+            waitUntil("the tour's welcome", 10_000) { find { it == "I’ll explore on my own" } != null }
+            click { it == "I’ll explore on my own" }
             SystemClock.sleep(6_000)
             shot("living-02-empty-land")
             click { it == "Pause" }

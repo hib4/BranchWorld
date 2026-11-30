@@ -10,13 +10,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -36,12 +39,17 @@ import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.renderer.scene.cellPosition
+import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.ecology.IslandEcology
+import id.branchworld.simulation.ecology.Species
 import java.awt.Canvas
 import java.io.File
 import javax.imageio.ImageIO
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.test.Test
 import kotlinx.coroutines.runBlocking
 
@@ -67,7 +75,7 @@ class DesktopAtlasCapture {
     fun captureTheJourney() {
         val root = File(System.getProperty("user.dir")).parentFile
         // The newest phase's request wins; captures land beside the request that asked for them.
-        val request = listOf("bigger-island", "living-sandbox-10", "living-worlds-09", "atlas-08").map { File(root, "build/verification/$it/capture.txt") }
+        val request = listOf("onboarding", "bigger-island", "living-sandbox-10", "living-worlds-09", "atlas-08").map { File(root, "build/verification/$it/capture.txt") }
             .firstOrNull { it.exists() } ?: return
         val (fixture, outName, size) = request.readText().trim().split(" ")
         val (width, height) = size.split("x").map { it.toInt() }
@@ -84,6 +92,7 @@ class DesktopAtlasCapture {
             frame.isVisible = true
         }
         val controller = PreviewController()
+        var openSpots: List<GridCell>? = null
         var viewportWidth = 1f
         var viewportHeight = 1f
         // Where a cell's ground is drawn, so a step can tap the world exactly as a player's click would land.
@@ -175,6 +184,41 @@ class DesktopAtlasCapture {
                             controller.orbit(dx, dy)
                             waitForIdle()
                         }
+                        "pan" -> {
+                            val (dx, dy) = argument.split(" ").map { it.toFloat() }
+                            controller.pan(dx, dy)
+                            waitForIdle()
+                        }
+                        // A click on the [argument]th open meadow cell near the middle of the view that a click really
+                        // lands on (a hill in front would take it), as a player would pick a spot.
+                        "tapopen" -> {
+                            waitForIdle()
+                            val world = checkNotNull(controller.renderWorld)
+                            val spots = openSpots ?: run {
+                                val aim = viewportWidth * 0.58f to viewportHeight * 0.45f
+                                IslandEcology(world.terrain).roamCells(Species.Rabbit)
+                                    .filter { world.terrain.cellAt(it.x, it.z)!!.walkable }
+                                    .mapNotNull { cell -> runCatching { cellPixel(cell.x, cell.z) }.getOrNull()?.let { cell to it } }
+                                    .filter { (cell, at) ->
+                                        controller.pick(at.first, at.second, viewportWidth, viewportHeight, 0f)?.ground
+                                            ?.let { it.x == cell.x && it.z == cell.z } == true
+                                    }
+                                    .sortedBy { (_, at) -> hypot(at.first - aim.first, at.second - aim.second) }
+                                    .map { it.first }
+                                    .fold(emptyList<GridCell>()) { chosen, cell ->
+                                        if (chosen.size < 8 && chosen.all { abs(it.x - cell.x) + abs(it.z - cell.z) >= 3 }) chosen + cell else chosen
+                                    }.also { openSpots = it }
+                            }
+                            val cell = spots[argument.toInt()]
+                            val (px, py) = cellPixel(cell.x, cell.z)
+                            controller.tap(px, py, viewportWidth, viewportHeight, 16f)
+                            waitForIdle()
+                        }
+                        // Forgets the open spots found earlier, after the camera has moved.
+                        "respots" -> openSpots = null
+                        // Drags the timeline to a fraction of the history, as the player's finger would.
+                        "scrub" -> onNodeWithContentDescription("Timeline position")
+                            .performSemanticsAction(SemanticsActions.SetProgress) { it(argument.toFloat()) }
                         "hovercell" -> {
                             waitForIdle()
                             val (x, z) = argument.split(" ").map { it.toInt() }

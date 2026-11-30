@@ -1,15 +1,12 @@
 package id.branchworld.game.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -21,6 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import branchworld.shared.generated.resources.Res
 import branchworld.shared.generated.resources.island_generation_failed
@@ -30,6 +30,7 @@ import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.data.WorldCodeImport
 import id.branchworld.game.data.key
 import id.branchworld.game.domain.IslandSessionKey
+import id.branchworld.game.domain.onboarding.TourStatus
 import id.branchworld.game.ui.app.ShellLayout
 import id.branchworld.game.ui.app.navigation.HomeScreen
 import id.branchworld.game.ui.components.Block
@@ -50,6 +51,9 @@ internal interface HomeActions {
     fun openCode(result: WorldCodeImport.Open)
     fun retry()
     fun changeSettings(next: GameSettings)
+
+    /** Asks for the first-world tour again: it begins in the next world opened. */
+    fun replayTour()
 }
 
 /** The menus over the live title island: begin, continue, browse worlds and change settings. */
@@ -102,7 +106,9 @@ internal fun BoxScope.HomeRoute(
         Scrim(Modifier.matchParentSize())
         SettingsSheet(current.settings, worldSounds = worldSounds, onChange = actions::changeSettings, onClose = title,
             modifier = Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)).widthIn(max = 480.dp)
-                .heightIn(max = layout.height - 40.dp))
+                .heightIn(max = layout.height - 40.dp),
+            onReplayTour = actions::replayTour,
+            tourQueued = current.onboarding.status == TourStatus.NotStarted && current.worlds.isNotEmpty())
     }
     if (hud != null && screen == HomeScreen.Title) {
         Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(10.dp))) { hud() }

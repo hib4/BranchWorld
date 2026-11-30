@@ -115,6 +115,7 @@ import branchworld.shared.generated.resources.timeline_tick_entry
 import branchworld.shared.generated.resources.timeline_watch_half_day
 import branchworld.shared.generated.resources.world_tick
 import id.branchworld.game.data.Bookmark
+import id.branchworld.game.domain.onboarding.TourTarget
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.domain.session.TimelineView
 import id.branchworld.game.platform.keepFromSystemGestures
@@ -124,8 +125,9 @@ import id.branchworld.game.ui.legacy.title
 import id.branchworld.game.ui.legacy.warningMoment
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.world.echo.echoDay
-import id.branchworld.game.ui.world.inspector.regionName
 import id.branchworld.game.ui.world.inspector.label
+import id.branchworld.game.ui.world.inspector.regionName
+import id.branchworld.game.ui.world.onboarding.tourAnchor
 import id.branchworld.simulation.core.ShapingRulesVersion
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.InterventionResult
@@ -224,7 +226,7 @@ private fun TimelinePanel(island: IslandLoad.Ready, view: TimelineView, showTick
                 Text(stringResource(if (island.chapter == Chapter.FadingGrove) Res.string.shape_return_warning else Res.string.return_turning_point))
             }
     }
-    TimelineScrubber(
+    Box(Modifier.fillMaxWidth().tourAnchor(TourTarget.Scrubber)) { TimelineScrubber(
         branch.start..branch.head, view.tick, !view.seeking,
         scrubMarks = marks, onStart = island.clock::pause, showTicks = showTicks, snapToMarkers = !showTicks,
         previewLabel = if (showTicks) null else { tick ->
@@ -238,7 +240,7 @@ private fun TimelinePanel(island: IslandLoad.Ready, view: TimelineView, showTick
         },
     ) { requested ->
         if (requested != view.tick) operations.launch { island.seek(requested) }
-    }
+    } }
     if (showTicks) OutlinedTextField(
         value = input,
         onValueChange = { if (it.length <= 19 && it.all { char -> char in '0'..'9' }) input = it },
@@ -275,6 +277,7 @@ private fun TimelinePanel(island: IslandLoad.Ready, view: TimelineView, showTick
                 island.clock.pause()
                 forkDialog = true
             },
+            modifier = Modifier.tourAnchor(TourTarget.Fork),
             enabled = !view.seeking && view.canFork,
         ) { Text(stringResource(Res.string.timeline_fork)) }
     }
