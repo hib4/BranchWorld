@@ -67,7 +67,7 @@ class DesktopAtlasCapture {
     fun captureTheJourney() {
         val root = File(System.getProperty("user.dir")).parentFile
         // The newest phase's request wins; captures land beside the request that asked for them.
-        val request = listOf("living-sandbox-10", "living-worlds-09", "atlas-08").map { File(root, "build/verification/$it/capture.txt") }
+        val request = listOf("bigger-island", "living-sandbox-10", "living-worlds-09", "atlas-08").map { File(root, "build/verification/$it/capture.txt") }
             .firstOrNull { it.exists() } ?: return
         val (fixture, outName, size) = request.readText().trim().split(" ")
         val (width, height) = size.split("x").map { it.toInt() }
@@ -166,6 +166,13 @@ class DesktopAtlasCapture {
                             val (x, z) = argument.split(" ").map { it.toInt() }
                             val (px, py) = cellPixel(x, z)
                             controller.tap(px, py, viewportWidth, viewportHeight, 16f)
+                            waitForIdle()
+                        }
+                        // Camera moves a player makes with the mouse wheel and a drag.
+                        "zoom" -> { controller.zoom(argument.toFloat()); waitForIdle() }
+                        "orbit" -> {
+                            val (dx, dy) = argument.split(" ").map { it.toFloat() }
+                            controller.orbit(dx, dy)
                             waitForIdle()
                         }
                         "hovercell" -> {

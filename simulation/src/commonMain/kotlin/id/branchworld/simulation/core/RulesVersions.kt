@@ -50,3 +50,12 @@ const val LifeRulesVersion = 12
 
 /** World generator v2: drainage, rivers and landmarks. Version 1 is the original island generator. */
 const val WatershedWorldgenVersion = 2
+
+/**
+ * Rules v13: the living sandbox of v12 on a world-generator-3 island, twice as wide and long. Creatures, plants and fire
+ * follow the same rules as v12; only the room they have changes, with population limits sized to four times the land.
+ */
+const val LargeLifeRulesVersion = 13
+
+/** World generator v3: the drainage island of v2, laid out on a 128-cell grid at twice the scale. */
+const val LargeWatershedWorldgenVersion = 3

@@ -28,10 +28,10 @@ import branchworld.shared.generated.resources.shape_site_relocated
 import branchworld.shared.generated.resources.shape_site_shortage
 import branchworld.shared.generated.resources.shape_welfare
 import branchworld.shared.generated.resources.shape_welfare_strain
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.settlement.SettlementEvent
 import id.branchworld.simulation.ecology.settlement.SettlementEventKind
 import id.branchworld.simulation.ecology.settlement.SettlementWorld
+import id.branchworld.simulation.terrain.TerrainGrid
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -42,7 +42,7 @@ internal fun SettlementInspector(world: SettlementWorld, showHeading: Boolean = 
     }
     if (world.sites.isEmpty()) Text(stringResource(Res.string.settlement_searching))
     for (site in world.sites) {
-        Text(stringResource(Res.string.settlement_site, site.id, regionName(site.center.region())))
+        Text(stringResource(Res.string.settlement_site, site.id, regionName(TerrainGrid.Classic.region(site.center))))
         Text(stringResource(Res.string.settlement_residents, site.residents, site.homes))
         if (site.residents == 0) {
             Text(stringResource(Res.string.settlement_abandoned_now))

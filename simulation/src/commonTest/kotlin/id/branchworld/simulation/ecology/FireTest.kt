@@ -20,6 +20,7 @@ import id.branchworld.simulation.engine.EcologyEngine
 import id.branchworld.simulation.legacy.canonicalHash
 import id.branchworld.simulation.runSimulationTest
 import id.branchworld.simulation.terrain.IslandGenerator
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.timeline.ReplayRequest
 import id.branchworld.simulation.timeline.Timeline
@@ -37,7 +38,7 @@ class FireTest {
         val west = tileOf(-12, 0)
         val east = tileOf(12, 0)
         val burning = IntArray(TileCount).apply { this[west] = 2; this[east] = 5 }
-        val view = FireView(burning, emptySet())
+        val view = FireView(TerrainGrid.Classic, burning, emptySet())
         assertEquals(2, view.nearestFire(tileCell(west), 3))
         assertEquals(5, view.nearestFire(tileCell(east), 3))
         assertNull(view.nearestFire(id.branchworld.simulation.core.GridCell(0, 0), 3))

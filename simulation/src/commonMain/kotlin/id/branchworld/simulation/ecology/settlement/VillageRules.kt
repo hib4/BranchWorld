@@ -9,7 +9,6 @@ import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.ecology.environment.DayLength
 import id.branchworld.simulation.ecology.environment.Environment
@@ -22,8 +21,6 @@ import id.branchworld.simulation.ecology.environment.seasonAt
 import id.branchworld.simulation.ecology.fire.EmberHollow
 import id.branchworld.simulation.ecology.range.HabitatState
 import id.branchworld.simulation.ecology.range.SeasonalRanges
-import id.branchworld.simulation.ecology.region
-import id.branchworld.simulation.ecology.regionCenter
 import id.branchworld.simulation.terrain.WaterKind
 import kotlin.math.abs
 
@@ -53,10 +50,11 @@ internal class VillageRules(
     private val rangesFor: () -> SeasonalRanges? = { null },
 ) {
     private val terrain = island.terrain
+    private val grid = island.grid
     /** Regions the Keeper has declared refuges this turn (rules v10). Nothing new is built in them. */
     private var refuges: Set<Int> = emptySet()
     private var story: Chapter? = null
-    private fun open(cell: GridCell) = cell.region() !in refuges
+    private fun open(cell: GridCell) = grid.region(cell) !in refuges
     private val names: List<Int> = run {
         val random = SplitMix64(mix64(terrain.key.seed.toULong() xor NameSalt))
         val order = HouseholdNames.indices.toMutableList()
@@ -295,7 +293,7 @@ internal class VillageRules(
         val grazed = minOf(grazing, crops / 2)
         crops -= grazed
 
-        val local = patches.indices.filter { patches[it].cell.region() == previous.center.region() }
+        val local = patches.indices.filter { grid.region(patches[it].cell) == grid.region(previous.center) }
         val gathered = economy.harvest(patches, local, ForageKind.Meadow, foragers * 4 + farmers, StockLimit - previous.food + demand)
         val woodland = local.count { patches[it].kind == ForageKind.Browse && patches[it].biomass > patches[it].capacity / 4 }
         // Woodcutters coppice: half of every shrub stays for the deer and foxes that browse it.
@@ -640,7 +638,7 @@ internal class VillageRules(
 
     private fun refugeCells(): List<GridCell> = buildList {
         for (region in refuges) {
-            val center = regionCenter(region)
+            val center = grid.regionCenter(region)
             for (z in center.z - 8 until center.z + 8) for (x in center.x - 8 until center.x + 8) add(GridCell(x, z))
         }
     }
@@ -653,7 +651,7 @@ internal class VillageRules(
                 if (cell !in used && economy.suitable(cell)) add(cell)
             }
         }
-        return candidates.minWithOrNull(compareBy<GridCell> { distance(it, site.center) }.thenBy(::cellId))
+        return candidates.minWithOrNull(compareBy<GridCell> { distance(it, site.center) }.thenBy(grid::cellId))
     }
 
     /** Which plans the village can actually carry out right now. */

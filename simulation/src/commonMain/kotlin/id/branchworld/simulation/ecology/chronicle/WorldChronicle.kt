@@ -8,7 +8,6 @@ import id.branchworld.simulation.ecology.chronicle.KeeperAct
 import id.branchworld.simulation.ecology.chronicle.WorldChronicle
 import id.branchworld.simulation.ecology.chronicle.WorldEventKind
 import id.branchworld.simulation.ecology.environment.CalledShower
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.settlement.Hardship
 import id.branchworld.simulation.ecology.settlement.record
 import kotlinx.serialization.Serializable

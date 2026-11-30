@@ -3,10 +3,8 @@ package id.branchworld.simulation.ecology.environment
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.IslandEcology
-import id.branchworld.simulation.ecology.RegionCount
-import id.branchworld.simulation.ecology.RegionWidth
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.settlement.SettlementTurn
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainMap
 import kotlinx.serialization.Serializable
 
@@ -29,7 +27,7 @@ data class ShapingState(
         val refill = environment.weather == Weather.Rain && checkNotNull(environment.recharge) >= RefillRecharge &&
             environment.nextChange != refilledSpell
         val pools = if (tick % 10L != 0L || (shower == null && pools.isEmpty())) pools else buildList {
-            for (region in 0 until RegionCount) {
+            for (region in soils.indices) {
                 val held = pools.firstOrNull { it.region == region }?.retained ?: 0
                 val water = if (shower?.region == region) (held + soils[region].infiltration).coerceAtMost(WaterLimit)
                     else (held - 2).coerceAtLeast(0)
@@ -41,12 +39,12 @@ data class ShapingState(
             shower = shower, pools = pools)
     }
 
-    fun validate(tick: Long, chapter: Boolean) {
+    fun validate(tick: Long, chapter: Boolean, regionCount: Int) {
         require(refilledSpell >= 0 && (refilledSpell <= tick || refilledSpell - tick <= 360))
         require(warningAt == null || chapter && warningAt in SettlementTurn..tick && warningAt % SettlementTurn == 0L)
-        require(shower?.let { it.region in 0 until RegionCount && it.startedAt in 1..tick && tick - it.startedAt < ShowerLength } != false)
-        require(pools.size <= RegionCount && pools.zipWithNext().all { (a, b) -> a.region < b.region })
-        require(pools.all { it.region in 0 until RegionCount && it.retained in 1..WaterLimit })
+        require(shower?.let { it.region in 0 until regionCount && it.startedAt in 1..tick && tick - it.startedAt < ShowerLength } != false)
+        require(pools.size <= regionCount && pools.zipWithNext().all { (a, b) -> a.region < b.region })
+        require(pools.all { it.region in 0 until regionCount && it.retained in 1..WaterLimit })
     }
 }
 
@@ -67,19 +65,21 @@ data class ShapePreview(
     val cut: List<GridCell> = emptyList(),
 )
 
-internal fun rainCovers(region: Int, cell: GridCell): Boolean {
-    val x = TerrainMap.MinCell + region % RegionWidth * 16
-    val z = TerrainMap.MinCell + region / RegionWidth * 16
-    return cell.x in x - 2..x + 17 && cell.z in z - 2..z + 17
+/** A shower or pool wets its region and a two-cell margin around it. */
+internal fun TerrainGrid.rainCovers(region: Int, cell: GridCell): Boolean {
+    val x = min + region % TerrainGrid.RegionsAcross * regionSize
+    val z = min + region / TerrainGrid.RegionsAcross * regionSize
+    return cell.x in x - 2..x + regionSize + 1 && cell.z in z - 2..z + regionSize + 1
 }
 
 internal fun rainGround(terrain: TerrainMap, region: Int): RainGround {
     val watershed = checkNotNull(terrain.watershed)
     var cells = 0
     var retention = 0
-    val left = TerrainMap.MinCell + region % RegionWidth * 16
-    val top = TerrainMap.MinCell + region / RegionWidth * 16
-    for (z in top - 2..top + 17) for (x in left - 2..left + 17) {
+    val grid = terrain.grid
+    val left = grid.min + region % TerrainGrid.RegionsAcross * grid.regionSize
+    val top = grid.min + region / TerrainGrid.RegionsAcross * grid.regionSize
+    for (z in top - 2..top + grid.regionSize + 1) for (x in left - 2..left + grid.regionSize + 1) {
         if (terrain.cellAt(x, z)?.walkable != true) continue
         cells++
         retention += watershed.retentionAt(x, z)
@@ -100,12 +100,13 @@ internal class GrowingConditions(
     private val pools: List<RegionalWater>,
     patches: List<ForagePatch>,
 ) {
+    private val grid = terrain.grid
     private val roots = patches.filter(ForagePatch::rooted).mapTo(HashSet(), ForagePatch::cell)
 
     fun stage(cell: GridCell): Int {
         var held = 0
         for (pool in pools) {
-            if (rainCovers(pool.region, cell)) held = maxOf(held, pool.retained)
+            if (grid.rainCovers(pool.region, cell)) held = maxOf(held, pool.retained)
         }
         return (base + held).coerceAtMost(255)
     }

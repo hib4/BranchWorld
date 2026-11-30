@@ -30,7 +30,7 @@ import branchworld.shared.generated.resources.stone_headwaters
 import branchworld.shared.generated.resources.stone_lake
 import branchworld.shared.generated.resources.tarn_outlet
 import branchworld.shared.generated.resources.wet_season
-import id.branchworld.game.domain.IslandGallery
+import id.branchworld.simulation.core.WatershedWorldgenVersion
 import id.branchworld.simulation.ecology.chapters.IslandSeeds
 import id.branchworld.simulation.ecology.environment.Season
 import id.branchworld.simulation.projection.BankCondition
@@ -41,11 +41,12 @@ import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.terrain.Watershed
 import org.jetbrains.compose.resources.stringResource
 
-internal fun islandTitle(key: TerrainKey) = when (key) {
-    IslandGallery[0] -> Res.string.fading_grove
-    IslandGallery[1] -> Res.string.cairnwater
-    IslandGallery[2] -> Res.string.heron_reach
-    else -> if (key.seed == IslandSeeds.first()) Res.string.fading_grove else Res.string.other_island
+internal fun islandTitle(key: TerrainKey) = when {
+    // The gallery islands keep their names whether drawn at the classic size (v2) or the large one (v3).
+    key.worldgenVersion >= WatershedWorldgenVersion && key.seed == IslandSeeds[1] -> Res.string.cairnwater
+    key.worldgenVersion >= WatershedWorldgenVersion && key.seed == IslandSeeds[2] -> Res.string.heron_reach
+    key.seed == IslandSeeds.first() -> Res.string.fading_grove
+    else -> Res.string.other_island
 }
 
 @Composable

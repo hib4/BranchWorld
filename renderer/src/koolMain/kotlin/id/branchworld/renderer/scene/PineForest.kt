@@ -13,6 +13,7 @@ import id.branchworld.renderer.geometry.PineBark
 import id.branchworld.renderer.geometry.PineVariant
 import id.branchworld.renderer.geometry.PineVariants
 import id.branchworld.renderer.geometry.YoungPine
+import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.pinePlacements
 import id.branchworld.renderer.geometry.underFoliage
 import id.branchworld.simulation.ecology.fire.Succession
@@ -64,7 +65,8 @@ internal class PineForest(private val scene: Scene, private val terrain: Terrain
     }
 
     private suspend fun place(variant: PineVariant): Model? {
-        val placements = terrain.pinePlacements().filter { it.variant == variant }
+        // The island's own pines, then the archipelago's, which no fire or settlement ever reaches.
+        val placements = (terrain.pinePlacements() + terrain.archipelago().pines).filter { it.variant == variant }
         val cells = placements.map { it.cell }
         val props = placements.map { it.prop }
         val matrices = placements.map { pine ->

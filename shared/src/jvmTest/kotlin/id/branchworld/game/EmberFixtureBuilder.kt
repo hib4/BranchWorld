@@ -10,17 +10,16 @@ import id.branchworld.simulation.core.canonicalHash
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.canonicalHash
 import id.branchworld.simulation.ecology.chapters.Chapter
-import id.branchworld.simulation.ecology.fire.tileCell
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.settlement.PlanOption
 import id.branchworld.simulation.legacy.canonicalHash
 import id.branchworld.simulation.save.TimelineSaveCodec
 import id.branchworld.simulation.save.WorldCode
 import id.branchworld.simulation.terrain.IslandGenerator
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.timeline.Timeline
-import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
+import kotlinx.coroutines.runBlocking
 
 /**
  * Builds real Ember Season histories for capture runs: from the dry storm, the village fells its woods, the Keeper
@@ -35,8 +34,8 @@ class EmberFixtureBuilder {
         val timeline = Timeline.start(IslandGenerator.generate(Story.EmberSeason.key.terrain), FireRulesVersion, Chapter.EmberSeason)
         while (timeline.state.shaping?.warningAt == null) check(timeline.advance())
         val warning = timeline.state.tick
-        val strike = tileCell(timeline.state.fire!!.strikes.first().tile).region()
-        val village = timeline.state.settlements!!.sites.first().center.region()
+        val strike = TerrainGrid.Classic.run { region(tileCell(timeline.state.fire!!.strikes.first().tile)) }
+        val village = TerrainGrid.Classic.region(timeline.state.settlements!!.sites.first().center)
         fun Timeline.advanceTo(tick: Long) { while (state.tick < tick) check(advance()) }
         val horizon = 4_800L
         for ((name, act) in listOf<Pair<String, Timeline.() -> Unit>>(

@@ -3,6 +3,7 @@ package id.branchworld.simulation.ecology.life
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.mix64
 import id.branchworld.simulation.ecology.Species
+import id.branchworld.simulation.terrain.TerrainGrid
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.max
@@ -100,19 +101,51 @@ data class LifeState(
     val firsts: Int = 0,
 )
 
-internal const val MaxPacks = 8
-internal const val MaxWarrens = 24
-internal const val MaxPlanted = 192
-internal const val IslandCreatureLimit = 80
 internal const val CensusInterval = 600L
 
-/** Rules v12 population limits. Provisional until the measured performance experiment (E-L1). */
-internal fun Species.lifeLimit() = when (this) {
-    Species.Rabbit -> 40
-    Species.Deer -> 14
-    Species.Fox -> 8
-    Species.Wolf -> 12
+/**
+ * How much life one island holds. Rules v12 islands use [Classic]; rules v13 islands, with four times the land, use
+ * [Large]. Distances creatures see, hear and travel are in cells, and a cell keeps its size, so only the room changes.
+ * (E-L5: widening the hungry pack's range to 45 cells on the large island led wolves away from their prey to starve.)
+ */
+internal class LifeLimits private constructor(
+    private val rabbits: Int,
+    private val deer: Int,
+    private val foxes: Int,
+    private val wolves: Int,
+    val island: Int,
+    val packs: Int,
+    val warrens: Int,
+    val planted: Int,
+    val loneSearch: Int,
+    val hungryTerritory: Int,
+    /** The Wild start: rabbits, deer and foxes already living on the island. */
+    val wildStart: List<Pair<Species, Int>>,
+) {
+    fun of(species: Species) = when (species) {
+        Species.Rabbit -> rabbits
+        Species.Deer -> deer
+        Species.Fox -> foxes
+        Species.Wolf -> wolves
+    }
+
+    companion object {
+        /** Rules v12. Provisional until the measured performance experiment (E-L1). */
+        val Classic = LifeLimits(40, 14, 8, 12, island = 80, packs = 8, warrens = 24, planted = 192,
+            loneSearch = LoneSearch, hungryTerritory = HungryTerritory,
+            wildStart = listOf(Species.Rabbit to 8, Species.Deer to 4, Species.Fox to 2))
+
+        /** Rules v13. Provisional, measured in E-L4. */
+        val Large = LifeLimits(80, 28, 16, 24, island = 160, packs = 12, warrens = 48, planted = 384,
+            loneSearch = LoneSearch, hungryTerritory = HungryTerritory,
+            wildStart = listOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3))
+
+        fun of(grid: TerrainGrid) = if (grid == TerrainGrid.Large) Large else Classic
+    }
 }
+
+/** Rules v12 population limit of a species on a classic island. */
+internal fun Species.lifeLimit() = LifeLimits.Classic.of(this)
 
 /** What each predator hunts in rules v12. */
 internal fun Species.prey(): Set<Species> = when (this) {

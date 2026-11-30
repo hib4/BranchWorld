@@ -19,9 +19,6 @@ private val YAxis = Point3(0f, 1f, 0f)
 private val XAxis = Point3(1f, 0f, 0f)
 private val ZAxis = Point3(0f, 0f, 1f)
 
-/** Fire works on 2×2-cell tiles. */
-internal const val FireTileGrid = TerrainMap.Size / 2
-
 private fun TerrainMap.corner(x: Int, z: Int, lift: Float) =
     Point3(x * CellSize, cornerElevation(x, z) * ElevationScale + lift, z * CellSize)
 
@@ -33,15 +30,17 @@ internal fun TerrainMap.fireScars(fire: FirePose): SurfaceMesh {
     val out = MeshArrays(0)
     val burning = fire.burning.map { it.tile }.toSet()
     val tiles = fire.scars.associateBy { it.tile }
+    // Fire works on 2×2-cell tiles laid out on the island's own grid.
+    val across = grid.tilesAcross
     for (scar in fire.scars) {
-        val tileX = scar.tile % FireTileGrid
-        val tileZ = scar.tile / FireTileGrid
+        val tileX = scar.tile % across
+        val tileZ = scar.tile / across
         val lit = scar.tile in burning
         fun border(dx: Int, dz: Int): Int {
             val x = tileX + dx
             val z = tileZ + dz
-            if (x !in 0 until FireTileGrid || z !in 0 until FireTileGrid) return 1
-            val next = tiles[z * FireTileGrid + x] ?: return 1
+            if (x !in 0 until across || z !in 0 until across) return 1
+            val next = tiles[z * across + x] ?: return 1
             return if (next.stage == scar.stage && next.felled == scar.felled && (next.tile in burning) == lit) 0 else 1
         }
         val edges = Point3((border(-1, 0) + 2 * border(1, 0)).toFloat(), (border(0, -1) + 2 * border(0, 1)).toFloat(), 0f)
@@ -126,9 +125,7 @@ internal fun TerrainMap.fallenPines(props: Set<Int>, felledTiles: Set<Int>): Sur
         val cell = cellAt(prop.x, prop.z) ?: continue
         val center = cellPosition(prop.x, prop.z, cell.elevationTwice)
         val y = heightAt(center.x, center.z)
-        val tileX = (prop.x - TerrainMap.MinCell) / 2
-        val tileZ = (prop.z - TerrainMap.MinCell) / 2
-        val felled = tileZ * (TerrainMap.Size / 2) + tileX in felledTiles
+        val felled = grid.tileOf(prop.x, prop.z) in felledTiles
         val bark = if (felled) Rgba(0.36f, 0.24f, 0.14f) else Rgba(0.10f, 0.08f, 0.07f)
         val top = if (felled) Rgba(0.78f, 0.62f, 0.40f) else Rgba(0.16f, 0.11f, 0.08f)
         val radius = 0.020f + (prop.scalePercent % 7) * 0.0015f

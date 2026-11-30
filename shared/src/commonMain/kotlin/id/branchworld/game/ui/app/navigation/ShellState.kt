@@ -1,8 +1,8 @@
 package id.branchworld.game.ui.app.navigation
 
 import androidx.compose.runtime.saveable.listSaver
-import id.branchworld.game.domain.IslandGallery
 import id.branchworld.game.domain.IslandSessionKey
+import id.branchworld.game.domain.LivingGallery
 import id.branchworld.game.domain.LivingWorldSlot
 import id.branchworld.game.domain.SharedWorldSlot
 import id.branchworld.simulation.ecology.chapters.Chapter
@@ -24,13 +24,13 @@ internal enum class HomeScreen(val savedId: String) {
 internal data class ShellState(
     val route: ShellRoute = ShellRoute.Home,
     val diagnosticsVisible: Boolean = false,
-    val terrain: TerrainKey = IslandGallery.first(),
+    val terrain: TerrainKey = LivingGallery.first(),
     val rules: Int = IslandSessionKey(terrain).rules,
     val chapter: Chapter? = null,
     val screen: HomeScreen = HomeScreen.Title,
     val sharedSlot: String? = null,
     val worldSlot: String? = null,
-    val start: WorldStart? = null,
+    val start: WorldStart? = IslandSessionKey(terrain, rules).start,
 ) {
     val seed: Long get() = terrain.seed
     val island: IslandSessionKey get() = IslandSessionKey(terrain, rules, chapter, sharedSlot, worldSlot, start)
@@ -62,14 +62,14 @@ internal data class ShellState(
                     null
                 } else {
                     val seed = values.getOrNull(2) as? Long
-                    val key = seed?.let { TerrainKey(it, values.getOrNull(3) as? Int ?: 1) } ?: IslandGallery.first()
-                    ShellState(route, diagnosticsVisible && route == ShellRoute.World, key,
-                        values.getOrNull(4) as? Int ?: IslandSessionKey(key).rules,
+                    val key = seed?.let { TerrainKey(it, values.getOrNull(3) as? Int ?: 1) } ?: LivingGallery.first()
+                    val rules = values.getOrNull(4) as? Int ?: IslandSessionKey(key).rules
+                    ShellState(route, diagnosticsVisible && route == ShellRoute.World, key, rules,
                         Chapter.entries.find { it.name == values.getOrNull(5) },
                         HomeScreen.entries.find { it.savedId == values.getOrNull(6) } ?: HomeScreen.Title,
                         (values.getOrNull(7) as? String)?.takeIf(SharedWorldSlot::matches),
                         (values.getOrNull(8) as? String)?.takeIf(LivingWorldSlot::matches),
-                        WorldStart.entries.find { it.name == values.getOrNull(9) })
+                        WorldStart.entries.find { it.name == values.getOrNull(9) } ?: IslandSessionKey(key, rules).start)
                 }
             },
         )

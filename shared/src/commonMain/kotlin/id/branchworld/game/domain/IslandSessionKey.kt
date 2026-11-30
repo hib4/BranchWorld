@@ -2,6 +2,8 @@ package id.branchworld.game.domain
 
 import id.branchworld.simulation.core.CivilizationRulesVersion
 import id.branchworld.simulation.core.FireRulesVersion
+import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.LifeRulesVersion
 import id.branchworld.simulation.core.RangeRulesVersion
 import id.branchworld.simulation.core.ShapingRulesVersion
@@ -19,16 +21,23 @@ internal val LivingWorldSlot = Regex("world-[0-9]{1,9}\\.json")
 
 internal val IslandGallery = IslandSeeds.map { TerrainKey(it, WatershedWorldgenVersion) }
 
+/** The gallery islands as new living worlds are made: world generator 3, twice as wide and long. */
+internal val LivingGallery = IslandSeeds.map { TerrainKey(it, LargeWatershedWorldgenVersion) }
+
 internal data class IslandSessionKey(
     val terrain: TerrainKey,
-    val rules: Int = if (terrain.worldgenVersion == WatershedWorldgenVersion) VillageRulesVersion else CivilizationRulesVersion,
+    val rules: Int = when (terrain.worldgenVersion) {
+        LargeWatershedWorldgenVersion -> LargeLifeRulesVersion
+        WatershedWorldgenVersion -> VillageRulesVersion
+        else -> CivilizationRulesVersion
+    },
     /** The crafted story of a rules-v10 history. The Fading Grove is implied by its seed under rules v8–v9. */
     val chapter: Chapter? = null,
     val sharedSlot: String? = null,
     /** A living world's own slot. */
     val worldSlot: String? = null,
-    /** How a new living world begins. */
-    val start: WorldStart? = null,
+    /** How a new living world begins; a living world opened without saying begins as empty land. */
+    val start: WorldStart? = if (rules >= LifeRulesVersion) WorldStart.Empty else null,
 ) {
     /** Rules v12: a freeform living world rather than a story or an earlier sandbox. */
     val living: Boolean get() = rules >= LifeRulesVersion
@@ -61,6 +70,6 @@ internal data class IslandSessionKey(
         fun sandbox(seed: Long) = IslandSessionKey(TerrainKey(seed, WatershedWorldgenVersion), FireRulesVersion)
 
         fun living(seed: Long, slot: String, start: WorldStart) =
-            IslandSessionKey(TerrainKey(seed, WatershedWorldgenVersion), LifeRulesVersion, worldSlot = slot, start = start)
+            IslandSessionKey(TerrainKey(seed, LargeWatershedWorldgenVersion), LargeLifeRulesVersion, worldSlot = slot, start = start)
     }
 }

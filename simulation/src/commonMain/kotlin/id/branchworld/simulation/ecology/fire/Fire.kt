@@ -7,7 +7,6 @@ import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.PatchCellIndex
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.chronicle.EventRef
 import id.branchworld.simulation.ecology.chronicle.FireOutCause
 import id.branchworld.simulation.ecology.chronicle.KeeperAct
@@ -24,8 +23,6 @@ import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.ecology.environment.rainCovers
 import id.branchworld.simulation.ecology.environment.seasonAt
 import id.branchworld.simulation.ecology.environment.soilMoisture
-import id.branchworld.simulation.ecology.region
-import id.branchworld.simulation.ecology.regionCenter
 import id.branchworld.simulation.ecology.settlement.Hardship
 import id.branchworld.simulation.ecology.settlement.PlanOption
 import id.branchworld.simulation.ecology.settlement.SettlementWorld
@@ -40,13 +37,12 @@ import id.branchworld.simulation.ecology.settlement.giveWood
 import id.branchworld.simulation.ecology.settlement.record
 import id.branchworld.simulation.terrain.Biome
 import id.branchworld.simulation.terrain.PropKind
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainMap
-import kotlinx.serialization.Serializable
 import kotlin.math.abs
+import kotlinx.serialization.Serializable
 
 internal const val FireStep = 10L
-internal const val TileGrid = TerrainMap.Size / 2
-internal const val TileCount = TileGrid * TileGrid
 internal const val AshAge = 300L
 internal const val MeadowAge = 2_400L
 internal const val ScrubAge = 6_000L
@@ -168,17 +164,14 @@ data class FireState(
     }
 }
 
-internal fun tileOf(cell: GridCell) = tileOf(cell.x, cell.z)
-internal fun tileOf(x: Int, z: Int) = (z - TerrainMap.MinCell) / 2 * TileGrid + (x - TerrainMap.MinCell) / 2
-fun tileCell(tile: Int) = GridCell(TerrainMap.MinCell + tile % TileGrid * 2, TerrainMap.MinCell + tile / TileGrid * 2)
 private val StepX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
 private val StepZ = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
 private val WindWeight = intArrayOf(4, 3, 1, 0, 0)
 
-internal fun neighbourTile(tile: Int, direction: Int, distance: Int = 1): Int? {
-    val x = tile % TileGrid + StepX[direction] * distance
-    val z = tile / TileGrid + StepZ[direction] * distance
-    return if (x in 0 until TileGrid && z in 0 until TileGrid) z * TileGrid + x else null
+internal fun TerrainGrid.neighbourTile(tile: Int, direction: Int, distance: Int = 1): Int? {
+    val x = tile % tilesAcross + StepX[direction] * distance
+    val z = tile / tilesAcross + StepZ[direction] * distance
+    return if (x in 0 until tilesAcross && z in 0 until tilesAcross) z * tilesAcross + x else null
 }
 
 /** The eighth of the compass pointing from [from] toward [to]. */
@@ -200,17 +193,18 @@ internal data class FireOutcome(val fire: FireState, val chronicle: WorldChronic
 /** Static fuel, wetness and pines per tile for one island, and the fire step. */
 internal class FireRules(private val island: IslandEcology) {
     private val terrain = island.terrain
-    private val cellLitter = IntArray(TerrainMap.Size * TerrainMap.Size)
-    private val litter = IntArray(TileCount)
-    private val grass = IntArray(TileCount)
-    private val elevation = IntArray(TileCount)
-    private val landCells = Array(TileCount) { mutableListOf<GridCell>() }
-    private val pines = Array(TileCount) { mutableListOf<Int>() }
-    private val patchCells = PatchCellIndex()
+    private val grid = island.grid
+    private val cellLitter = IntArray(grid.area)
+    private val litter = IntArray(grid.tileCount)
+    private val grass = IntArray(grid.tileCount)
+    private val elevation = IntArray(grid.tileCount)
+    private val landCells = Array(grid.tileCount) { mutableListOf<GridCell>() }
+    private val pines = Array(grid.tileCount) { mutableListOf<Int>() }
+    private val patchCells = PatchCellIndex(grid)
 
     init {
-        for (z in TerrainMap.MinCell until TerrainMap.MinCell + TerrainMap.Size) {
-            for (x in TerrainMap.MinCell until TerrainMap.MinCell + TerrainMap.Size) {
+        for (z in grid.min..grid.max) {
+            for (x in grid.min..grid.max) {
                 val cell = checkNotNull(terrain.cellAt(x, z))
                 val value = when {
                     !cell.land -> 0
@@ -221,8 +215,8 @@ internal class FireRules(private val island: IslandEcology) {
                     cell.biome == Biome.Beach -> 1
                     else -> 0
                 }
-                val tile = tileOf(x, z)
-                cellLitter[TerrainMap.cellIndex(x, z)] = value
+                val tile = grid.tileOf(x, z)
+                cellLitter[grid.cellIndex(x, z)] = value
                 litter[tile] += value
                 if (cell.land) {
                     landCells[tile].add(GridCell(x, z))
@@ -233,7 +227,7 @@ internal class FireRules(private val island: IslandEcology) {
         }
         for (index in 0 until terrain.propCount) {
             val prop = terrain.prop(index)
-            if (prop.kind == PropKind.Pine) pines[tileOf(prop.x, prop.z)].add(index)
+            if (prop.kind == PropKind.Pine) pines[grid.tileOf(prop.x, prop.z)].add(index)
         }
     }
 
@@ -255,7 +249,7 @@ internal class FireRules(private val island: IslandEcology) {
         var total = 0
         for (cell in cells) {
             var held = 0
-            for (pool in pools) if (rainCovers(pool.region, cell)) held = maxOf(held, pool.retained)
+            for (pool in pools) if (grid.rainCovers(pool.region, cell)) held = maxOf(held, pool.retained)
             total += terrain.soilMoisture(cell, RefillRecharge + held)
         }
         return total / cells.size
@@ -270,8 +264,8 @@ internal class FireRules(private val island: IslandEcology) {
         var homes = 0
         if (village != null) {
             for (structure in village.structures) {
-                if (tileOf(structure.cell) != tile) continue
-                ground -= cellLitter[cellId(structure.cell)]
+                if (grid.tileOf(structure.cell) != tile) continue
+                ground -= cellLitter[grid.cellId(structure.cell)]
                 if (structure.kind == StructureKind.Home && structure.completedAt != null) homes++
             }
         }
@@ -300,7 +294,7 @@ internal class FireRules(private val island: IslandEcology) {
         }
         var patchFuel = 0
         if (!felledHold) for (cell in cells) {
-            val index = patchAt[cellId(cell)]
+            val index = patchAt[grid.cellId(cell)]
             if (index < 0) continue
             val patch = patches[index]
             patchFuel += if (patch.kind == ForageKind.Browse) patch.biomass / 4 else patch.biomass / 8
@@ -341,16 +335,16 @@ internal class FireRules(private val island: IslandEcology) {
             val decided = log.events.lastOrNull { it.kind == WorldEventKind.PlanChosen }?.ref
             val homes = village.structures.filter { it.kind == StructureKind.Home && it.completedAt != null }
             val tiles = homes.flatMap { home ->
-                val center = tileOf(home.cell)
+                val center = grid.tileOf(home.cell)
                 buildList { for (dz in -2..2) for (dx in -2..2) {
-                    val x = center % TileGrid + dx
-                    val z = center / TileGrid + dz
-                    if (x in 0 until TileGrid && z in 0 until TileGrid) add(z * TileGrid + x)
+                    val x = center % grid.tilesAcross + dx
+                    val z = center / grid.tilesAcross + dz
+                    if (x in 0 until grid.tilesAcross && z in 0 until grid.tilesAcross) add(z * grid.tilesAcross + x)
                 } }
             }.distinct().sorted().filter(::burnable)
             val cut = cut(tiles, tick, fire, patches, patchAt, null)
             fire = cut.fire.copy(felled = true)
-            val (next, felledRef) = log.record(tick, WorldEventKind.TreesFelled, homes.firstOrNull()?.cell ?: tileCell(tiles.first()),
+            val (next, felledRef) = log.record(tick, WorldEventKind.TreesFelled, homes.firstOrNull()?.cell ?: grid.tileCell(tiles.first()),
                 cut.pines, tiles.size, listOfNotNull(decided))
             log = next
             fire = fire.copy(scars = fire.scars.map { if (it.cause == -1) it.copy(cause = felledRef.id) else it })
@@ -365,7 +359,7 @@ internal class FireRules(private val island: IslandEcology) {
             for (tile in burning) outs[tile.fire] = FireOutCause.Rain
             burning = emptyList()
         } else if (shower != null) {
-            val doused = burning.filter { rainCovers(shower.region, tileCell(it.tile)) }
+            val doused = burning.filter { grid.rainCovers(shower.region, grid.tileCell(it.tile)) }
             for (tile in doused) outs[tile.fire] = FireOutCause.CalledShower
             burning = burning - doused.toSet()
         }
@@ -383,16 +377,16 @@ internal class FireRules(private val island: IslandEcology) {
             if (random.nextBounded(100) < LightningChance) pickStrike(tick, fire, patches, patchAt, world?.village, random)?.let { due.add(it to null) }
         }
         for ((strikeTile, strikeCause) in due) {
-            val (afterStrike, lightning) = log.record(tick, WorldEventKind.Lightning, tileCell(strikeTile), 0, strikeTile,
+            val (afterStrike, lightning) = log.record(tick, WorldEventKind.Lightning, grid.tileCell(strikeTile), 0, strikeTile,
                 listOfNotNull(strikeCause))
             log = afterStrike
             val wet = wetness(strikeTile, shaping.pools)
             val fuel = fuel(strikeTile, tick, fire, patchAt, patches, world?.village)
-            val dousing = shower?.takeIf { rainCovers(it.region, tileCell(strikeTile)) } != null ||
-                shaping.pools.any { rainCovers(it.region, tileCell(strikeTile)) }
+            val dousing = shower?.takeIf { grid.rainCovers(it.region, grid.tileCell(strikeTile)) } != null ||
+                shaping.pools.any { grid.rainCovers(it.region, grid.tileCell(strikeTile)) }
             if (combustibility(fuel, cure, wet) >= IgniteFloor && !dousing && burning.none { it.tile == strikeTile }) {
                 val number = fire.fires + 1
-                val (started, ref) = log.record(tick, WorldEventKind.FireStarted, tileCell(strikeTile), number, strikeTile, listOf(lightning))
+                val (started, ref) = log.record(tick, WorldEventKind.FireStarted, grid.tileCell(strikeTile), number, strikeTile, listOf(lightning))
                 log = started
                 fire = fire.copy(fires = number, active = fire.active + ActiveFire(number, ref.id, tick, strikeTile))
                 burning = burning + BurningTile(strikeTile, fuel, number)
@@ -400,7 +394,7 @@ internal class FireRules(private val island: IslandEcology) {
                 fire = ignited.fire; log = ignited.chronicle; world = ignited.settlements
             } else {
                 val rain = log.lastAct(KeeperAct.Rain)?.takeIf { dousing }
-                log = log.record(tick, WorldEventKind.StrikeFizzled, tileCell(strikeTile), 0, 0, listOfNotNull(lightning, rain)).first
+                log = log.record(tick, WorldEventKind.StrikeFizzled, grid.tileCell(strikeTile), 0, 0, listOfNotNull(lightning, rain)).first
             }
         }
 
@@ -414,7 +408,7 @@ internal class FireRules(private val island: IslandEcology) {
                 for (direction in 0 until 8) {
                     val weight = windWeight(direction, fire.wind)
                     if (weight == 0) continue
-                    val target = neighbourTile(source.tile, direction) ?: continue
+                    val target = grid.neighbourTile(source.tile, direction) ?: continue
                     if (target in burningSet || target in caught) continue
                     when (val result = trySpread(target, weight, tick, cure, fire, shaping, patches, patchAt, village, random)) {
                         Spread.Caught -> caught[target] = source.fire
@@ -424,7 +418,7 @@ internal class FireRules(private val island: IslandEcology) {
                 }
                 // Crown fires throw embers two tiles downwind.
                 if (source.fuel >= CrownFuel) {
-                    val target = neighbourTile(source.tile, fire.wind, 2)
+                    val target = grid.neighbourTile(source.tile, fire.wind, 2)
                     if (target != null && target !in burningSet && target !in caught) {
                         if (trySpread(target, 1, tick, cure, fire, shaping, patches, patchAt, village, random) == Spread.Caught) {
                             caught[target] = source.fire
@@ -451,7 +445,7 @@ internal class FireRules(private val island: IslandEcology) {
             if (log.events.any { it.kind == WorldEventKind.FirebreakHeld && it.subject == active.number }) continue
             val breakRef = log.find(heldBy)?.ref
             val started = log.find(active.started)?.ref
-            log = log.record(tick, WorldEventKind.FirebreakHeld, tileCell(active.heldAt ?: active.tile), active.number, 0,
+            log = log.record(tick, WorldEventKind.FirebreakHeld, grid.tileCell(active.heldAt ?: active.tile), active.number, 0,
                 listOfNotNull(breakRef, started)).first
         }
         val stillBurning = burning.mapTo(HashSet()) { it.fire }
@@ -461,7 +455,7 @@ internal class FireRules(private val island: IslandEcology) {
             val cause = outs[done.number] ?: FireOutCause.BurnedOut
             val started = log.find(done.started)?.ref ?: EventRef(done.started, done.startedAt, WorldEventKind.FireStarted)
             val extinguisher = if (cause == FireOutCause.CalledShower) log.lastAct(KeeperAct.Rain) else null
-            val (next, out) = log.record(tick, WorldEventKind.FireOut, tileCell(done.tile), done.tiles, cause.code,
+            val (next, out) = log.record(tick, WorldEventKind.FireOut, grid.tileCell(done.tile), done.tiles, cause.code,
                 listOfNotNull(started, extinguisher))
             log = next
             recoveries = (recoveries + Recovery(done.number, out.id, tick, done.tile)).takeLast(MaxRecoveries)
@@ -485,7 +479,7 @@ internal class FireRules(private val island: IslandEcology) {
             if (reached <= recovery.reached) return@map recovery
             val outRef = log.find(recovery.out)?.ref ?: EventRef(recovery.out, recovery.outAt, WorldEventKind.FireOut)
             val kind = if (reached == 1) WorldEventKind.MeadowReturned else WorldEventKind.YoungWood
-            log = log.record(tick, kind, tileCell(recovery.tile), recovery.number, 0, listOf(outRef)).first
+            log = log.record(tick, kind, grid.tileCell(recovery.tile), recovery.number, 0, listOf(outRef)).first
             recovery.copy(reached = reached)
         }.filter { it.reached < 2 }
         fire = fire.copy(recoveries = grown)
@@ -529,7 +523,7 @@ internal class FireRules(private val island: IslandEcology) {
         var log = chronicle
         var world = settlements
         for (cell in landCells[tile]) {
-            val index = patchAt[cellId(cell)]
+            val index = patchAt[grid.cellId(cell)]
             if (index >= 0 && patches[index].biomass > 0) patches[index] = patches[index].copy(biomass = 0)
         }
         val fallen = pines[tile].filter { prop ->
@@ -542,7 +536,7 @@ internal class FireRules(private val island: IslandEcology) {
             active = fire.active.map { if (it.number == number) it.copy(tiles = it.tiles + 1) else it })
         val village = world?.village
         if (world != null && village != null) {
-            val homes = village.structures.filter { it.kind == StructureKind.Home && it.completedAt != null && tileOf(it.cell) == tile }
+            val homes = village.structures.filter { it.kind == StructureKind.Home && it.completedAt != null && grid.tileOf(it.cell) == tile }
             for (home in homes) {
                 val startedRef = started?.let { log.find(it.started)?.ref }
                 val burned = burnHome(checkNotNull(world), home, tick)
@@ -599,7 +593,7 @@ internal class FireRules(private val island: IslandEcology) {
         val scars = previous.scars.associateBy { it.tile }.toMutableMap()
         for (tile in tiles) {
             for (cell in landCells[tile]) {
-                val index = patchAt[cellId(cell)]
+                val index = patchAt[grid.cellId(cell)]
                 if (index >= 0 && patches[index].biomass > 0) patches[index] = patches[index].copy(biomass = 0)
             }
             for (prop in pines[tile]) {
@@ -615,31 +609,31 @@ internal class FireRules(private val island: IslandEcology) {
 
     /** The firebreak a Keeper cuts in [region]: across the wind through its centre, from one natural break to the next. */
     fun firebreakTiles(region: Int, fire: FireState): List<Int> {
-        val middle = tileOf(regionCenter(region))
-        val center = (0 until TileCount).filter { tileCell(it).region() == region && burnable(it) }
-            .minWithOrNull(compareBy<Int> { abs(it % TileGrid - middle % TileGrid) + abs(it / TileGrid - middle / TileGrid) }.thenBy { it })
+        val middle = grid.tileOf(grid.regionCenter(region))
+        val center = (0 until grid.tileCount).filter { grid.region(grid.tileCell(it)) == region && burnable(it) }
+            .minWithOrNull(compareBy<Int> { abs(it % grid.tilesAcross - middle % grid.tilesAcross) + abs(it / grid.tilesAcross - middle / grid.tilesAcross) }.thenBy { it })
             ?: return emptyList()
         val along = (fire.wind + 2) % 8
         val tiles = mutableListOf(center)
         for (sign in listOf(0, 4)) {
             val direction = (along + sign) % 8
             for (step in 1..FirebreakReach) {
-                val tile = neighbourTile(center, direction, step) ?: break
+                val tile = grid.neighbourTile(center, direction, step) ?: break
                 if (!burnable(tile)) break
                 tiles.add(tile)
             }
         }
         // Diagonal lines are doubled so fire cannot slip between corners.
-        if (along % 2 == 1) tiles.addAll(tiles.mapNotNull { neighbourTile(it, (along + 1) % 8) }.filter(::burnable))
+        if (along % 2 == 1) tiles.addAll(tiles.mapNotNull { grid.neighbourTile(it, (along + 1) % 8) }.filter(::burnable))
         return tiles.distinct().sorted()
     }
 
     private fun pickStrike(
         tick: Long, fire: FireState, patches: List<ForagePatch>, patchAt: IntArray, village: VillageState?, random: SplitMix64,
     ): Int? {
-        val weights = IntArray(TileCount)
+        val weights = IntArray(grid.tileCount)
         var total = 0
-        for (tile in 0 until TileCount) {
+        for (tile in 0 until grid.tileCount) {
             if (!burnable(tile) || fire.scarAt(tile) != null) continue
             val height = (elevation[tile] / landCells[tile].size.coerceAtLeast(1)).coerceAtLeast(0)
             weights[tile] = fuel(tile, tick, fire, patchAt, patches, village) * (height + 8) / 8
@@ -647,7 +641,7 @@ internal class FireRules(private val island: IslandEcology) {
         }
         if (total <= 0) return null
         var draw = random.nextBounded(total)
-        for (tile in 0 until TileCount) {
+        for (tile in 0 until grid.tileCount) {
             draw -= weights[tile]
             if (draw < 0) return tile
         }
@@ -659,22 +653,22 @@ internal class FireRules(private val island: IslandEcology) {
      * blows from there toward the homes.
      */
     fun planStorm(tick: Long, fire: FireState, patches: List<ForagePatch>, village: VillageState, center: GridCell, cause: Int): FireState {
-        val home = tileOf(center)
+        val home = grid.tileOf(center)
         val patchAt = patchIndex(patches)
-        val ranked = (0 until TileCount).filter { tile ->
-            val dx = abs(tile % TileGrid - home % TileGrid)
-            val dz = abs(tile / TileGrid - home / TileGrid)
-            maxOf(dx, dz) in 4..7 && burnable(tile) && village.structures.none { tileOf(it.cell) == tile }
+        val ranked = (0 until grid.tileCount).filter { tile ->
+            val dx = abs(tile % grid.tilesAcross - home % grid.tilesAcross)
+            val dz = abs(tile / grid.tilesAcross - home / grid.tilesAcross)
+            maxOf(dx, dz) in 4..7 && burnable(tile) && village.structures.none { grid.tileOf(it.cell) == tile }
         }.sortedWith(compareByDescending<Int> { tile ->
             val height = elevation[tile] / landCells[tile].size.coerceAtLeast(1)
             fuel(tile, tick, fire, patchAt, patches, village) * (height + 8)
         }.thenBy { it })
         val first = ranked.firstOrNull() ?: return fire
-        val wind = octant(tileCell(first), center)
+        val wind = octant(grid.tileCell(first), center)
         // The storm crosses the ridge and strikes again over another stretch of woods.
         val second = ranked.firstOrNull { tile ->
-            tileCell(tile).region() != tileCell(first).region() &&
-                maxOf(abs(tile % TileGrid - first % TileGrid), abs(tile / TileGrid - first / TileGrid)) >= 4
+            grid.region(grid.tileCell(tile)) != grid.region(grid.tileCell(first)) &&
+                maxOf(abs(tile % grid.tilesAcross - first % grid.tilesAcross), abs(tile / grid.tilesAcross - first / grid.tilesAcross)) >= 4
         }
         val strikes = listOfNotNull(PlannedStrike(first, tick + StrikeDelay, cause),
             second?.let { PlannedStrike(it, tick + StrikeDelay + SecondStrike, cause) })
@@ -693,7 +687,7 @@ internal class FireRules(private val island: IslandEcology) {
 
     /** Regrowth on burned ground: nothing in the ash, a rich flush once grass returns. */
     fun growthFactor(fire: FireState, cell: GridCell, tick: Long): Int {
-        val scar = fire.scarAt(tileOf(cell)) ?: return 1
+        val scar = fire.scarAt(grid.tileOf(cell)) ?: return 1
         if (scar.kind != ScarKind.Burned) return 1
         return when (successionAt(tick - scar.at)) {
             Succession.Ash -> 0
@@ -710,18 +704,18 @@ internal class FireRules(private val island: IslandEcology) {
 
     fun validate(fire: FireState, chronicle: WorldChronicle?, tick: Long, village: VillageState?) {
         require(fire.wind in 0..7 && fire.dryFrom in 0..tick)
-        require(fire.burning.zipWithNext().all { (a, b) -> a.tile < b.tile } && fire.burning.all { it.tile in 0 until TileCount && it.fuel > 0 })
+        require(fire.burning.zipWithNext().all { (a, b) -> a.tile < b.tile } && fire.burning.all { it.tile in 0 until grid.tileCount && it.fuel > 0 })
         require(fire.scars.zipWithNext().all { (a, b) -> a.tile < b.tile })
-        require(fire.scars.all { it.tile in 0 until TileCount && it.at in 1..tick && (tick - it.at < ScrubAge + FireStep || fire.burningAt(it.tile) != null) })
+        require(fire.scars.all { it.tile in 0 until grid.tileCount && it.at in 1..tick && (tick - it.at < ScrubAge + FireStep || fire.burningAt(it.tile) != null) })
         require(fire.burning.all { fire.scarAt(it.tile)?.kind == ScarKind.Burned && it.fire in 1..fire.fires })
         require(fire.stands.zipWithNext().all { (a, b) -> a.prop < b.prop })
         require(fire.stands.all { it.prop in 0 until terrain.propCount && terrain.prop(it.prop).kind == PropKind.Pine && it.at in 1..tick && tick - it.at < ScrubAge + FireStep })
         require(fire.active.map { it.number } == fire.burning.map { it.fire }.distinct().sorted())
-        require(fire.active.all { it.number in 1..fire.fires && it.startedAt in 1..tick && it.tiles in 1..TileCount && it.tile in 0 until TileCount })
+        require(fire.active.all { it.number in 1..fire.fires && it.startedAt in 1..tick && it.tiles in 1..grid.tileCount && it.tile in 0 until grid.tileCount })
         require(fire.recoveries.size <= MaxRecoveries && fire.recoveries.all {
-            it.number in 1..fire.fires && it.outAt in 1..tick && it.reached in 0..1 && it.tile in 0 until TileCount
+            it.number in 1..fire.fires && it.outAt in 1..tick && it.reached in 0..1 && it.tile in 0 until grid.tileCount
         })
-        require(fire.strikes.size <= 2 && fire.strikes.all { it.tile in 0 until TileCount && it.at > tick } && fire.strikes.zipWithNext().all { (a, b) -> a.at < b.at })
+        require(fire.strikes.size <= 2 && fire.strikes.all { it.tile in 0 until grid.tileCount && it.at > tick } && fire.strikes.zipWithNext().all { (a, b) -> a.at < b.at })
         require(fire.tilesBurned >= 0 && fire.homesBurned in 0..fire.tilesBurned && fire.fires >= fire.active.size)
         require(fire.lastFireOut?.let { it in 1..tick } != false)
         require(chronicle != null)
@@ -730,7 +724,7 @@ internal class FireRules(private val island: IslandEcology) {
 }
 
 /** What wildlife sees of fire on one tick: which tiles burn and which cells have lost their cover. */
-internal class FireView(private val burning: IntArray, val bare: Set<GridCell>) {
+internal class FireView(private val grid: TerrainGrid, private val burning: IntArray, val bare: Set<GridCell>) {
     val active get() = burning.isNotEmpty()
 
     /** Tile distance (Chebyshev) from [cell] to the nearest burning tile, or [Int.MAX_VALUE] beyond [reach]. */
@@ -741,16 +735,16 @@ internal class FireView(private val burning: IntArray, val bare: Set<GridCell>) 
 
     private inline fun firstBurning(cell: GridCell, reach: Int, hit: (number: Int, distance: Int) -> Int): Int {
         if (!active) return Int.MAX_VALUE
-        val tile = tileOf(cell)
-        val x = tile % TileGrid
-        val z = tile / TileGrid
+        val tile = grid.tileOf(cell)
+        val x = tile % grid.tilesAcross
+        val z = tile / grid.tilesAcross
         for (ring in 0..reach) {
             for (dz in -ring..ring) for (dx in -ring..ring) {
                 if (maxOf(abs(dx), abs(dz)) != ring) continue
                 val tx = x + dx
                 val tz = z + dz
-                if (tx !in 0 until TileGrid || tz !in 0 until TileGrid) continue
-                val number = burning[tz * TileGrid + tx]
+                if (tx !in 0 until grid.tilesAcross || tz !in 0 until grid.tilesAcross) continue
+                val number = burning[tz * grid.tilesAcross + tx]
                 if (number != 0) return hit(number, ring)
             }
         }

@@ -1,8 +1,6 @@
 package id.branchworld.renderer.geometry
 
 import id.branchworld.simulation.terrain.TerrainMap
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -32,8 +30,8 @@ internal fun cellPosition(x: Int, z: Int, elevationTwice: Int) =
 
 /** The drawn ground height at a scene point: the same two triangles per cell the terrain mesh draws. */
 internal fun TerrainMap.heightAt(x: Float, z: Float): Float {
-    val cellX = floor(x / CellSize).toInt().coerceIn(MinCell, MaxCell)
-    val cellZ = floor(z / CellSize).toInt().coerceIn(MinCell, MaxCell)
+    val cellX = floor(x / CellSize).toInt().coerceIn(grid.min, grid.max)
+    val cellZ = floor(z / CellSize).toInt().coerceIn(grid.min, grid.max)
     val fx = (x / CellSize - cellX).coerceIn(0f, 1f)
     val fz = (z / CellSize - cellZ).coerceIn(0f, 1f)
     val a = cornerElevation(cellX, cellZ)

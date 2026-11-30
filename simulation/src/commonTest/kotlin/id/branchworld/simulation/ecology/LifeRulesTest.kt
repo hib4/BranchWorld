@@ -27,6 +27,7 @@ import id.branchworld.simulation.save.TimelineSaveCodec
 import id.branchworld.simulation.save.WorldCode
 import id.branchworld.simulation.terrain.Biome
 import id.branchworld.simulation.terrain.IslandGenerator
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.terrain.TerrainMap
 import id.branchworld.simulation.timeline.Timeline
@@ -81,7 +82,7 @@ class LifeRulesTest {
         val terrain = terrain(EmberSeed)
         val island = IslandEcology(terrain)
         val engine = EcologyEngine(terrain, rulesVersion = LifeRulesVersion, island = island)
-        val water = (TerrainMap.MinCell..TerrainMap.MinCell + TerrainMap.Size - 1).firstNotNullOf { x ->
+        val water = (TerrainGrid.Classic.min..TerrainGrid.Classic.min + TerrainGrid.Classic.size - 1).firstNotNullOf { x ->
             GridCell(x, 0).takeIf { terrain.cellAt(x, 0)?.biome == Biome.Water }
         }
         assertEquals(PlacementCheck.Water, engine.creatureCheck(Species.Rabbit, water))

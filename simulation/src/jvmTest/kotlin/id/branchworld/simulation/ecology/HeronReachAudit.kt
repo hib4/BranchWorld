@@ -10,6 +10,7 @@ import id.branchworld.simulation.ecology.settlement.StructureKind
 import id.branchworld.simulation.terrain.Biome
 import id.branchworld.simulation.terrain.IslandGenerator
 import id.branchworld.simulation.terrain.PropKind
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.terrain.TerrainMap
 import id.branchworld.simulation.timeline.Timeline
@@ -62,8 +63,8 @@ class HeronReachAudit {
             val nearPines = pines.filter { kotlin.math.abs(it.x - center.x) + kotlin.math.abs(it.z - center.z) <= 10 }
             println("pines within 10 of village: ${nearPines.size} nearest=${pines.minOfOrNull { kotlin.math.abs(it.x - center.x) + kotlin.math.abs(it.z - center.z) }}")
             val map = StringBuilder()
-            for (z in TerrainMap.MinCell..31) {
-                for (x in TerrainMap.MinCell..31) {
+            for (z in TerrainGrid.Classic.min..31) {
+                for (x in TerrainGrid.Classic.min..31) {
                     val cell = terrain.cellAt(x, z)!!
                     val c = GridCell(x, z)
                     map.append(when {

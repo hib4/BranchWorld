@@ -4,20 +4,19 @@ import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.IslandEcology
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.environment.GrowingConditions
 import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.ecology.environment.availableBrowse
 import id.branchworld.simulation.ecology.environment.cropPerWorker
 import id.branchworld.simulation.ecology.environment.drinkingBank
 import id.branchworld.simulation.ecology.environment.soilMoisture
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.terrainCell
 import id.branchworld.simulation.terrain.Biome
 import kotlin.math.abs
 
 /** One active cohort. The second site is its last opportunity to relocate. */
 internal class SettlementEconomy(private val island: IslandEcology) {
+    private val grid = island.grid
     private val terrain = island.terrain
     private val plots = island.reachable.toHashSet()
     private val uplands = island.reachable.filter { biome(it) == Biome.RockyUpland }
@@ -39,7 +38,7 @@ internal class SettlementEconomy(private val island: IslandEcology) {
         }
         val previous = state.sites.last()
         if (previous.residents == 0) return state
-        val local = patches.indices.filter { patches[it].cell.region() == previous.center.region() }
+        val local = patches.indices.filter { grid.region(patches[it].cell) == grid.region(previous.center) }
         val demand = previous.residents * 2
         val farmers = if (previous.food < demand) (previous.residents * 3 + 3) / 4 else (previous.residents + 1) / 2
         val lumberers = (previous.residents - farmers + 1) / 2
@@ -145,7 +144,7 @@ internal class SettlementEconomy(private val island: IslandEcology) {
         near: GridCell? = null,
     ): Settlement? {
         val localFood = patches.asSequence().filter { it.kind == ForageKind.Meadow }
-            .groupBy { it.cell.region() }.mapValues { (_, forage) -> forage.sumOf { it.biomass } }
+            .groupBy { grid.region(it.cell) }.mapValues { (_, forage) -> forage.sumOf { it.biomass } }
         val blocked = patches.mapTo(springs.toMutableSet()) { it.cell }
         for (site in previous) blocked.addAll(site.lots + site.center + site.field)
         blocked.addAll(blockedCells)
@@ -155,14 +154,14 @@ internal class SettlementEconomy(private val island: IslandEcology) {
             island.reachable.asSequence()
                 .filter { it !in blocked && suitable(it) && previous.none { site -> distance(it, site.center) < 12 } }
                 .map { it to distance(it, near) }.filter { it.second <= 10 }
-                .sortedWith(compareBy<Pair<GridCell, Int>> { it.second }.thenBy { cellId(it.first) })
+                .sortedWith(compareBy<Pair<GridCell, Int>> { it.second }.thenBy { grid.cellId(it.first) })
         } else island.reachable.asSequence()
-            .filter { it !in blocked && suitable(it) && localFood.getOrElse(it.region()) { 0 } >= 80 }
+            .filter { it !in blocked && suitable(it) && localFood.getOrElse(grid.region(it)) { 0 } >= 80 }
             .filter { cell -> previous.none { distance(cell, it.center) < 12 } }
-            .map { it to (distances.minOfOrNull { field -> field[cellId(it)] } ?: Int.MAX_VALUE) }
+            .map { it to (distances.minOfOrNull { field -> field[grid.cellId(it)] } ?: Int.MAX_VALUE) }
             .filter { (_, spring) -> spring <= 24 }
             .sortedWith(compareBy<Pair<GridCell, Int>> { it.second }
-                .thenByDescending { localFood[it.first.region()] }.thenBy { cellId(it.first) })
+                .thenByDescending { localFood[grid.region(it.first)] }.thenBy { grid.cellId(it.first) })
         for ((center, _) in candidates) {
             val clear = buildList {
                 for (z in center.z - 4..center.z + 4) for (x in center.x - 4..center.x + 4) {
@@ -171,9 +170,9 @@ internal class SettlementEconomy(private val island: IslandEcology) {
                 }
             }
             if (clear.size < lotCount + 1) continue
-            val field = clear.maxWith(compareBy<GridCell> { terrain.terrainCell(it).moisture }.thenByDescending(::cellId))
+            val field = clear.maxWith(compareBy<GridCell> { terrain.terrainCell(it).moisture }.thenByDescending(grid::cellId))
             val ordered = clear.asSequence().filter { it != field }
-                .sortedWith(compareBy<GridCell> { distance(it, center) }.thenBy(::cellId))
+                .sortedWith(compareBy<GridCell> { distance(it, center) }.thenBy(grid::cellId))
             val lots = if (lotSpacing <= 1) ordered.take(lotCount).toList() else buildList {
                 // Spaced lots keep homes from overlapping at their rendered size.
                 val taken = mutableListOf(center, field)

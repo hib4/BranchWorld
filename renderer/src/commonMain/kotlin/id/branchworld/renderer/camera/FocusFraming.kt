@@ -48,9 +48,8 @@ internal class FocusFraming {
                 targetX = center.x, targetY = center.y + if (narrow) -0.65f else 0.19f,
                 targetZ = center.z, distance = distance)
         }
-        is WorldCamera.Focus.Region -> focus.takeIf { it.index in 0..15 }?.let {
-            val x = TerrainMap.MinCell + it.index % 4 * 16 + 8
-            val z = TerrainMap.MinCell + it.index / 4 * 16 + 8
+        is WorldCamera.Focus.Region -> focus.takeIf { it.index in 0 until terrain.grid.regionCount }?.let {
+            val (x, z) = terrain.grid.regionCenter(it.index)
             val center = cellPosition(x, z, terrain.cellAt(x, z)?.elevationTwice ?: 0)
             val sites = request.targetSites
             if (snapshot.shaping == null) {

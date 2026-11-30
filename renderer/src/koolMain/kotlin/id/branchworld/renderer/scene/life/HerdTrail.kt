@@ -13,6 +13,7 @@ import id.branchworld.renderer.scene.translucentSurface
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.projection.RangePose
 import id.branchworld.simulation.projection.SettlementPose
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainMap
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -98,9 +99,10 @@ internal class HerdTrail(private val scene: Scene, private val terrain: TerrainM
             }
             // A refuge's edge: a dashed green-gold line where the region meets land, with marker posts at its corners.
             for (region in look.refuges) {
-                val left = TerrainMap.MinCell + region % 4 * 16
-                val top = TerrainMap.MinCell + region / 4 * 16
-                val corners = listOf(left to top, left + 16 to top, left + 16 to top + 16, left to top + 16)
+                val span = terrain.grid.regionSize
+                val left = terrain.grid.min + region % TerrainGrid.RegionsAcross * span
+                val top = terrain.grid.min + region / TerrainGrid.RegionsAcross * span
+                val corners = listOf(left to top, left + span to top, left + span to top + span, left to top + span)
                 for ((index, corner) in corners.withIndex()) {
                     val next = corners[(index + 1) % corners.size]
                     for (step in 0 until 16) {

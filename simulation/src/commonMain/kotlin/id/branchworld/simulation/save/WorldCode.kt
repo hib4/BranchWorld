@@ -17,6 +17,8 @@ import id.branchworld.simulation.core.CivilizationRulesVersion
 import id.branchworld.simulation.core.EnvironmentalRulesVersion
 import id.branchworld.simulation.core.Fnv64
 import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.LifeRulesVersion
 import id.branchworld.simulation.core.WatershedRulesVersion
 import id.branchworld.simulation.core.WatershedWorldgenVersion
@@ -33,6 +35,7 @@ import id.branchworld.simulation.ecology.settlement.PlanOption
 import id.branchworld.simulation.engine.EcologyEngine
 import id.branchworld.simulation.legacy.canonicalHash
 import id.branchworld.simulation.terrain.IslandGenerator
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.terrain.TerrainMap
 import id.branchworld.simulation.timeline.BranchCheckpoint
@@ -82,7 +85,7 @@ object WorldCode {
         val key = root.terrain.key
         val rules = root.rulesVersion
         val chapter = chapterOf(rules, key.seed, root.habitat)
-        val out = Writer()
+        val out = Writer(TerrainGrid.of(key.worldgenVersion))
         out.number(Version)
         out.number(key.worldgenVersion)
         out.number(rules)
@@ -123,10 +126,12 @@ object WorldCode {
         if (version != Version) fail(WorldCodeProblem.Invalid)
         val worldgen = input.int()
         val rules = input.int()
-        if (worldgen > WatershedWorldgenVersion || rules > LifeRulesVersion) fail(WorldCodeProblem.Newer)
+        if (worldgen > LargeWatershedWorldgenVersion || rules > LargeLifeRulesVersion) fail(WorldCodeProblem.Newer)
         if (!(worldgen == 1 && rules in EnvironmentalRulesVersion..CivilizationRulesVersion ||
-                worldgen == WatershedWorldgenVersion && rules in WatershedRulesVersion..LifeRulesVersion)
+                worldgen == WatershedWorldgenVersion && rules in WatershedRulesVersion..LifeRulesVersion ||
+                worldgen == LargeWatershedWorldgenVersion && rules == LargeLifeRulesVersion)
         ) fail(WorldCodeProblem.Invalid)
+        input.grid = TerrainGrid.of(worldgen)
         val chapterId = input.int()
         val living = rules >= LifeRulesVersion
         val start = if (living) WorldStart.entries.firstOrNull { it.code == chapterId } ?: fail(WorldCodeProblem.Newer) else WorldStart.Empty
@@ -314,7 +319,7 @@ object WorldCode {
         return base + delta
     }
 
-    private class Writer {
+    private class Writer(private val grid: TerrainGrid = TerrainGrid.Classic) {
         private val data = mutableListOf<Byte>()
         fun bytes() = data.toByteArray()
         fun byte(value: Int) { data.add(value.toByte()) }
@@ -350,12 +355,14 @@ object WorldCode {
         }
 
         private fun cell(cell: GridCell) {
-            number(cell.x - TerrainMap.MinCell)
-            number(cell.z - TerrainMap.MinCell)
+            number(cell.x - grid.min)
+            number(cell.z - grid.min)
         }
     }
 
     private class Reader(private val data: ByteArray, private var cursor: Int = 0) {
+        /** Positions are written from the corner of the world's own grid, known once the world generator is read. */
+        var grid: TerrainGrid = TerrainGrid.Classic
         val done get() = cursor == data.size
         private fun byte() = data.getOrNull(cursor++)?.toUByte()?.toInt() ?: fail(WorldCodeProblem.Invalid)
 
@@ -399,7 +406,7 @@ object WorldCode {
             else -> fail(WorldCodeProblem.Invalid)
         }
 
-        private fun cell() = GridCell(int() + TerrainMap.MinCell, int() + TerrainMap.MinCell)
+        private fun cell() = GridCell(int() + grid.min, int() + grid.min)
     }
 
     private fun fail(problem: WorldCodeProblem): Nothing = throw WorldCodeError(problem)

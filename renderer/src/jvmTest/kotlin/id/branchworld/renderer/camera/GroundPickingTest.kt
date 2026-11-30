@@ -72,7 +72,7 @@ class GroundPickingTest {
     fun theSkyAndTheSeaAreNotLand() {
         val camera = heroCamera(width / height, opening = false, terrain)
         assertNull(pickWorld(camera, width, height, width / 2, 2f, terrain, emptyList(), 16f).ground)
-        val sea = (TerrainMap.MinCell..TerrainMap.MinCell + TerrainMap.Size - 1).firstNotNullOf { x ->
+        val sea = (terrain.grid.min..terrain.grid.max).firstNotNullOf { x ->
             terrain.cellAt(x, 0)?.takeIf { it.biome == Biome.Water }?.let { x }
         }
         val center = cellPosition(sea, 0, 0)

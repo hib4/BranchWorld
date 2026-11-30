@@ -37,10 +37,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import branchworld.shared.generated.resources.*
 import id.branchworld.game.data.AtlasEntry
-import id.branchworld.game.domain.IslandGallery
 import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.data.WorldCodeImport
 import id.branchworld.game.data.key
+import id.branchworld.game.domain.LivingGallery
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.ui.app.navigation.HomeScreen
 import id.branchworld.game.ui.components.Block
@@ -56,12 +56,12 @@ import id.branchworld.game.ui.theme.LocalUi
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.world.dayOf
 import id.branchworld.game.ui.world.islandTitle
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.ecology.chapters.IslandSeeds
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.terrain.TerrainKey
-import org.jetbrains.compose.resources.stringResource
 import kotlin.random.Random
+import org.jetbrains.compose.resources.stringResource
 
 /** The front door of a living-world sandbox: carry on, make a new world, or open one already made. */
 @Composable
@@ -72,7 +72,7 @@ internal fun LivingTitleMenu(
     onScreen: (HomeScreen) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(Unit) { warmMiniMaps(IslandGallery) }
+    LaunchedEffect(Unit) { warmMiniMaps(LivingGallery) }
     BoxWithConstraints(modifier) {
         val short = maxHeight < 440.dp
         val wide = maxWidth >= 600.dp
@@ -130,12 +130,12 @@ internal fun NewWorldScreen(
     val typed = seedText.trim().toLongOrNull()
     val seed = typed ?: selected
     val start = WorldStart.valueOf(startName)
-    val island = stringResource(islandTitle(TerrainKey(seed, WatershedWorldgenVersion)))
+    val island = stringResource(islandTitle(TerrainKey(seed, LargeWatershedWorldgenVersion)))
     MenuPage(stringResource(Res.string.new_world_title), onBack, modifier) {
         Text(stringResource(Res.string.new_world_island), style = MaterialTheme.typography.titleMedium, color = Wood.BeechLight)
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (choice in IslandSeeds) {
-                val key = TerrainKey(choice, WatershedWorldgenVersion)
+                val key = TerrainKey(choice, LargeWatershedWorldgenVersion)
                 WorldIslandChoice(key, selected == choice && typed == null, stringResource(islandTitle(key))) {
                     selected = choice
                     seedText = ""
@@ -151,7 +151,7 @@ internal fun NewWorldScreen(
                 PegButton(GameIcons.Dice, stringResource(Res.string.sandbox_roll), { seedText = Random.nextLong(1, 1_000_000_000L).toString() })
             }
             if (seedText.isNotBlank() && typed == null) Text(stringResource(Res.string.sandbox_invalid), style = MaterialTheme.typography.bodySmall)
-            if (typed != null) IslandMiniMap(TerrainKey(typed, WatershedWorldgenVersion),
+            if (typed != null) IslandMiniMap(TerrainKey(typed, LargeWatershedWorldgenVersion),
                 Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(10.dp)))
         }
         Board(Modifier.widthIn(max = 480.dp).fillMaxWidth(), padding = 12.dp) {

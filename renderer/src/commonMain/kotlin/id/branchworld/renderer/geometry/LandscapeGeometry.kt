@@ -3,8 +3,6 @@ package id.branchworld.renderer.geometry
 import id.branchworld.simulation.terrain.Biome
 import id.branchworld.simulation.terrain.PropKind
 import id.branchworld.simulation.terrain.TerrainMap
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
 import id.branchworld.simulation.terrain.WaterCell
 import id.branchworld.simulation.terrain.WaterKind
 import kotlin.math.cos
@@ -54,7 +52,7 @@ internal fun TerrainMap.weatheredStones(): SurfaceMesh {
 
 /** Meadow flowers: three stems with round heads on a few meadow cells. */
 internal fun TerrainMap.meadowFlowers(): SurfaceMesh = ShapeBuilder().apply {
-    for (z in MinCell..MaxCell) for (x in MinCell..MaxCell) {
+    for (z in grid.min..grid.max) for (x in grid.min..grid.max) {
         val cell = cellAt(x, z) ?: continue
         val pattern = ((x * 107 xor z * 61) * 31) and 127
         if (cell.biome != Biome.Meadow || !cell.walkable || pattern > 10) continue
@@ -97,7 +95,7 @@ internal fun TerrainMap.canopyShade(): SurfaceMesh {
 /** Fine grass blades bending in the wind; vertex alpha is how far each point bends (0 at the root). */
 internal fun TerrainMap.meadowBlades(): SurfaceMesh {
     val out = MeshArrays(0)
-    for (z in MinCell..MaxCell) for (x in MinCell..MaxCell) {
+    for (z in grid.min..grid.max) for (x in grid.min..grid.max) {
         val cell = cellAt(x, z) ?: continue
         if ((cell.biome != Biome.Meadow && cell.biome != Biome.PineForest) || !cell.walkable) continue
         val pattern = (x * 6971 xor z * 2887) and 255
@@ -150,7 +148,7 @@ internal fun TerrainMap.inlandWaterSurface(): SurfaceMesh {
         else floatArrayOf(level / count, flowX / count, flowZ / count, paint / count)
     }
     val out = MeshArrays(0)
-    for (z in MinCell..MaxCell) for (x in MinCell..MaxCell) {
+    for (z in grid.min..grid.max) for (x in grid.min..grid.max) {
         var nearby = watershed.waterAt(x, z)
         if (nearby == null) {
             for (dz in -1..1) for (dx in -1..1) {
@@ -179,7 +177,7 @@ internal fun TerrainMap.inlandWaterSurface(): SurfaceMesh {
 internal fun TerrainMap.reedBanks(compact: Boolean): SurfaceMesh {
     val watershed = checkNotNull(watershed)
     val out = MeshArrays(0)
-    for (z in MinCell..MaxCell) for (x in MinCell..MaxCell) {
+    for (z in grid.min..grid.max) for (x in grid.min..grid.max) {
         val water = watershed.waterAt(x, z) ?: continue
         if (water.kind == WaterKind.Stream && water.surfaceTwice > 22) continue
         val pattern = (x * 2099 xor z * 6553) and 255

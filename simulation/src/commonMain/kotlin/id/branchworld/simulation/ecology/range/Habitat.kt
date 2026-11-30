@@ -1,7 +1,6 @@
 package id.branchworld.simulation.ecology.range
 
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.settlement.record
 import kotlinx.serialization.Serializable
 

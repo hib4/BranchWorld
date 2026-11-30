@@ -6,15 +6,6 @@ import id.branchworld.simulation.terrain.Biome
 import id.branchworld.simulation.terrain.TerrainMap
 import kotlin.math.abs
 
-const val RegionWidth = 4
-internal const val RegionCount = RegionWidth * RegionWidth
-
-fun GridCell.region(): Int =
-    (z - TerrainMap.MinCell) / 16 * RegionWidth + (x - TerrainMap.MinCell) / 16
-
-internal fun regionCenter(region: Int): GridCell =
-    GridCell(TerrainMap.MinCell + region % RegionWidth * 16 + 8, TerrainMap.MinCell + region / RegionWidth * 16 + 8)
-
 /** Plan is the Keeper's endorsement of a village petition (rules v9); it targets no region. */
 enum class Intervention { Reforest, Supplement, Rain, Plan, Protect, /** Rules v11. */ Firebreak }
 
@@ -23,15 +14,16 @@ data class InterventionResult(val kind: Intervention, val region: Int, val tick:
 data class RegionReadout(val forage: Int, val saplings: Int, val canPlant: Boolean, val canSupplement: Boolean)
 
 internal class RegionalEcology(private val island: IslandEcology) {
+    private val grid = island.grid
     private val sites = island.reachable.filter {
         island.terrain.terrainCell(it).biome in PlantingBiomes
-    }.groupBy(GridCell::region)
+    }.groupBy(grid::region)
 
     fun inspect(state: EcologyState): List<RegionReadout> {
-        val patches = state.patches.groupBy { it.cell.region() }
+        val patches = state.patches.groupBy { grid.region(it.cell) }
         val occupied = state.patches.mapTo(state.springs.toMutableSet()) { it.cell }
         state.settlements?.let { occupied.addAll(it.reservedCells()) }
-        return List(RegionCount) { region ->
+        return List(grid.regionCount) { region ->
             val local = patches[region].orEmpty()
             RegionReadout(
                 local.sumOf { it.biomass },
@@ -59,7 +51,7 @@ internal class RegionalEcology(private val island: IslandEcology) {
         val sites = plantingSites(region, patches, springs, reserved)
         for (cell in sites) {
             val moisture = island.terrain.terrainCell(cell).moisture
-            patches.add(ForagePatch(cellId(cell), cell, ForageKind.Browse, 160 + moisture / 3,
+            patches.add(ForagePatch(grid.cellId(cell), cell, ForageKind.Browse, 160 + moisture / 3,
                 1 + moisture / 96, SaplingBiomass, planted = true))
         }
         if (sites.isNotEmpty()) patches.sortBy(ForagePatch::id)
@@ -68,7 +60,7 @@ internal class RegionalEcology(private val island: IslandEcology) {
 
     fun supplement(region: Int, patches: MutableList<ForagePatch>): Int {
         val depleted = patches.indices
-            .filter { patches[it].cell.region() == region && patches[it].biomass < patches[it].capacity }
+            .filter { grid.region(patches[it].cell) == region && patches[it].biomass < patches[it].capacity }
             .sortedWith(compareByDescending<Int> { patches[it].capacity - patches[it].biomass }.thenBy { patches[it].id })
         var remaining = 120
         for (index in depleted) {

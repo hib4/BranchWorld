@@ -29,6 +29,7 @@ import id.branchworld.renderer.geometry.pitchQuaternion
 import id.branchworld.renderer.geometry.placementPeg
 import id.branchworld.renderer.geometry.quaternionProduct
 import id.branchworld.renderer.geometry.sapling
+import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.seaSurface
 import id.branchworld.renderer.geometry.selectionRing
 import id.branchworld.renderer.geometry.terrainChunks
@@ -149,9 +150,10 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
 
     init {
         val land = ids.take().also { stage.defineMaterial(it, StageShading.Land, -1, 1f, 1f, 1f, 1f, 0) }
-        for (chunk in terrain.terrainChunks()) {
+        // The island's own land, then the archipelago round it (scenery only).
+        for (surface in terrain.terrainChunks().map { it.mesh } + terrain.archipelago().land) {
             val mesh = ids.take()
-            stage.define(mesh, chunk.mesh)
+            stage.define(mesh, surface)
             stage.addEntity(ids.take(), -1, mesh, land)
         }
         val sea = ids.take().also { stage.defineMaterial(it, StageShading.Sea, -1, 1f, 1f, 1f, 1f, 0) }
@@ -202,7 +204,8 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
 
 /** The island's pines, baked per variant into one swaying mesh and rebuilt when fire takes or returns a stand. */
 private class StagePines(private val stage: WorldStage, private val ids: StageIds, private val terrain: TerrainMap) {
-    private val placements = terrain.pinePlacements()
+    // The archipelago's pines have negative props, so no fire or settlement on the island ever takes them.
+    private val placements = terrain.pinePlacements() + terrain.archipelago().pines
     private val models = PineVariants.associateWith { loadBundledModel(it.asset.path) }
     private val material = ids.take().also { stage.defineMaterial(it, StageShading.Foliage, -1, 1f, 1f, 1f, 1f, 0) }
     private val meshes = PineVariants.associateWith { variant ->

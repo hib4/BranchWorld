@@ -2,9 +2,6 @@ package id.branchworld.simulation.terrain
 
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.chapters.IslandSeeds
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCorner
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,14 +21,14 @@ class IslandGeneratorTest {
             assertEquals(map.digest, repeat.digest)
             assertEquals(map.propCount, repeat.propCount)
             for (index in 0 until map.propCount) assertEquals(map.prop(index), repeat.prop(index))
-            for (z in MinCell..MaxCorner) {
-                for (x in MinCell..MaxCorner) {
+            for (z in TerrainGrid.Classic.min..TerrainGrid.Classic.maxCorner) {
+                for (x in TerrainGrid.Classic.min..TerrainGrid.Classic.maxCorner) {
                     assertEquals(map.cornerElevation(x, z), repeat.cornerElevation(x, z))
                     assertEquals(map.cellAt(x, z), repeat.cellAt(x, z))
                 }
             }
         }
-        assertFailsWith<IllegalArgumentException> { IslandGenerator.generate(TerrainKey(104729, 3)) }
+        assertFailsWith<IllegalArgumentException> { IslandGenerator.generate(TerrainKey(104729, 4)) }
     }
 
     @Test
@@ -40,12 +37,12 @@ class IslandGeneratorTest {
         val land = maps.map { map ->
             val biomes = mutableSetOf<Biome>()
             val landCells = mutableSetOf<GridCell>()
-            for (i in MinCell..MaxCorner) {
-                assertTrue(map.cornerElevation(MinCell, i) < 0 && map.cornerElevation(MaxCorner, i) < 0)
-                assertTrue(map.cornerElevation(i, MinCell) < 0 && map.cornerElevation(i, MaxCorner) < 0)
+            for (i in TerrainGrid.Classic.min..TerrainGrid.Classic.maxCorner) {
+                assertTrue(map.cornerElevation(TerrainGrid.Classic.min, i) < 0 && map.cornerElevation(TerrainGrid.Classic.maxCorner, i) < 0)
+                assertTrue(map.cornerElevation(i, TerrainGrid.Classic.min) < 0 && map.cornerElevation(i, TerrainGrid.Classic.maxCorner) < 0)
             }
-            for (z in MinCell..MaxCell) {
-                for (x in MinCell..MaxCell) {
+            for (z in TerrainGrid.Classic.min..TerrainGrid.Classic.max) {
+                for (x in TerrainGrid.Classic.min..TerrainGrid.Classic.max) {
                     val cell = assertNotNull(map.cellAt(x, z))
                     val corners = listOf(
                         map.cornerElevation(x, z), map.cornerElevation(x + 1, z),
@@ -93,7 +90,7 @@ class IslandGeneratorTest {
             for (target in listOf(assertNotNull(route.west), assertNotNull(route.east))) {
                 val path = route.distancesTo(target)
                 var cell = route.spawn
-                repeat(path[TerrainMap.cellIndex(cell.x, cell.z)]) {
+                repeat(path[TerrainGrid.Classic.cellIndex(cell.x, cell.z)]) {
                     val next = route.step(cell, path)
                     assertTrue(map.canStep(cell.x, cell.z, next.x, next.z))
                     cell = next

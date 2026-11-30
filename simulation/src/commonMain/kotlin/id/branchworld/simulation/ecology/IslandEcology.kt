@@ -4,6 +4,7 @@ import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.SplitMix64
 import id.branchworld.simulation.core.mix64
 import id.branchworld.simulation.terrain.Biome
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainIdentity
 import id.branchworld.simulation.terrain.TerrainMap
 import id.branchworld.simulation.terrain.TerrainNavigation
@@ -11,6 +12,7 @@ import kotlin.math.abs
 
 /** Static habitat queries and rebuildable distance fields for a single island. */
 class IslandEcology(val terrain: TerrainMap) {
+    val grid = terrain.grid
     val navigation = TerrainNavigation(terrain)
     val identity = TerrainIdentity(terrain.key, terrain.digest)
     val reachable = navigation.reachableCells()
@@ -24,15 +26,18 @@ class IslandEcology(val terrain: TerrainMap) {
     fun initialState(): EcologyState {
         val placement = SplitMix64(mix64(terrain.key.seed.toULong() xor PlacementSalt))
         val springs = springs()
-        val patches = (patches(meadow, Biome.Meadow, ForageKind.Meadow, 32, springs, placement) +
-            patches(forest, Biome.PineForest, ForageKind.Browse, 24, springs, placement)).sortedBy { it.id }
+        // A large island (world generator 3) has four times the land and three times the wild forage.
+        val wild = if (grid == TerrainGrid.Large) 3 else 1
+        val patches = (patches(meadow, Biome.Meadow, ForageKind.Meadow, 32 * wild, springs, placement) +
+            patches(forest, Biome.PineForest, ForageKind.Browse, 24 * wild, springs, placement)).sortedBy { it.id }
         val animals = mutableListOf<Creature>()
         for (species in LegacySpecies) {
             val count = if (species == Species.Rabbit) 4 else 3
             val habitat = roamCells(species)
+            val inHabitat = habitat.toHashSet()
             val nearSpawn = terrainDistance(navigation.spawn)
             val candidates = (habitat + reachable).distinct().sortedWith(
-                compareBy<GridCell> { if (it in habitat) 0 else 1 }.thenBy { nearSpawn[cellId(it)] },
+                compareBy<GridCell> { if (it in inHabitat) 0 else 1 }.thenBy { nearSpawn[grid.cellId(it)] },
             )
             repeat(count) {
                 val cell = if (animals.isEmpty()) navigation.spawn else {
@@ -56,18 +61,18 @@ class IslandEcology(val terrain: TerrainMap) {
     }
 
     fun nearest(distance: IntArray, cells: List<GridCell>): GridCell? =
-        cells.minByOrNull { distance[cellId(it)] }
+        cells.minByOrNull { distance[grid.cellId(it)] }
 
     private fun springs(): List<GridCell> {
         terrain.watershed?.let { return it.drinkingBanks.map { (x, z) -> GridCell(x, z) } }
         val distance = terrainDistance(navigation.spawn)
         val byMoisture = reachable.sortedByDescending { terrain.terrainCell(it).moisture }
         val candidates = byMoisture.take((reachable.size + 1) / 2).sortedByDescending {
-            terrain.terrainCell(it).moisture - 8 * distance[cellId(it)]
+            terrain.terrainCell(it).moisture - 8 * distance[grid.cellId(it)]
         }
         val first = candidates.first()
         val second = candidates.firstOrNull { spacing(first, it) >= 10 } ?: byMoisture.firstOrNull { it != first }
-        return listOfNotNull(first, second).sortedBy(::cellId)
+        return listOfNotNull(first, second).sortedBy(grid::cellId)
     }
 
     private fun patches(
@@ -79,13 +84,13 @@ class IslandEcology(val terrain: TerrainMap) {
         random: SplitMix64,
     ): List<ForagePatch> {
         val candidates = cells.filter { terrain.biome(it) == biome && it !in springs }
-            .map { it to random.next() }.sortedWith(compareBy<Pair<GridCell, ULong>> { it.second }.thenBy { cellId(it.first) })
+            .map { it to random.next() }.sortedWith(compareBy<Pair<GridCell, ULong>> { it.second }.thenBy { grid.cellId(it.first) })
         val patches = mutableListOf<ForagePatch>()
         for ((cell, _) in candidates) {
             if (patches.size == limit) break
             if (patches.any { spacing(cell, it.cell) < 3 }) continue
             val moisture = terrain.terrainCell(cell).moisture
-            patches.add(ForagePatch(cellId(cell), cell, kind, 160 + moisture / 3, 1 + moisture / 96))
+            patches.add(ForagePatch(grid.cellId(cell), cell, kind, 160 + moisture / 3, 1 + moisture / 96))
         }
         return patches
     }
@@ -96,8 +101,6 @@ class IslandEcology(val terrain: TerrainMap) {
         const val DecisionSalt = 0x5bf9adf3136e9bc3uL
     }
 }
-
-internal fun cellId(cell: GridCell) = TerrainMap.cellIndex(cell.x, cell.z)
 
 private fun spacing(first: GridCell, second: GridCell) = abs(first.x - second.x) + abs(first.z - second.z)
 

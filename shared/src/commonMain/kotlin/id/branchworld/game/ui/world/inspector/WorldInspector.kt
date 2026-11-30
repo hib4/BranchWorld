@@ -54,8 +54,7 @@ import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.theme.chapterPaint
 import id.branchworld.game.ui.world.LandscapeGuide
 import id.branchworld.simulation.ecology.Intervention
-import id.branchworld.simulation.ecology.RegionWidth
-import id.branchworld.simulation.ecology.region
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.terrain.LandmarkKind
 import org.jetbrains.compose.resources.stringResource
@@ -175,10 +174,10 @@ internal fun GroveControls(island: IslandLoad.Ready, onRegionFocus: (Int) -> Uni
 internal fun RegionPicker(selected: Int, onSelect: (Int) -> Unit) {
     Text(stringResource(Res.string.region_instructions))
     Column(Modifier.widthIn(max = 360.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(RegionWidth) { row ->
+        repeat(TerrainGrid.RegionsAcross) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(RegionWidth) { column ->
-                    val region = row * RegionWidth + column
+                repeat(TerrainGrid.RegionsAcross) { column ->
+                    val region = row * TerrainGrid.RegionsAcross + column
                     val active = region == selected
                     Block(regionName(region), { onSelect(region) }, Modifier.weight(1f), selected = active,
                         paint = if (active) Wood.Woad else Wood.BeechLight, size = BlockSize.Compact)
@@ -188,4 +187,4 @@ internal fun RegionPicker(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-internal fun regionName(region: Int) = "${'A' + region / RegionWidth}${region % RegionWidth + 1}"
+internal fun regionName(region: Int) = "${'A' + region / TerrainGrid.RegionsAcross}${region % TerrainGrid.RegionsAcross + 1}"

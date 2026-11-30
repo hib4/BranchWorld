@@ -37,8 +37,9 @@ class DesktopVillageUiTest {
             }
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
-        val world = checkNotNull(viewport)
         beginFadingGrove()
+        waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() }
+        val world = checkNotNull(viewport)
         waitUntil(timeoutMillis = 20_000) { world.poses.value.tick == 240L }
         tap("Play")
         // The village raises its petition from its own thirst and the clock holds for the Keeper.
@@ -79,8 +80,9 @@ class DesktopVillageUiTest {
             }
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
-        val world = checkNotNull(viewport)
         beginFadingGrove()
+        waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() }
+        val world = checkNotNull(viewport)
         waitUntil(timeoutMillis = 20_000) { world.poses.value.tick == 240L }
         tap("Play")
         waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Hollowmere asks for guidance").fetchSemanticsNodes().isNotEmpty() }

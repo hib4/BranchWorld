@@ -9,13 +9,13 @@ import id.branchworld.simulation.ecology.Goal
 import id.branchworld.simulation.ecology.MaxReserve
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.environment.availableBrowse
 import id.branchworld.simulation.ecology.wildlife.later
 import kotlin.math.abs
 
 /** Water, food, rest and burrows, the wolves' day and courtship: what an animal does when nothing hunts it. */
 internal class EverydayNeeds(private val ground: LifeGround) {
+    private val grid = ground.island.grid
     fun needs(animal: Creature, step: LifeStep): Creature {
         val tick = step.tick
         val life = checkNotNull(animal.life)
@@ -62,7 +62,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         val home = when (animal.species) {
             // A rabbit's range centres on the nearest warren once one is dug.
             Species.Rabbit -> step.warrens.filter { chebyshev(it.cell, animal.cell) <= WarrenRange }
-                .minWithOrNull(compareBy<Warren> { octile(it.cell, animal.cell) }.thenBy { cellId(it.cell) })?.cell
+                .minWithOrNull(compareBy<Warren> { octile(it.cell, animal.cell) }.thenBy { grid.cellId(it.cell) })?.cell
                 ?: checkNotNull(animal.wildlife).home
             Species.Deer -> step.animals.firstOrNull { it.species == Species.Deer && it.id != animal.id &&
                 chebyshev(it.cell, animal.cell) <= 20 && it.id < animal.id }?.cell ?: checkNotNull(animal.wildlife).home
@@ -97,7 +97,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
     private fun water(animal: Creature, step: LifeStep): Creature? {
         val prior = animal.goal
         val bank = if (prior?.need == Need.Water && prior.cell in step.springs) prior.cell else
-            step.springs.minWithOrNull(compareBy<GridCell> { octile(animal.cell, it) }.thenBy(::cellId)) ?: return null
+            step.springs.minWithOrNull(compareBy<GridCell> { octile(animal.cell, it) }.thenBy(grid::cellId)) ?: return null
         if (bank == animal.cell) {
             return animal.copy(goal = Goal(Need.Water, bank), water = minOf(MaxReserve, animal.water + 31), action = CreatureAction.Drinking,
                 life = checkNotNull(animal.life).copy(stride = 0))
@@ -159,8 +159,8 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         val shelter: GridCell = when (animal.species) {
             Species.Rabbit -> {
                 val warren = step.warrens.filter { chebyshev(it.cell, animal.cell) <= 10 }
-                    .minWithOrNull(compareBy<Warren> { octile(it.cell, animal.cell) }.thenBy { cellId(it.cell) })?.cell
-                if (warren == null && step.warrens.size < MaxWarrens && animal.matureAt <= tick &&
+                    .minWithOrNull(compareBy<Warren> { octile(it.cell, animal.cell) }.thenBy { grid.cellId(it.cell) })?.cell
+                if (warren == null && step.warrens.size < ground.limits.warrens && animal.matureAt <= tick &&
                     step.warrens.none { chebyshev(it.cell, animal.cell) < WarrenSpacing } && diggable(animal.cell)
                 ) {
                     return animal.copy(goal = Goal(Need.Den, animal.cell), action = CreatureAction.Digging,
@@ -181,7 +181,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
 
     private fun burrow(animal: Creature, step: LifeStep): Creature? {
         val tick = step.tick
-        if (animal.matureAt > tick || step.warrens.size >= MaxWarrens) return null
+        if (animal.matureAt > tick || step.warrens.size >= ground.limits.warrens) return null
         if (step.warrens.any { chebyshev(it.cell, animal.cell) <= WarrenRange }) return null
         if (!diggable(animal.cell)) return null
         if (step.animals.any { it.id != animal.id && it.action == CreatureAction.Digging && chebyshev(it.cell, animal.cell) < WarrenSpacing }) return null
@@ -199,7 +199,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
             for (dz in -ring..ring) for (dx in -ring..ring) {
                 if (maxOf(abs(dx), abs(dz)) != ring) continue
                 val cell = GridCell(from.x + dx, from.z + dz)
-                if (cell in ground.cover && cell in ground.reachable && (best == null || cellId(cell) < cellId(best))) best = cell
+                if (cell in ground.cover && cell in ground.reachable && (best == null || grid.cellId(cell) < grid.cellId(best))) best = cell
             }
             if (best != null) return best
         }
@@ -215,7 +215,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
             // A lone wolf looks for company.
             val other = step.animals.firstOrNull { it.species == Species.Wolf && it.id != animal.id &&
                 (step.packOf[it.id] ?: 0).let { p -> p == 0 || step.animals.count { m -> step.packOf[m.id] == p } < PackLimit } &&
-                chebyshev(it.cell, animal.cell) <= LoneSearch }
+                chebyshev(it.cell, animal.cell) <= ground.limits.loneSearch }
             if (other != null && chebyshev(other.cell, animal.cell) > 2) {
                 return ground.travel(animal, Goal(Need.Rally, other.cell), CreatureAction.Walking, animal.species.gait.walk, moving = true)
             }
@@ -249,7 +249,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         }
         val prior = animal.goal
         val hunger = members.sumOf { it.food } / members.size
-        val range = if (hunger < 450) HungryTerritory else Territory
+        val range = if (hunger < 450) ground.limits.hungryTerritory else Territory
         val patrol = if (prior?.need == Need.Roam && prior.cell != animal.cell && (tick + animal.id) % 200L != 0L) prior.cell
             else roamCell(animal, pack.den, range, { true }, tick)
         return ground.travel(animal, Goal(Need.Roam, patrol), CreatureAction.Walking, animal.species.gait.walk, moving = true)
@@ -266,7 +266,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         }.minWithOrNull(compareBy<Creature> { octile(it.cell, animal.cell) }.thenBy { it.id }) ?: return null
         if (chebyshev(partner.cell, animal.cell) <= 1) {
             val female = life.sex == Sex.Female
-            val room = step.animals.count { it.species == animal.species } < animal.species.lifeLimit()
+            val room = step.animals.count { it.species == animal.species } < ground.limits.of(animal.species)
             return animal.copy(goal = Goal(Need.Mate, partner.cell), action = CreatureAction.Courting,
                 breedAfter = if (female) animal.breedAfter else later(tick, MaleRest),
                 life = life.copy(busyUntil = tick + CourtTicks, stride = 0,

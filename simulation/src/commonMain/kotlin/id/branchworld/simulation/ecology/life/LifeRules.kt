@@ -11,7 +11,6 @@ import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.MaxReserve
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.chronicle.KeeperAct
 import id.branchworld.simulation.ecology.chronicle.WorldChronicle
 import id.branchworld.simulation.ecology.chronicle.WorldEventKind
@@ -49,6 +48,7 @@ internal data class Arrival(val species: Species, val cell: GridCell)
  */
 internal class LifeRules(island: IslandEcology) {
     private val ground = LifeGround(island)
+    private val grid = island.grid
     val placement = LifePlacement(ground)
     private val prey = PreyBehaviour(ground)
     private val predators = PredatorBehaviour(ground)
@@ -98,7 +98,7 @@ internal class LifeRules(island: IslandEcology) {
                 packOf[wolf.id] = joined.id
                 continue
             }
-            if (packs.size >= MaxPacks) continue
+            if (packs.size >= ground.limits.packs) continue
             val partner = start.firstOrNull {
                 it.id != wolf.id && it.species == Species.Wolf && packOf[it.id] == 0 && it.matureAt <= tick &&
                     chebyshev(it.cell, wolf.cell) <= PackReach
@@ -257,8 +257,8 @@ internal class LifeRules(island: IslandEcology) {
         // Warrens finished this tick.
         var warrens = life.warrens
         for (cell in diggings) {
-            if (warrens.size < MaxWarrens && warrens.none { chebyshev(it.cell, cell) < WarrenSpacing }) {
-                warrens = (warrens + Warren(cell, tick)).sortedBy { cellId(it.cell) }
+            if (warrens.size < ground.limits.warrens && warrens.none { chebyshev(it.cell, cell) < WarrenSpacing }) {
+                warrens = (warrens + Warren(cell, tick)).sortedBy { grid.cellId(it.cell) }
             }
         }
 
@@ -270,8 +270,8 @@ internal class LifeRules(island: IslandEcology) {
             val mother = animals[i]
             val motherLife = checkNotNull(mother.life)
             if (motherLife.pregnantUntil == 0L || motherLife.pregnantUntil > tick) continue
-            val room = minOf(mother.species.lifeLimit() - (animals.count { it.species == mother.species } +
-                births.count { it.species == mother.species }), IslandCreatureLimit - animals.size - births.size)
+            val room = minOf(ground.limits.of(mother.species) - (animals.count { it.species == mother.species } +
+                births.count { it.species == mother.species }), ground.limits.island - animals.size - births.size)
             val size = minOf(room, litterSize(mother, tick))
             val nest = if (mother.species == Species.Rabbit) {
                 warrens.filter { chebyshev(it.cell, mother.cell) <= 4 }.minByOrNull { octile(it.cell, mother.cell) }?.cell ?: mother.cell
@@ -399,9 +399,9 @@ internal class LifeRules(island: IslandEcology) {
         step.fire?.let { view ->
             if (view.distance(animal.cell, FireAlarm) <= FireAlarm) {
                 val bank = step.springs.filter { view.distance(it, FireAlarm) > FireAlarm }
-                    .minWithOrNull(compareBy<GridCell> { octile(animal.cell, it) }.thenBy(::cellId))
+                    .minWithOrNull(compareBy<GridCell> { octile(animal.cell, it) }.thenBy(grid::cellId))
                 val goal = bank ?: ground.navigation.adjacent8(animal.cell)
-                    .maxWithOrNull(compareBy<GridCell> { view.distance(it, FireAlarm + 2) }.thenBy { -cellId(it) }) ?: animal.cell
+                    .maxWithOrNull(compareBy<GridCell> { view.distance(it, FireAlarm + 2) }.thenBy { -grid.cellId(it) }) ?: animal.cell
                 return ground.travel(animal, Goal(Need.Flee, goal), CreatureAction.Fleeing, ground.sprint(animal), moving = false)
             }
         }
@@ -445,11 +445,11 @@ internal class LifeRules(island: IslandEcology) {
     fun validate(state: EcologyState) {
         val life = checkNotNull(state.life)
         require(state.settlements == null && state.habitat == null && state.fire != null && state.chronicle != null)
-        require(state.creatures.size <= IslandCreatureLimit)
+        require(state.creatures.size <= ground.limits.island)
         require(life.placed >= 0 && life.removed >= 0 && life.planted >= 0 && life.cleared in 0..life.planted)
-        require(life.packs.size <= MaxPacks && life.packs.zipWithNext().all { (a, b) -> a.id < b.id })
+        require(life.packs.size <= ground.limits.packs && life.packs.zipWithNext().all { (a, b) -> a.id < b.id })
         require(life.packs.all { it.id in 1 until life.nextPackId && it.formedAt in 0..state.tick && it.den in ground.reachable })
-        require(life.warrens.size <= MaxWarrens && life.warrens.zipWithNext().all { (a, b) -> cellId(a.cell) < cellId(b.cell) })
+        require(life.warrens.size <= ground.limits.warrens && life.warrens.zipWithNext().all { (a, b) -> grid.cellId(a.cell) < grid.cellId(b.cell) })
         require(life.warrens.all { it.cell in ground.reachable && it.dugAt in 0..state.tick })
         require(life.census.size <= Species.entries.size && life.census.all { it.low in 0..it.high })
         val byId = state.creatures.associateBy { it.id }
@@ -470,7 +470,7 @@ internal class LifeRules(island: IslandEcology) {
                 creature.kills >= 0 && creature.litters >= 0 &&
                 (creature.pregnantUntil == 0L || creature.sex == Sex.Female && creature.pregnantUntil > state.tick)
         })
-        require(Species.entries.all { species -> state.creatures.count { it.species == species } <= species.lifeLimit() })
+        require(Species.entries.all { species -> state.creatures.count { it.species == species } <= ground.limits.of(species) })
     }
 
     private fun Creature.event(tick: Long, kind: WildlifeMilestone) = WildlifeEvent(tick, id, species, kind, cell)

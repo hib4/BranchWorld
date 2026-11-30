@@ -20,6 +20,8 @@ import id.branchworld.simulation.core.EcologyRulesVersion
 import id.branchworld.simulation.core.EnvironmentalRulesVersion
 import id.branchworld.simulation.core.FireRulesVersion
 import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.LifeRulesVersion
 import id.branchworld.simulation.core.RangeRulesVersion
 import id.branchworld.simulation.core.ShapingRulesVersion
@@ -38,11 +40,9 @@ import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.LegacySpecies
 import id.branchworld.simulation.ecology.MaxReserve
 import id.branchworld.simulation.ecology.Need
-import id.branchworld.simulation.ecology.RegionCount
 import id.branchworld.simulation.ecology.RegionReadout
 import id.branchworld.simulation.ecology.RegionalEcology
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.ecology.chapters.CrossingSeed
 import id.branchworld.simulation.ecology.chapters.EmberSeed
@@ -76,13 +76,11 @@ import id.branchworld.simulation.ecology.fire.FireState
 import id.branchworld.simulation.ecology.fire.FireStep
 import id.branchworld.simulation.ecology.fire.FireView
 import id.branchworld.simulation.ecology.fire.Scar
-import id.branchworld.simulation.ecology.fire.TileCount
-import id.branchworld.simulation.ecology.fire.tileCell
 import id.branchworld.simulation.ecology.legacy.LegacyCreatureRules
 import id.branchworld.simulation.ecology.life.Arrival
 import id.branchworld.simulation.ecology.life.LifeRules
 import id.branchworld.simulation.ecology.life.LifeState
-import id.branchworld.simulation.ecology.life.MaxPlanted
+import id.branchworld.simulation.ecology.life.LifeLimits
 import id.branchworld.simulation.ecology.life.PlacementCheck
 import id.branchworld.simulation.ecology.life.PlantKind
 import id.branchworld.simulation.ecology.life.WorldStart
@@ -96,8 +94,6 @@ import id.branchworld.simulation.ecology.range.Refuge
 import id.branchworld.simulation.ecology.range.SeasonalRanges
 import id.branchworld.simulation.ecology.range.TrampledGrazing
 import id.branchworld.simulation.ecology.range.disturbedCells
-import id.branchworld.simulation.ecology.region
-import id.branchworld.simulation.ecology.regionCenter
 import id.branchworld.simulation.ecology.settlement.Hardship
 import id.branchworld.simulation.ecology.settlement.Petition
 import id.branchworld.simulation.ecology.settlement.PetitionKind
@@ -136,6 +132,7 @@ class EcologyEngine(
     /** Static habitat for [terrain]. Callers validating many states of one island on one thread may share it. */
     private val island: IslandEcology = IslandEcology(terrain),
 ) {
+    private val grid = terrain.grid
     private val wildlife by lazy { Wildlife(island, rulesVersion) }
     private val regional by lazy { RegionalEcology(island) }
     private val economy by lazy { SettlementEconomy(island) }
@@ -156,12 +153,12 @@ class EcologyEngine(
     }
     /** Ember Season opens after wet rains: the marsh is full, but the woods will cure through the long dry spell. */
     private val openingRecharge = if (ember) EmberOpeningRecharge else 64
-    private val rainSoils by lazy { List(RegionCount) { rainGround(terrain, it) } }
+    private val rainSoils by lazy { List(grid.regionCount) { rainGround(terrain, it) } }
     private val inputs = WorldCommands<WorldCommand>(recordHistory)
 
     var state: EcologyState = checkpoint ?: island.initialState().let {
         when (rulesVersion) {
-            LifeRulesVersion -> {
+            LifeRulesVersion, LargeLifeRulesVersion -> {
                 // A living world: terrain, wild plants, weather and fire, but no village, story or founders.
                 val land = it.copy(creatures = emptyList(), nextEntityId = 1,
                     environment = Environment.start(terrain.key.seed, watershed = true, firstRain = openingRain, recharge = openingRecharge),
@@ -192,7 +189,8 @@ class EcologyEngine(
 
     init {
         require(state.rulesVersion == rulesVersion)
-        require((rulesVersion in WatershedRulesVersion..LifeRulesVersion) == (terrain.watershed != null))
+        require((rulesVersion in WatershedRulesVersion..LargeLifeRulesVersion) == (terrain.watershed != null))
+        require((rulesVersion == LargeLifeRulesVersion) == (terrain.key.worldgenVersion == LargeWatershedWorldgenVersion))
         require(story != Chapter.LastCrossing || terrain.key.seed == CrossingSeed)
         require(story != Chapter.EmberSeason || terrain.key.seed == EmberSeed && rulesVersion >= FireRulesVersion)
         require((state.fire == null) == (state.chronicle == null) && (state.fire == null || state.habitat != null || state.life != null))
@@ -209,7 +207,7 @@ class EcologyEngine(
         require(state.springs.all(island.navigation::contains))
         require(state.patches.zipWithNext().all { (first, next) -> first.id < next.id })
         require(state.patches.all {
-            island.navigation.contains(it.cell) && it.id == cellId(it.cell) &&
+            island.navigation.contains(it.cell) && it.id == grid.cellId(it.cell) &&
                 it.capacity > 0 && it.regrowth > 0 && it.biomass in 0..it.capacity
         })
         require(state.creatures.zipWithNext().all { (first, next) -> first.id < next.id })
@@ -219,7 +217,7 @@ class EcologyEngine(
                 (it.goal == null || island.navigation.contains(it.goal.cell)) &&
                 (it.waypoint == null || island.navigation.contains(it.waypoint))
         })
-        require(Species.entries.all { species -> state.creatures.count { it.species == species } <= species.populationLimit(rulesVersion) })
+        require(Species.entries.all { species -> state.creatures.count { it.species == species } <= species.populationLimit(rulesVersion, grid) })
         if (state.life != null) {
             lifeRules.validate(state)
         } else if (state.wildlife == null) {
@@ -257,12 +255,12 @@ class EcologyEngine(
         is PlacePlant -> island.navigation.contains(command.cell)
         is ClearPlant -> island.navigation.contains(command.cell)
         is SetDestination -> command.entityId > 0 && island.navigation.contains(command.cell)
-        is ReforestRegion -> state.environment != null && command.region in 0 until RegionCount
-        is SupplementForage -> state.environment != null && state.shaping == null && command.region in 0 until RegionCount
-        is CallRainRegion -> state.shaping != null && command.region in 0 until RegionCount
+        is ReforestRegion -> state.environment != null && command.region in 0 until grid.regionCount
+        is SupplementForage -> state.environment != null && state.shaping == null && command.region in 0 until grid.regionCount
+        is CallRainRegion -> state.shaping != null && command.region in 0 until grid.regionCount
         is EndorsePlan -> state.settlements?.village != null && command.petitionId > 0
-        is ProtectRegion -> state.habitat != null && command.region in 0 until RegionCount
-        is CutFirebreak -> state.fire != null && command.region in 0 until RegionCount
+        is ProtectRegion -> state.habitat != null && command.region in 0 until grid.regionCount
+        is CutFirebreak -> state.fire != null && command.region in 0 until grid.regionCount
     }
 
     fun acceptedCommands(): List<WorldCommand> = inputs.accepted()
@@ -294,7 +292,7 @@ class EcologyEngine(
         val initial = baseline.patches.sumOf { it.biomass }.toULong()
         require(required >= initial && required - initial == supply)
         val environment = requireNotNull(state.environment)
-        state.shaping?.validate(state.tick, chapter)
+        state.shaping?.validate(state.tick, chapter, grid.regionCount)
         if (state.tick < openingRain) {
             val opening = Environment.start(state.terrain.key.seed, terrain.watershed != null, openingRain, openingRecharge)
             val recharge = opening.recharge?.let { (it - 2 * (state.tick / 10).toInt()).coerceAtLeast(0) }
@@ -303,7 +301,7 @@ class EcologyEngine(
         state.habitat?.let { habitat ->
             require(habitat.chapter == (story?.code ?: 0))
             require(habitat.refuges.size <= MaximumRefuges && habitat.refuges.map { it.region }.distinct().size == habitat.refuges.size)
-            require(habitat.refuges.all { it.region in 0 until RegionCount && it.declaredAt in 1..state.tick })
+            require(habitat.refuges.all { it.region in 0 until grid.regionCount && it.declaredAt in 1..state.tick })
             require(habitat.refuges.zipWithNext().all { (a, b) -> a.declaredAt <= b.declaredAt })
             with(habitat.herd) {
                 require(bound in 0..2 && departedAt in 0..state.tick && crossings in 0..4096 && forced in 0..crossings + 1)
@@ -343,14 +341,14 @@ class EcologyEngine(
         val natural = state.patches.filterNot { it.planted }
         require(natural.map { it.copy(biomass = it.capacity) } == baseline.patches)
         val planted = state.patches.filter { it.planted }
-        require(planted.size == life.planted - life.cleared && planted.size <= MaxPlanted)
+        require(planted.size == life.planted - life.cleared && planted.size <= LifeLimits.of(grid).planted)
         require(planted.all { lifeRules.placement.validPlanted(it, state.springs) })
         val supply = ledger.introduced.toULong() + ledger.regrown.toULong()
         val required = ledger.consumed.toULong() + state.patches.sumOf { it.biomass }.toULong()
         val initial = baseline.patches.sumOf { it.biomass }.toULong()
         require(required >= initial && required - initial == supply)
         val environment = requireNotNull(state.environment)
-        checkNotNull(state.shaping).validate(state.tick, false)
+        checkNotNull(state.shaping).validate(state.tick, false, grid.regionCount)
         if (state.tick < openingRain) {
             val opening = Environment.start(state.terrain.key.seed, true, openingRain, openingRecharge)
             val recharge = opening.recharge?.let { (it - 2 * (state.tick / 10).toInt()).coerceAtLeast(0) }
@@ -373,15 +371,15 @@ class EcologyEngine(
 
     fun preview(kind: Intervention, region: Int): ShapePreview? {
         val shaping = state.shaping ?: return null
-        if (region !in 0 until RegionCount || kind == Intervention.Supplement || kind == Intervention.Plan) return null
+        if (region !in 0 until grid.regionCount || kind == Intervention.Supplement || kind == Intervention.Plan) return null
         if (kind == Intervention.Protect && state.habitat == null) return null
         if (kind == Intervention.Firebreak && state.fire == null) return null
         val village = state.settlements?.sites?.lastOrNull { it.residents > 0 }
         val sites = if (kind == Intervention.Reforest) regional.plantingSites(region, state.patches, state.springs,
             state.settlements?.reservedCells().orEmpty()) else emptyList()
-        val field = village?.field?.takeIf { kind == Intervention.Rain && rainCovers(region, it) }
+        val field = village?.field?.takeIf { kind == Intervention.Rain && grid.rainCovers(region, it) }
         val bank = village?.let { island.drinkingBank(it.center, state.springs) }
-            ?.takeIf { kind == Intervention.Rain && rainCovers(region, it) }
+            ?.takeIf { kind == Intervention.Rain && grid.rainCovers(region, it) }
         val blocker = shapingBlock(kind, region, shaping, checkNotNull(state.environment).weather, sites)
         val booked = pendingShape() != null
         val cut = state.fire?.takeIf { kind == Intervention.Firebreak }?.let { fire ->
@@ -392,14 +390,14 @@ class EcologyEngine(
 
     fun recommendedRainRegion(): Int {
         val village = state.settlements?.sites?.lastOrNull { it.residents > 0 }
-        return village?.field?.region() ?: rainSoils.indexOfFirst { it.available }
+        return village?.field?.let(grid::region) ?: rainSoils.indexOfFirst { it.available }
     }
 
     fun recommendedGroveRegion(): Int =
         if (drought) 9 else inspectRegions().indexOfFirst { it.canPlant }.coerceAtLeast(0)
 
     /** The region holding the herd's wet-season pasture (rules v10). */
-    fun pastureRegion(): Int? = if (state.habitat == null) null else ranges.wet.region()
+    fun pastureRegion(): Int? = if (state.habitat == null) null else grid.region(ranges.wet)
 
     /** The herd's seasonal way, dry range first (rules v10). */
     fun herdRoute(): List<GridCell> = if (state.habitat == null) emptyList() else ranges.route
@@ -574,7 +572,7 @@ class EcologyEngine(
                         val before = endorsed
                         endorsed = endorsed?.let { villageRules.applyEndorsement(it, tick, command.petitionId, command.option) }
                         if (endorsed != before) keeperAct(KeeperAct.Endorse, command.option.code,
-                            endorsed?.sites?.firstOrNull()?.center ?: regionCenter(0))
+                            endorsed?.sites?.firstOrNull()?.center ?: grid.regionCenter(0))
                     }
                     is SetDestination -> waypoints[command.entityId] = command.cell
                     is ReforestRegion -> {
@@ -584,7 +582,7 @@ class EcologyEngine(
                                 regional.plantingSites(command.region, patches, previous.springs, reserved)) == null
                         ) regional.plant(command.region, patches, previous.springs, reserved) else 0
                         if (count > 0 && current != null) shaping = current.copy(spent = true)
-                        if (count > 0) keeperAct(KeeperAct.Grove, command.region, regionCenter(command.region))
+                        if (count > 0) keeperAct(KeeperAct.Grove, command.region, grid.regionCenter(command.region))
                         introduced += count * RegionalEcology.SaplingBiomass
                         add(InterventionResult(Intervention.Reforest, command.region, tick, count))
                     }
@@ -594,7 +592,7 @@ class EcologyEngine(
                             checkNotNull(environment).weather, emptyList()) == null
                         if (applied) {
                             shaping = current.copy(spent = true, shower = CalledShower(command.region, tick))
-                            keeperAct(KeeperAct.Rain, command.region, regionCenter(command.region))
+                            keeperAct(KeeperAct.Rain, command.region, grid.regionCenter(command.region))
                         }
                         add(InterventionResult(Intervention.Rain, command.region, tick, if (applied) 1 else 0))
                     }
@@ -606,8 +604,8 @@ class EcologyEngine(
                         if (applied) {
                             shaping = current.copy(spent = true)
                             habitat = refuge.copy(refuges = refuge.refuges + Refuge(command.region, tick))
-                                .record(RangeEvent(tick, RangeEventKind.RefugeDeclared, command.region, regionCenter(command.region)))
-                            keeperAct(KeeperAct.Protect, command.region, regionCenter(command.region))
+                                .record(RangeEvent(tick, RangeEventKind.RefugeDeclared, command.region, grid.regionCenter(command.region)))
+                            keeperAct(KeeperAct.Protect, command.region, grid.regionCenter(command.region))
                         }
                         add(InterventionResult(Intervention.Protect, command.region, tick, if (applied) 1 else 0))
                     }
@@ -622,8 +620,8 @@ class EcologyEngine(
                             val cut = fireRules.cut(tiles, tick, woods, patches, fireRules.patchIndex(patches), null)
                             felledBiomass += standing - patches.sumOf { it.biomass }
                             shaping = current.copy(spent = true)
-                            val act = checkNotNull(keeperAct(KeeperAct.Firebreak, command.region, tileCell(tiles[tiles.size / 2])))
-                            chronicle = chronicle?.record(tick, WorldEventKind.TreesFelled, tileCell(tiles[tiles.size / 2]), cut.pines,
+                            val act = checkNotNull(keeperAct(KeeperAct.Firebreak, command.region, grid.tileCell(tiles[tiles.size / 2])))
+                            chronicle = chronicle?.record(tick, WorldEventKind.TreesFelled, grid.tileCell(tiles[tiles.size / 2]), cut.pines,
                                 tiles.size, listOf(act))?.first
                             fire = cut.fire.copy(scars = cut.fire.scars.map { if (it.cause == -1) it.copy(cause = act.id) else it })
                             endorsed = endorsed?.giveWood(cut.pines * FelledWood)
@@ -778,7 +776,7 @@ class EcologyEngine(
             val planned = fireRules.planStorm(tick, checkNotNull(fire), patches, checkNotNull(settlements.village), center, log.nextId)
             val strike = planned.strikes.firstOrNull()
             if (strike != null) {
-                chronicle = log.record(tick, WorldEventKind.DryStorm, tileCell(strike.tile), strike.tile, planned.wind).first
+                chronicle = log.record(tick, WorldEventKind.DryStorm, grid.tileCell(strike.tile), strike.tile, planned.wind).first
                 fire = planned
                 shaping = checkNotNull(current).copy(warningAt = tick)
                 settlements = settlements.copy(village = checkNotNull(settlements.village).raiseEmberPetition(1, tick))
@@ -845,7 +843,7 @@ class EcologyEngine(
     private var bareEpoch = -1L
     private var bare: Set<GridCell> = emptySet()
     private var burningSource: List<BurningTile>? = null
-    private val fireTiles = IntArray(TileCount)
+    private val fireTiles = IntArray(grid.tileCount)
     private val emptyFireTiles = IntArray(0)
 
     /** What wildlife sees of the fire this tick. Bare ground is rebuilt only when scars or their stages change. */
@@ -861,7 +859,7 @@ class EcologyEngine(
             for (tile in fire.burning) fireTiles[tile.tile] = tile.fire
             burningSource = fire.burning
         }
-        return FireView(if (fire.burning.isEmpty()) emptyFireTiles else fireTiles, bare)
+        return FireView(grid, if (fire.burning.isEmpty()) emptyFireTiles else fireTiles, bare)
     }
 
     /** Rules v11 chronicle entries for village changes the fire rules did not record themselves. */

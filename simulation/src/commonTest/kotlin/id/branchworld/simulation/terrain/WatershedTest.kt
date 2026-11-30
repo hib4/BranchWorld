@@ -42,7 +42,7 @@ class WatershedTest {
             assertEquals(2, watershed.drinkingBanks.size)
             assertTrue(reachable.size >= 350, "seed=$seed")
             for ((x, z) in watershed.drinkingBanks) assertTrue(reachable.any { it.x == x && it.z == z })
-            for (z in TerrainMap.MinCell..TerrainMap.MaxCell) for (x in TerrainMap.MinCell..TerrainMap.MaxCell) {
+            for (z in TerrainGrid.Classic.min..TerrainGrid.Classic.max) for (x in TerrainGrid.Classic.min..TerrainGrid.Classic.max) {
                 val tile = watershed.waterAt(x, z) ?: continue
                 assertEquals(1, abs(x - tile.downstreamX) + abs(z - tile.downstreamZ))
                 val target = watershed.waterAt(tile.downstreamX, tile.downstreamZ)
@@ -59,7 +59,7 @@ class WatershedTest {
                 var tile = watershed.waterAt(x, z)
                 assertNotNull(tile)
                 while (tile != null) {
-                    assertTrue(length++ < TerrainMap.Size * TerrainMap.Size, "drainage cycle on seed=$seed")
+                    assertTrue(length++ < TerrainGrid.Classic.size * TerrainGrid.Classic.size, "drainage cycle on seed=$seed")
                     assertTrue(tile.surfaceTwice <= previous, "upstream step on seed=$seed")
                     previous = tile.surfaceTwice
                     x = tile.downstreamX

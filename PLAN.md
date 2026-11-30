@@ -290,7 +290,9 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 **Music (2026-11-23, player request):** background music on all four platforms: a calm piece now and then from Tom Feldmann's Free Wild Music Pack (CC BY 4.0), with minutes of the island's own sound between pieces and silence in rain, storms and fire, under a new Music switch, with the credit in Settings → Credits. Plains2 and Village3 (day) and MysticalForest1 (twilight) are in the game: 120 s each, 112 kbps MP3 (1.7 MB), two-pass loudness at −20.3 to −20.4 LUFS with true peaks of −2.6 dB or lower. Rebalanced after the owner found the music hard to hear: the soundscape has a master level of 0.75, the rain layer sits 4.4 dB lower, music plays at 0.8, and the island ducks to 0.6 while a piece plays. Surf and rain were then lowered again (×0.6 each) at the owner's request. Measured from the real files at game volumes: daytime music −21.3 LUFS against the ducked island at −35.5 (it was −25.3 against −24.4); the island between pieces −31.1 (was −27.7); rain −26.9 (was −22.9); storm −25.1. The real pieces started on Desktop, the web build, the iOS simulator and the Android emulator (logs). Not heard by a person. The owner still needs to rate the pack on itch.io (its condition of use). Not committed.
 
-**Verified foundations:** see §6. Living worlds use **rules v12** and **save schema 10**, adding `life` sections to the state and to each creature only when present, so earlier saves keep their exact bytes and replay hashes. Each world has its own slot (`worlds/world-<n>.json`) beside the player profile.
+**Bigger island and archipelago (2026-11-26, player request):** new living worlds are twice as wide and long (4× the land) through **world generator 3** (a 128-cell grid) and **rules v13**, with up to six drinking banks and population limits sized for the larger land. A decorative archipelago of islets (wooded humps, sea stacks, sandbars) sits in the sea around every island; it is scenery only. Existing worlds keep their 64-cell island, bytes and replay hashes. Desktop verified with real captures; not committed (branch `bigger-island`). See Latest Handoff → Bigger island.
+
+**Verified foundations:** see §6. Living worlds use **rules v12** and **save schema 10** (new worlds: **rules v13**, **save schema 11**, world generator 3), adding `life` sections to the state and to each creature only when present, so earlier saves keep their exact bytes and replay hashes. Each world has its own slot (`worlds/world-<n>.json`) beside the player profile.
 
 **Player experience:**
 - **Title:** the live island fills the screen. A beech sign reads *Create a world. Fill it with life. Watch what it becomes.* The shelf offers Continue (the last world, by name and day), **New world**, **My worlds** and Settings.
@@ -348,6 +350,10 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 | **iOS sound uses `AVAudioPlayer` in the ambient category; photos ask for add-only library access** | Ambient audio mixes with the player's music and respects the silent switch, as a calm game should; add-only access never reads the library. Layers fade with the shared `AmbienceGlide` | A refused permission is its own result (`PhotoResult.NotAllowed`) with a message pointing to Settings, not "try again" |
 | **Music: Tom Feldmann's Free Wild Music Pack (CC BY 4.0), played now and then** | Player request (2026-11-23). Calm piano fits the island; pieces fade in and out rather than loop, so the shared `MusicPolicy` plays one, then leaves 2–5 minutes to the soundscape, and stays silent in rain, storms and fire. Credit in Settings → Credits and docs/ASSETS.md; the pack page's "please rate" condition is the owner's to meet | MP3 is the one format all four engines read; Desktop decodes it with JavaMP3 (MIT). Originals stay local like the other packs; only converted MP3s ship. Presentation only: no rules or saves change |
 | **Menu pages scroll the full window height with safe-area insets as padding inside the scroll** | Insets applied outside the scroll clipped content under the iPhone status bar and home indicator | A sky-coloured fade sits behind the status bar on menu pages so scrolled content never collides with the clock |
+| **The terrain grid is per map (`TerrainGrid`): 64 cells for world generators 1–2, 128 for world generator 3** | Player request: a 2× wider island as real land. A compile-time `Size` sat under ~80 call sites; indices, regions (always 4×4) and 2×2 fire tiles are now laid out on each map's own grid | Every earlier digest, replay hash, save byte and share code unchanged (all pins pass on JVM and JS) |
+| **World generator 3 is the v2 watershed generator at scale k = 2** (positions and radii ×k, slopes ÷k, one finer octave, area thresholds ×k², up to 6 drinking banks) | Keeps the three landscapes and gallery seeds recognisable; at k = 1 every expression is the v2 arithmetic | The v2 digest pin is byte-identical; v3 digests pinned in `LargeLifeRulesTest` |
+| **Rules v13 = v12 life on a world-generator-3 island, with `LifeLimits.Large`** (rabbits 80, deer 28, foxes 16, wolves 24, island 160, packs 12, warrens 48, planted 384; wild forage ×3; Wild start 14/7/3) | Distances in cells (sight, territory, searches) stay as v12, because a cell keeps its size. v13 is derived from the terrain key, so no new state field is encoded | Save schema 11; WorldCode accepts worldgen 3 + rules 13; v12 worlds still open as v12 |
+| **The archipelago is render-only** (`renderer/geometry/Archipelago.kt`) | Scenery from the seed in shared renderer code, drawn on Kool and RealityKit alike; not in state, saves or rules; picking ignores it | The sea is a multi-resolution flat sheet with shallows round each islet; the island grid's sea floor shelves to open water near its edge |
 | **Rules refactors move code verbatim and must keep every pinned replay hash** | `LifeRules` split into ground, placement, prey, predators and everyday needs; v3–v6 animals in `LegacyCreatureRules`; `advance()` hands each rules era its own finish | All 87 simulation fixtures pass on JVM and JS after each move |
 
 ### Experiment Ledger
@@ -370,9 +376,53 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 | W-4 Unload saves | Place animals while paused, reload 0.3 s later | Without journal: `put` issued 21 ms after `visibilitychange`, never committed, placements lost. With journal: reopened at the exact tick, journal cleared after the next commit | KEEP |
 | W-5 Web performance and size | Apple M4, Chrome headless with Metal ANGLE, Cairnwater, 5 rabbits + 1–2 wolves at 8× | 59.5–60.2 fps, p95 16.7–16.8 ms frames at 1440×900 and 390×844@3×; first asset frame 0.2–1.2 s after load; autosave 5–85 ms up to 280 KB. Production download ≈ 9 MB gzip (JS 1.9 MB, Skiko wasm 3.3 MB, models ~4 MB) | KEEP; measure on a mid-range phone and Safari next |
 | I-1 RealityKit feasibility gate | iPhone 18 Pro simulator (iOS 27.2) on an Apple M4, title island and a seeded living world (Heron Reach, 53 animals) | (1) Coloured terrain renders under the Compose HUD; (2) animals play idle/walk/run/eat posed from Kotlin (`ClipSampler` matches Kool's own animation to 2e-4 on every node); (3) Compose touch taps place rabbits through the shared picking (`IosLivingSandboxUiTest`, iOS simulator); (4) 59.3–59.8 fps in the simulator | KEEP RealityKit. Device frame rate NOT MEASURED |
+| E-L4 Step cost on the large island (rules v13) | Each large gallery island, Apple M4 JVM: 6 rabbits + 3 wolves for 24,000 ticks, then every species at its v13 limit (`build/verification/bigger-island/E-L4-E-L5.txt`) | Soak p50 229–258 µs, p95 901–951 µs; at the limits (126–140 animals) p50 452–538 µs, p95 1,241–1,588 µs. Empty world 5 µs. Larger field caches changed only ~5%. The v12 budget is 400 µs | PENDING: over budget. Next: distance-bounded octile fields for v13 only; measure Pixel 9 |
+| E-L5 Wolves on the large island | Same soak | First run: wolves starved within 2 days on every island; the hungry pack ranged 45 cells and the 2 drinking banks were 27+ cells apart. Hungry range back to v12's 30 and lone search to 22: still starved. Up to 6 banks, spaced ≥ 18 cells: Cairnwater and Heron Reach packs live all 20 days (65 and 88 catches, 6–9 wolves); Fading Grove starves by day 2, as on the classic island | KEEP banks and v12 distances. Pending (Phase 11): predation does not yet regulate rabbits (the cap does) |
+| V-1 Large island and archipelago look | Desktop 1440×900, Cairnwater (worldgen 3), hero, zoomed out, orbited, whole island (`build/verification/bigger-island/shots/`) | First capture: islets read as specks, and a square band of shallows outlined the island's 128-cell grid. Islets 1.8–4.6 units with denser pine stands, and the inner sea floor shelving to open water over the last 10 cells: the island fills the hero view and the islets read on the horizon | KEEP. Not yet seen on Android or iOS |
 | I-2 iOS colour pipeline | Same title island, region means compared with the web build's phone screenshot | Default RealityKit crushed darks (sea red 0 vs 51): its filmic tone curve. A flat `ToneMappingComponent` (iOS 27) gave exact sRGB on a grey ramp, but cyan still lost red: RealityKit works in Display P3. Converting sRGB→P3 in the shaders, then Kool-matched diffuse factors (Blinn 0.82, PBR 0.47), brought the whole island to (99,133,116) vs the web's (98,134,121) | KEEP. iOS 18–26 have no `ToneMappingComponent`, so their darks will read slightly deeper (not measured) |
 
 ### Latest Handoff
+
+#### Bigger island and archipelago (player request, 2026-11-26)
+
+```text
+ACTIVE PHASE / STATUS: 10 — awaiting acceptance (unchanged); bigger island + archipelago — PARTIAL (desktop verified)
+PLAYER-VISIBLE CHANGE: New worlds (and the title island) are twice as wide and long: about 9,100–9,600 reachable
+  cells against about 2,100–2,200, with more pines, stones and banks and room for twice the animals. Islets (wooded
+  humps with pine stands, sea stacks, sandbars) ring every island out to the horizon as scenery. The camera pans
+  across the larger island and pulls back to 32 units to see it whole. Existing worlds open unchanged.
+VISUAL EVIDENCE: build/verification/bigger-island/shots/01–06 (Desktop 1440x900, real Kool frames under the App).
+  Android/iOS/web NOT CAPTURED.
+CODE CHANGED:
+  simulation: terrain/TerrainGrid (new), TerrainMap carries its grid; WatershedGenerator is a class scaled by k;
+  IslandGenerator accepts worldgen 3; regions, fire tiles, patch ids, navigation and WorldCode use the map's grid;
+  core/RulesVersions LargeLifeRulesVersion 13 + LargeWatershedWorldgenVersion 3; life/LifeState LifeLimits;
+  EcologyState derives v13 from the terrain key; TimelineSaveCodec schema 11; IslandEcology habitat lookup is a set
+  (initial state 310 ms -> 6 ms on the large island; results unchanged).
+  shared: new worlds and the title use LivingGallery (worldgen 3, rules 13); living keys default to WorldStart.Empty;
+  island titles by seed; mini-map painted once into a bitmap.
+  renderer: geometry/Archipelago (new); TerrainGeometry paintLand + multi-resolution sea; islets drawn on Kool
+  (IslandMesh, PineForest) and iOS (StageSession); camera bound/farthest per island.
+BUILDS & TESTS (all PASS): :simulation:jvmTest 93, :simulation:jsNodeTest 87 (v13 pins identical on JS),
+  :shared:jvmTest 36, :shared:jsNodeTest 33, :renderer:jvmTest 49 (incl. all Desktop UI tests),
+  :renderer:jsNodeTest 20, :renderer:testAndroidHostTest 20, :desktopApp:test 3, :androidApp:assembleDebug,
+  :webApp:jsBrowserDistribution, :iosKit:linkDebugFrameworkIosSimulatorArm64. NOT RUN: xcodebuild, device tests.
+SIMULATION / SAVE / BRANCH: all earlier pins unchanged. New: LargeIslandTest, LargeLifeRulesTest (v3 digests, v13 replay,
+  save round trip, WorldCode, far-corner placement), TerrainGeometryTest archipelago + sea tests, PreviewCameraTest.
+PERFORMANCE: E-L4. Over the 400 µs step budget on the large island (p95 ~0.9 ms soak, ~1.2–1.6 ms at the limits, M4).
+PLAYTEST: NOT TESTED by a person.
+DECISIONS / EXPERIMENTS: Decision Log rows from "The terrain grid is per map"; E-L4, E-L5, V-1.
+KNOWN GAPS:
+  1. Step cost (E-L4); Pixel 9 not measured.
+  2. Android, iOS and web not captured; iOS islets use the same arrays but were not looked at.
+  3. Tarn and Valley rocky uplands scale to large grey plateaus; the tarn's water edge shows tall translucent sides
+     at hero distance.
+  4. Desktop UI tests that assumed the title island was the Fading Grove story world now open the story first.
+  5. An earlier attempt exists on branch temp/island (commit ec0721c, unmerged); untouched.
+NEXT ACTION: distance-bounded octile fields for rules v13 (keep v12 exact), then capture Android (Pixel 9 AVD) and the
+  web build.
+PHASE APPROVAL: AWAITING
+```
 
 #### iOS — menu clipping and a RealityKit 3D world
 

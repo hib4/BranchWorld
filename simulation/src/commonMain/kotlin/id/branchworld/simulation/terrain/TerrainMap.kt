@@ -32,9 +32,10 @@ data class TerrainProp(
     val yawDegrees: Int,
 )
 
-/** Coordinates address cells in [-32, 31] or corners in [-32, 32]. */
+/** Coordinates address cells in [grid.min, grid.max] or corners in [grid.min, grid.maxCorner]. */
 class TerrainMap internal constructor(
     val key: TerrainKey,
+    val grid: TerrainGrid,
     private val elevations: IntArray,
     private val cells: Array<TerrainCell>,
     private val props: List<TerrainProp>,
@@ -45,11 +46,15 @@ class TerrainMap internal constructor(
 
     fun prop(index: Int): TerrainProp = props[index]
 
-    fun cellAt(x: Int, z: Int): TerrainCell? = if (containsCell(x, z)) cells[cellIndex(x, z)] else null
+    init {
+        require(cells.size == grid.area && elevations.size == (grid.size + 1) * (grid.size + 1))
+    }
+
+    fun cellAt(x: Int, z: Int): TerrainCell? = if (grid.contains(x, z)) cells[grid.cellIndex(x, z)] else null
 
     fun cornerElevation(x: Int, z: Int): Int {
-        require(x in MinCell..MaxCorner && z in MinCell..MaxCorner)
-        return elevations[cornerIndex(x, z)]
+        require(x in grid.min..grid.maxCorner && z in grid.min..grid.maxCorner)
+        return elevations[grid.cornerIndex(x, z)]
     }
 
     fun canStep(x: Int, z: Int, toX: Int, toZ: Int): Boolean {
@@ -62,7 +67,7 @@ class TerrainMap internal constructor(
     private fun digestTerrain(): ULong = Fnv64().apply {
         addInt(key.worldgenVersion)
         addLong(key.seed.toULong())
-        addInt(Size)
+        addInt(grid.size)
         elevations.forEach(::addInt)
         for (cell in cells) {
             addInt(cell.elevationTwice)
@@ -85,16 +90,8 @@ class TerrainMap internal constructor(
     }.value
 
     companion object {
-        const val Size = 64
-        const val MinCell = -Size / 2
-        const val MaxCell = MinCell + Size - 1
-        const val MaxCorner = MaxCell + 1
         const val MinElevation = -24
         const val MaxElevation = 42
         private const val MaxEdgeRiseTwice = 12
-
-        internal fun containsCell(x: Int, z: Int) = x in MinCell..MaxCell && z in MinCell..MaxCell
-        internal fun cellIndex(x: Int, z: Int) = (z - MinCell) * Size + x - MinCell
-        internal fun cornerIndex(x: Int, z: Int) = (z - MinCell) * (Size + 1) + x - MinCell
     }
 }

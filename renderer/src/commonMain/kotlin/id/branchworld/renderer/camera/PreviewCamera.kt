@@ -8,6 +8,7 @@ import id.branchworld.simulation.projection.CreaturePose
 import id.branchworld.simulation.terrain.IslandLandscape
 import id.branchworld.simulation.terrain.LandmarkKind
 import id.branchworld.simulation.terrain.PropKind
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainMap
 import kotlin.math.abs
 import kotlin.math.cos
@@ -21,6 +22,10 @@ internal data class PreviewCamera(
     val targetX: Float = 0f,
     val targetZ: Float = 0f,
     val targetY: Float = 0.31f,
+    /** How far from the island's centre the view may pan: about its half-width. */
+    val bound: Float = 5f,
+    /** The farthest the view may pull back. */
+    val farthest: Float = 18f,
 ) {
     fun toward(target: PreviewCamera, fraction: Float): PreviewCamera {
         fun mix(start: Float, end: Float) = start + (end - start) * fraction
@@ -32,6 +37,8 @@ internal data class PreviewCamera(
             targetX = mix(targetX, target.targetX),
             targetZ = mix(targetZ, target.targetZ),
             targetY = mix(targetY, target.targetY),
+            bound = target.bound,
+            farthest = target.farthest,
         )
     }
 
@@ -44,40 +51,54 @@ internal data class PreviewCamera(
         val right = dx * distance
         val forward = dy * distance
         return copy(
-            targetX = (targetX - right * cos(yaw) - forward * sin(yaw)).coerceIn(-5f, 5f),
-            targetZ = (targetZ + right * sin(yaw) - forward * cos(yaw)).coerceIn(-5f, 5f),
+            targetX = (targetX - right * cos(yaw) - forward * sin(yaw)).coerceIn(-bound, bound),
+            targetZ = (targetZ + right * sin(yaw) - forward * cos(yaw)).coerceIn(-bound, bound),
         )
     }
 
     fun zoom(factor: Float): PreviewCamera =
-        if (factor.isFinite() && factor > 0f) copy(distance = (distance / factor).coerceIn(3f, 18f)) else this
+        if (factor.isFinite() && factor > 0f) copy(distance = (distance / factor).coerceIn(NearestView, farthest)) else this
 }
+
+/** Pan and zoom limits for [terrain]: a larger island may be panned across and seen whole from farther back. */
+internal fun TerrainMap?.viewLimits(): Pair<Float, Float> =
+    if (this != null && grid == TerrainGrid.Large) 10f to 32f else 5f to 18f
 
 internal fun heroCamera(aspect: Float, opening: Boolean, terrain: TerrainMap? = null): PreviewCamera {
     val watershed = terrain?.watershed
-    val camera = if (watershed == null) PreviewCamera() else {
+    val (bound, farthest) = terrain.viewLimits()
+    // A larger island is framed from a little farther back, so it still fills and runs past the frame.
+    val reach = if (bound > 6f) LargeIslandReach else 1f
+    val camera = if (watershed == null) PreviewCamera(bound = bound, farthest = farthest) else {
         val basin = watershed.landmarks.first { it.kind == LandmarkKind.Basin }
         val yaw = when (watershed.landscape) {
             IslandLandscape.Valley -> 0.39f
             IslandLandscape.Tarn -> 0.80f
             IslandLandscape.Marsh -> 0.54f
         }
-        PreviewCamera(yaw = yaw, pitch = 0.80f, distance = 8.8f,
-            targetX = basin.x * CellSize * 0.49f, targetZ = basin.z * CellSize * 0.26f, targetY = 0.28f)
+        PreviewCamera(yaw = yaw, pitch = 0.80f, distance = 8.8f * reach,
+            targetX = basin.x * CellSize * 0.49f, targetZ = basin.z * CellSize * 0.26f, targetY = 0.28f,
+            bound = bound, farthest = farthest)
     }
     val narrow = aspect < 0.83f
-    val distance = camera.distance + if (narrow) ((0.83f - aspect) * 8f).coerceAtMost(3f) else 0f
+    val distance = camera.distance + if (narrow) ((0.83f - aspect) * 8f).coerceAtMost(3f) * reach else 0f
     if (!opening) return camera.copy(distance = distance)
     return if (aspect > 1.3f) {
         // Leave a little water under the tray while keeping the shore inside the opening frame.
-        camera.copy(distance = distance + if (aspect >= 2.0f) 3.4f else if (aspect >= 1.9f) 2.3f else 1.8f,
+        camera.copy(distance = distance + reach * if (aspect >= 2.0f) 3.4f else if (aspect >= 1.9f) 2.3f else 1.8f,
             targetX = camera.targetX - 0.9f * cos(camera.yaw), targetZ = camera.targetZ + 0.9f * sin(camera.yaw))
     } else {
-        val reveal = ((0.90f - aspect) * 9f).coerceIn(0.6f, 4.2f)
+        val reveal = ((0.90f - aspect) * 9f).coerceIn(0.6f, 4.2f) * reach
         camera.copy(distance = distance + reveal, targetX = camera.targetX + 0.60f * sin(camera.yaw),
             targetZ = camera.targetZ + 0.60f * cos(camera.yaw))
     }
 }
+
+/** The nearest the view may come. */
+internal const val NearestView = 3f
+
+/** How much farther back a large island is framed than a classic one. */
+private const val LargeIslandReach = 1.3f
 
 /** Pick an initial viewing angle when a creature is framed. Regular orbit takes over afterward. */
 internal fun creatureViewYaw(terrain: TerrainMap, animal: CreaturePose, camera: PreviewCamera): Float {

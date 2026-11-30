@@ -12,16 +12,14 @@ import id.branchworld.renderer.geometry.meadowBlades
 import id.branchworld.renderer.geometry.weatheredStones
 import id.branchworld.simulation.terrain.Biome
 import id.branchworld.simulation.terrain.TerrainMap
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
 
 /** Small decorative forms use only the recorded geography and never affect creature paths. */
 internal fun Scene.addLandscapeDetails(terrain: TerrainMap, wind: MeadowWind): Mesh<*> {
     addColorMesh("Weathered stone and meadow flowers") {
         generate {
             addSurface(terrain.weatheredStones())
-            for (z in MinCell..MaxCell) {
-                for (x in MinCell..MaxCell) {
+            for (z in terrain.grid.min..terrain.grid.max) {
+                for (x in terrain.grid.min..terrain.grid.max) {
                     val cell = terrain.cellAt(x, z) ?: continue
                     val pattern = ((x * 107 xor z * 61) * 31) and 127
                     if (cell.biome != Biome.Meadow || !cell.walkable || pattern > 10) continue

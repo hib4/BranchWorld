@@ -41,7 +41,7 @@ class DesktopEmberUiTest {
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Ember Season").fetchSemanticsNodes().isNotEmpty() }
         // Chapter III is the last card on the shelf.
         onAllNodesWithText("Begin").fetchSemanticsNodes().size.let { count -> onAllNodesWithText("Begin")[count - 1].performScrollToAndClick() }
-        waitUntil(timeoutMillis = 10_000) { viewport?.poses?.value?.fire != null }
+        waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() && viewport?.poses?.value?.fire != null }
         val world = checkNotNull(viewport)
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
         tap("Play")
@@ -77,7 +77,7 @@ class DesktopEmberUiTest {
         tap("Stories")
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Ember Season").fetchSemanticsNodes().isNotEmpty() }
         onAllNodesWithText("Begin").fetchSemanticsNodes().size.let { count -> onAllNodesWithText("Begin")[count - 1].performScrollToAndClick() }
-        waitUntil(timeoutMillis = 10_000) { viewport?.poses?.value?.fire != null }
+        waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() && viewport?.poses?.value?.fire != null }
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithContentDescription("Play").fetchSemanticsNodes().isNotEmpty() ||
             onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
         tap("Play")

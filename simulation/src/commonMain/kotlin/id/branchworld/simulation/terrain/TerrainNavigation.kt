@@ -2,14 +2,12 @@ package id.branchworld.simulation.terrain
 
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.SplitMix64
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.Size
-import id.branchworld.simulation.terrain.TerrainMap.Companion.cellIndex
 import kotlin.math.abs
 
 class TerrainNavigation(val terrain: TerrainMap) {
+    private val grid = terrain.grid
     private val component = largestComponent()
-    private val componentOrder = IntArray(Size * Size) { -1 }.apply {
+    private val componentOrder = IntArray(grid.area) { -1 }.apply {
         component.forEachIndexed { order, index -> this[index] = order }
     }
     val spawn = component.minBy { index -> cell(index).let { abs(it.x) + abs(it.z) } }.let(::cell)
@@ -19,24 +17,24 @@ class TerrainNavigation(val terrain: TerrainMap) {
     fun reachableCells(): List<GridCell> = component.map(::cell)
 
     fun adjacent(cell: GridCell): List<GridCell> = buildList {
-        neighbors(cellIndex(cell.x, cell.z)) { add(this@TerrainNavigation.cell(it)) }
+        neighbors(grid.cellIndex(cell.x, cell.z)) { add(this@TerrainNavigation.cell(it)) }
     }
 
     fun contains(cell: GridCell): Boolean =
-        TerrainMap.containsCell(cell.x, cell.z) && componentOrder[cellIndex(cell.x, cell.z)] >= 0
+        grid.contains(cell.x, cell.z) && componentOrder[grid.cellIndex(cell.x, cell.z)] >= 0
 
     fun pickDestination(random: SplitMix64, current: GridCell): GridCell {
         if (component.size < 2) return current
-        val currentIndex = componentOrder[cellIndex(current.x, current.z)]
+        val currentIndex = componentOrder[grid.cellIndex(current.x, current.z)]
         val draw = random.nextBounded(component.size - 1)
         return cell(component[if (draw < currentIndex) draw else draw + 1])
     }
 
     fun distancesTo(target: GridCell): IntArray {
         require(contains(target))
-        val distances = IntArray(Size * Size) { -1 }
+        val distances = IntArray(grid.area) { -1 }
         val queue = IntArray(distances.size)
-        val targetIndex = cellIndex(target.x, target.z)
+        val targetIndex = grid.cellIndex(target.x, target.z)
         queue[0] = targetIndex
         distances[targetIndex] = 0
         var read = 0
@@ -56,9 +54,9 @@ class TerrainNavigation(val terrain: TerrainMap) {
     /** Like [distancesTo], but cells in [blocked] (cell indices) are never entered unless they are the target. */
     fun distancesAvoiding(target: GridCell, blocked: Set<Int>): IntArray {
         require(contains(target))
-        val distances = IntArray(Size * Size) { -1 }
+        val distances = IntArray(grid.area) { -1 }
         val queue = IntArray(distances.size)
-        val targetIndex = cellIndex(target.x, target.z)
+        val targetIndex = grid.cellIndex(target.x, target.z)
         queue[0] = targetIndex
         distances[targetIndex] = 0
         var read = 0
@@ -76,7 +74,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
     }
 
     fun step(from: GridCell, distances: IntArray): GridCell {
-        val index = cellIndex(from.x, from.z)
+        val index = grid.cellIndex(from.x, from.z)
         val distance = distances[index]
         if (distance == 0) return from
         check(distance > 0) { "Destination is disconnected from the actor" }
@@ -103,7 +101,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
     }
 
     private fun largestComponent(): IntArray {
-        val visited = BooleanArray(Size * Size)
+        val visited = BooleanArray(grid.area)
         val queue = IntArray(visited.size)
         var largest = IntArray(0)
         for (start in visited.indices) {
@@ -132,7 +130,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
      * A diagonal is open only when both orthogonal two-step paths around it are, so nothing cuts a corner of water or cliff.
      */
     fun adjacent8(cell: GridCell): List<GridCell> = buildList {
-        neighbors8(cellIndex(cell.x, cell.z)) { next, _ -> add(this@TerrainNavigation.cell(next)) }
+        neighbors8(grid.cellIndex(cell.x, cell.z)) { next, _ -> add(this@TerrainNavigation.cell(next)) }
     }
 
     /** Whether one rules-v12 step leads from [from] to the neighbouring [to]. */
@@ -147,7 +145,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
     /** Octile path costs (10 per orthogonal step, 14 per diagonal) from every cell to [target]; -1 where unreachable. */
     fun octileDistancesTo(target: GridCell): IntArray {
         require(contains(target))
-        val distances = IntArray(Size * Size) { -1 }
+        val distances = IntArray(grid.area) { -1 }
         val settled = BooleanArray(distances.size)
         // A binary heap of (cost << 16 | index): integer, ordered and identical on every target.
         var heap = LongArray(256)
@@ -178,7 +176,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
             }
             return top
         }
-        val start = cellIndex(target.x, target.z)
+        val start = grid.cellIndex(target.x, target.z)
         distances[start] = 0
         push(start.toLong())
         while (size > 0) {
@@ -200,7 +198,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
 
     /** One rules-v12 step down an octile field: the first neighbour, in fixed order, on a shortest path. */
     fun stepOctile(from: GridCell, distances: IntArray): GridCell {
-        val index = cellIndex(from.x, from.z)
+        val index = grid.cellIndex(from.x, from.z)
         val distance = distances[index]
         if (distance <= 0) return from
         neighbors8(index) { next, step ->
@@ -214,26 +212,26 @@ class TerrainNavigation(val terrain: TerrainMap) {
             terrain.canStep(x, z, x, z + dz) && terrain.canStep(x, z + dz, x + dx, z + dz)
 
     private inline fun neighbors8(index: Int, visit: (next: Int, cost: Int) -> Unit) {
-        val x = MinCell + index % Size
-        val z = MinCell + index / Size
+        val x = grid.min + index % grid.size
+        val z = grid.min + index / grid.size
         neighbors(index) { visit(it, OrthogonalCost) }
-        if (diagonalOpen(x, z, -1, -1)) visit(index - Size - 1, DiagonalCost)
-        if (diagonalOpen(x, z, 1, -1)) visit(index - Size + 1, DiagonalCost)
-        if (diagonalOpen(x, z, -1, 1)) visit(index + Size - 1, DiagonalCost)
-        if (diagonalOpen(x, z, 1, 1)) visit(index + Size + 1, DiagonalCost)
+        if (diagonalOpen(x, z, -1, -1)) visit(index - grid.size - 1, DiagonalCost)
+        if (diagonalOpen(x, z, 1, -1)) visit(index - grid.size + 1, DiagonalCost)
+        if (diagonalOpen(x, z, -1, 1)) visit(index + grid.size - 1, DiagonalCost)
+        if (diagonalOpen(x, z, 1, 1)) visit(index + grid.size + 1, DiagonalCost)
     }
 
     // The fixed west/east/north/south order resolves equal-length movement paths.
     private inline fun neighbors(index: Int, visit: (Int) -> Unit) {
-        val x = MinCell + index % Size
-        val z = MinCell + index / Size
+        val x = grid.min + index % grid.size
+        val z = grid.min + index / grid.size
         if (terrain.canStep(x, z, x - 1, z)) visit(index - 1)
         if (terrain.canStep(x, z, x + 1, z)) visit(index + 1)
-        if (terrain.canStep(x, z, x, z - 1)) visit(index - Size)
-        if (terrain.canStep(x, z, x, z + 1)) visit(index + Size)
+        if (terrain.canStep(x, z, x, z - 1)) visit(index - grid.size)
+        if (terrain.canStep(x, z, x, z + 1)) visit(index + grid.size)
     }
 
-    private fun cell(index: Int) = GridCell(MinCell + index % Size, MinCell + index / Size)
+    private fun cell(index: Int) = GridCell(grid.min + index % grid.size, grid.min + index / grid.size)
 
     companion object {
         const val OrthogonalCost = 10

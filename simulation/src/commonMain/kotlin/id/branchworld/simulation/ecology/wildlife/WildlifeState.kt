@@ -11,9 +11,11 @@ import id.branchworld.simulation.ecology.MaturityTicks
 import id.branchworld.simulation.ecology.MaxPerSpecies
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.simulation.ecology.life.LifeLimits
 import id.branchworld.simulation.ecology.life.lifeLimit
 import id.branchworld.simulation.ecology.life.prey
 import id.branchworld.simulation.ecology.settlement.record
+import id.branchworld.simulation.terrain.TerrainGrid
 import kotlinx.serialization.Serializable
 
 private const val RecentWildlifeEvents = 32
@@ -80,8 +82,9 @@ data class WildlifeHistory(
 
 internal const val WildlifeFounderCount = 9
 
-internal fun Species.populationLimit(rulesVersion: Int = WildlifeRulesVersion) = if (rulesVersion >= LifeRulesVersion) {
-    lifeLimit()
+internal fun Species.populationLimit(rulesVersion: Int = WildlifeRulesVersion, grid: TerrainGrid = TerrainGrid.Classic) =
+    if (rulesVersion >= LifeRulesVersion) {
+    LifeLimits.of(grid).of(this)
 } else if (this == Species.Wolf) 0 else if (rulesVersion >= FireRulesVersion) {
     // Rules v11: renewed ground after fire can carry larger herds, warrens and packs.
     when (this) {

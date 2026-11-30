@@ -73,9 +73,9 @@ import id.branchworld.simulation.core.RangeRulesVersion
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.ecology.environment.ShapeBlock
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.settlement.SettlementTurn
 import id.branchworld.simulation.projection.GroundPoint
+import id.branchworld.simulation.terrain.TerrainGrid
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -102,7 +102,7 @@ internal fun ShapeControls(
     }
     var breakRegion by remember(island, timeline.branchId) {
         mutableIntStateOf(pending?.takeIf { it.kind == Intervention.Firebreak }?.region
-            ?: island.clock.state.settlements?.sites?.firstOrNull()?.center?.region() ?: groveRegion)
+            ?: island.clock.state.settlements?.sites?.firstOrNull()?.center?.let(TerrainGrid.Classic::region) ?: groveRegion)
     }
     val hollowmere = island.chapter == Chapter.FadingGrove
     val ember = island.chapter == Chapter.EmberSeason

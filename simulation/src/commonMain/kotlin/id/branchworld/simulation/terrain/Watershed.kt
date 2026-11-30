@@ -19,6 +19,7 @@ data class WaterCell(
 
 /** Static drainage and access data. Seasonal recharge belongs to each history. */
 class Watershed internal constructor(
+    private val grid: TerrainGrid,
     val landscape: IslandLandscape,
     private val water: Array<WaterCell?>,
     private val drainage: IntArray,
@@ -29,10 +30,10 @@ class Watershed internal constructor(
     val landmarks: List<TerrainLandmark> = landmarks.toList()
 
     fun waterAt(x: Int, z: Int): WaterCell? =
-        if (TerrainMap.containsCell(x, z)) water[TerrainMap.cellIndex(x, z)] else null
+        if (grid.contains(x, z)) water[grid.cellIndex(x, z)] else null
 
     /** 0 for freely draining uplands, up to 12 for buffered floodplain soil. */
-    internal fun retentionAt(x: Int, z: Int): Int = drainage[TerrainMap.cellIndex(x, z)]
+    internal fun retentionAt(x: Int, z: Int): Int = drainage[grid.cellIndex(x, z)]
 
     internal fun writeDigest(writer: Fnv64) = with(writer) {
         addInt(landscape.id)

@@ -15,12 +15,12 @@ import id.branchworld.renderer.geometry.ElevationScale
 import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.SeaLevel
 import id.branchworld.renderer.geometry.SurfaceMesh
+import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.seaSurface
 import id.branchworld.renderer.geometry.terrainChunks
 import id.branchworld.simulation.terrain.Biome
+import id.branchworld.simulation.terrain.TerrainGrid
 import id.branchworld.simulation.terrain.TerrainMap
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
 import kotlin.math.max
 import id.branchworld.renderer.geometry.cellPosition as GeometryCell
 import id.branchworld.renderer.geometry.facets as geometryFacets
@@ -34,16 +34,22 @@ internal data class TerrainFacet(val a: Vec3f, val b: Vec3f, val c: Vec3f, val b
 }
 
 /** The shared terrain triangles as engine vectors, for overlays drawn over the ground. */
-internal fun TerrainMap.facets(chunkX: Int, chunkZ: Int): List<TerrainFacet> =
-    geometryFacets(chunkX, chunkZ).map { TerrainFacet(it.a.vec(), it.b.vec(), it.c.vec(), it.biome) }
+internal fun TerrainMap.facets(chunkX: Int, chunkZ: Int, size: Int = ChunkSize): List<TerrainFacet> =
+    geometryFacets(chunkX, chunkZ, size).map { TerrainFacet(it.a.vec(), it.b.vec(), it.c.vec(), it.biome) }
 
 private fun Point3.vec() = Vec3f(x, y, z)
 
-/** The painted land and the sea, built from the shared geometry every renderer backend draws. */
+/** The painted land, the archipelago and the sea, built from the shared geometry every renderer backend draws. */
 internal fun Scene.addIsland(terrain: TerrainMap, water: CoastalWater, groundShader: KslBlinnPhongShader) {
     for (chunk in terrain.terrainChunks()) {
         addColorMesh("Terrain ${chunk.chunkX},${chunk.chunkZ}") {
             generate { addSurface(chunk.mesh) }
+            shader = groundShader
+        }
+    }
+    for ((index, islet) in terrain.archipelago().land.withIndex()) {
+        addColorMesh("Islet $index") {
+            generate { addSurface(islet) }
             shader = groundShader
         }
     }
@@ -68,15 +74,18 @@ internal fun MeshBuilder<*>.addSurface(mesh: SurfaceMesh) {
 
 internal fun Scene.addRegionHighlight(terrain: TerrainMap, region: Int, rain: Boolean = false, subtle: Boolean = false) =
     addColorMesh("Intervention preview") {
-        val x0 = MinCell + region % 4 * ChunkSize
-        val z0 = MinCell + region / 4 * ChunkSize
+        val grid = terrain.grid
+        // A region spans a quarter of the island's width; the highlight adds a two-cell margin, as rain does.
+        val span = grid.regionSize
+        val x0 = grid.min + region % TerrainGrid.RegionsAcross * span
+        val z0 = grid.min + region / TerrainGrid.RegionsAcross * span
         generate {
             if (rain) {
-                for (z in maxOf(MinCell, z0 - 2)..minOf(MaxCell, z0 + 17)) {
-                    for (x in maxOf(MinCell, x0 - 2)..minOf(MaxCell, x0 + 17)) {
+                for (z in maxOf(grid.min, z0 - 2)..minOf(grid.max, z0 + span + 1)) {
+                    for (x in maxOf(grid.min, x0 - 2)..minOf(grid.max, x0 + span + 1)) {
                         val cell = checkNotNull(terrain.cellAt(x, z))
                         if (cell.biome == Biome.Water) continue
-                        val edge = x == x0 - 2 || x == x0 + 17 || z == z0 - 2 || z == z0 + 17
+                        val edge = x == x0 - 2 || x == x0 + span + 1 || z == z0 - 2 || z == z0 + span + 1
                         color = Color(0.48f, 0.87f, 0.88f, if (edge) 0.28f else 0.11f)
                         fun point(cx: Int, cz: Int) = vertex(
                             Vec3f(cx * CellSize, max(terrain.cornerElevation(cx, cz) * ElevationScale, SeaLevel) + 0.016f,
@@ -91,11 +100,11 @@ internal fun Scene.addRegionHighlight(terrain: TerrainMap, region: Int, rain: Bo
                     }
                 }
             } else {
-                terrain.facets(x0, z0).forEach { face ->
+                terrain.facets(x0, z0, span).forEach { face ->
                     val centerX = (face.a.x + face.b.x + face.c.x) / 3f
                     val centerZ = (face.a.z + face.b.z + face.c.z) / 3f
-                    val edge = centerX < (x0 + 1) * CellSize || centerX > (x0 + 15) * CellSize ||
-                        centerZ < (z0 + 1) * CellSize || centerZ > (z0 + 15) * CellSize
+                    val edge = centerX < (x0 + 1) * CellSize || centerX > (x0 + span - 1) * CellSize ||
+                        centerZ < (z0 + 1) * CellSize || centerZ > (z0 + span - 1) * CellSize
                     color = if (subtle) Color(0.95f, 0.83f, 0.44f, if (edge) 0.27f else 0.085f)
                         else Color(1f, 0.80f, 0.29f, if (edge) 0.58f else 0.15f)
                     val normal = face.normal()

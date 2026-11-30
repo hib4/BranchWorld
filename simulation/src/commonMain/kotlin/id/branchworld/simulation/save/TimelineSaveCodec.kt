@@ -10,6 +10,8 @@ import id.branchworld.simulation.command.living
 import id.branchworld.simulation.core.CivilizationRulesVersion
 import id.branchworld.simulation.core.EnvironmentalRulesVersion
 import id.branchworld.simulation.core.FireRulesVersion
+import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.LifeRulesVersion
 import id.branchworld.simulation.core.RangeRulesVersion
 import id.branchworld.simulation.core.ShapingRulesVersion
@@ -45,6 +47,7 @@ data class RestoredTimeline(val terrain: TerrainMap, val timeline: Timeline, val
 
 object TimelineSaveCodec {
     const val MaxBytes = 16 * 1024 * 1024
+    private const val LargeLifeSchema = 11
     private const val LifeSchema = 10
     private const val FireSchema = 9
     private const val RangeSchema = 8
@@ -72,6 +75,7 @@ object TimelineSaveCodec {
         val rules = root.rulesVersion
         val worldgen = root.terrain.key.worldgenVersion
         val schema = when (rules) {
+            LargeLifeRulesVersion -> LargeLifeSchema
             LifeRulesVersion -> LifeSchema
             FireRulesVersion -> FireSchema
             RangeRulesVersion -> RangeSchema
@@ -98,7 +102,7 @@ object TimelineSaveCodec {
                 val checkpoint = Timeline.root(engine.state, engine.pendingCommands())
                 return RestoredTimeline(terrain, Timeline.restore(terrain, checkpoint))
             }
-            2, CivilizationSchema, WatershedSchema, WildlifeSchema, ShapingSchema, VillageSchema, RangeSchema, FireSchema, LifeSchema -> Unit
+            2, CivilizationSchema, WatershedSchema, WildlifeSchema, ShapingSchema, VillageSchema, RangeSchema, FireSchema, LifeSchema, LargeLifeSchema -> Unit
             else -> throw IncompatibleSave()
         }
         val rules = version(header["rulesVersion"]?.jsonPrimitive?.intOrNull)
@@ -125,6 +129,7 @@ object TimelineSaveCodec {
         RangeSchema -> worldgen == WatershedWorldgenVersion && rules == RangeRulesVersion
         FireSchema -> worldgen == WatershedWorldgenVersion && rules == FireRulesVersion
         LifeSchema -> worldgen == WatershedWorldgenVersion && rules == LifeRulesVersion
+        LargeLifeSchema -> worldgen == LargeWatershedWorldgenVersion && rules == LargeLifeRulesVersion
         WildlifeSchema -> worldgen == WatershedWorldgenVersion && rules == WildlifeRulesVersion
         else -> false
     }

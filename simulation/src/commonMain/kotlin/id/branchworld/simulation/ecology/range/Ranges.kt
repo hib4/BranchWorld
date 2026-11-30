@@ -3,7 +3,6 @@ package id.branchworld.simulation.ecology.range
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.IslandEcology
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.settlement.SettlementWorld
 import id.branchworld.simulation.terrain.LandmarkKind
 import kotlin.math.abs
@@ -19,10 +18,11 @@ internal const val DisturbanceRadius = 1
  * runs around the water through whatever land joins them: the crossing.
  */
 internal class SeasonalRanges(private val island: IslandEcology, springs: List<GridCell>, patches: List<ForagePatch>) {
+    val grid = island.grid
     val dry: GridCell = run {
         val basin = island.terrain.watershed?.landmarks?.firstOrNull { it.kind == LandmarkKind.Basin }
             ?.let { GridCell(it.x, it.z) } ?: island.navigation.spawn
-        springs.minWith(compareBy<GridCell> { spacing(it, basin) }.thenBy(::cellId))
+        springs.minWith(compareBy<GridCell> { spacing(it, basin) }.thenBy(grid::cellId))
     }
 
     val wet: GridCell = run {
@@ -30,8 +30,8 @@ internal class SeasonalRanges(private val island: IslandEcology, springs: List<G
         // The richest pasture a long walk from the dry-season water: lush in the rains, too far to graze in the dry.
         fun richness(cell: GridCell) = patches.sumOf { if (spacing(it.cell, cell) <= PastureRadius) it.capacity else 0 }
         patches.asSequence().map { it.cell }
-            .filter { fromDry[cellId(it)] >= MinimumRouteSteps }
-            .maxWithOrNull(compareBy<GridCell> { richness(it) }.thenBy { fromDry[cellId(it)] }.thenByDescending(::cellId))
+            .filter { fromDry[grid.cellId(it)] >= MinimumRouteSteps }
+            .maxWithOrNull(compareBy<GridCell> { richness(it) }.thenBy { fromDry[grid.cellId(it)] }.thenByDescending(grid::cellId))
             ?: patches.maxWith(compareBy<ForagePatch> { fromDry[it.id] }.thenByDescending { it.id }).cell
     }
 
@@ -46,11 +46,11 @@ internal class SeasonalRanges(private val island: IslandEcology, springs: List<G
         }
     }
 
-    private val routeCells = route.mapTo(HashSet()) { cellId(it) }
+    private val routeCells = route.mapTo(HashSet()) { grid.cellId(it) }
 
     fun anchor(bound: Int): GridCell = if (bound == 1) wet else dry
 
-    fun onRoute(cell: GridCell) = cellId(cell) in routeCells
+    fun onRoute(cell: GridCell) = grid.cellId(cell) in routeCells
 
     fun calving(cell: GridCell) = spacing(cell, wet) <= CalvingRadius
 
@@ -70,7 +70,7 @@ internal class SeasonalRanges(private val island: IslandEcology, springs: List<G
             if (avoiding.size >= 48) avoiding.remove(avoiding.keys.first())
             island.navigation.distancesAvoiding(goal, disturbed)
         }
-        return field.takeIf { it[cellId(from)] >= 0 }
+        return field.takeIf { it[grid.cellId(from)] >= 0 }
     }
 
     private fun spacing(a: GridCell, b: GridCell) = abs(a.x - b.x) + abs(a.z - b.z)
@@ -85,7 +85,7 @@ internal fun SettlementWorld.disturbedCells(island: IslandEcology): Set<Int> {
         for (source in sources) for (dz in -DisturbanceRadius..DisturbanceRadius) for (dx in -DisturbanceRadius..DisturbanceRadius) {
             if (abs(dx) + abs(dz) > DisturbanceRadius) continue
             val cell = GridCell(source.x + dx, source.z + dz)
-            if (island.navigation.contains(cell)) add(cellId(cell))
+            if (island.navigation.contains(cell)) add(island.grid.cellId(cell))
         }
     }
 }

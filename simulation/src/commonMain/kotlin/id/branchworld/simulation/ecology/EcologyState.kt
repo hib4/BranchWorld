@@ -6,6 +6,8 @@ import id.branchworld.simulation.core.EcologyRulesVersion
 import id.branchworld.simulation.core.EnvironmentalRulesVersion
 import id.branchworld.simulation.core.FireRulesVersion
 import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.core.LargeLifeRulesVersion
+import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.LifeRulesVersion
 import id.branchworld.simulation.core.RangeRulesVersion
 import id.branchworld.simulation.core.ShapingRulesVersion
@@ -130,7 +132,8 @@ data class EcologyState(
     val life: LifeState? = null,
 ) {
     val rulesVersion: Int get() = when {
-        life != null -> LifeRulesVersion
+        // Rules v13 is the living sandbox on a world generator 3 island; its state has the same sections as v12.
+        life != null -> if (terrain.key.worldgenVersion >= LargeWatershedWorldgenVersion) LargeLifeRulesVersion else LifeRulesVersion
         fire != null -> FireRulesVersion
         habitat != null -> RangeRulesVersion
         settlements?.village != null -> VillageRulesVersion

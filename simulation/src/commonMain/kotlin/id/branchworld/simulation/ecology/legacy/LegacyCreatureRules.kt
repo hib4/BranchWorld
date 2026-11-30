@@ -17,7 +17,6 @@ import id.branchworld.simulation.ecology.MaxPerSpecies
 import id.branchworld.simulation.ecology.MaxReserve
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.legacy.LegacyCreatureRules
 import id.branchworld.simulation.ecology.wildlife.SurvivalTicks
 import id.branchworld.simulation.ecology.wildlife.later
@@ -28,6 +27,7 @@ import id.branchworld.simulation.terrain.TerrainMap
  * species breed every 120 ticks while the island has room. Later rules keep these histories replaying exactly.
  */
 internal class LegacyCreatureRules(private val island: IslandEcology) {
+    private val grid = island.grid
     fun advance(
         previous: EcologyState,
         tick: Long,
@@ -130,7 +130,7 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
         if (wants(Need.Rest, animal.energy, 300, 850)) rest()?.let { return it }
         if (prior?.need == Need.Roam && prior.cell != animal.cell) return prior
         val distance = island.terrainDistance(animal.cell)
-        val choices = island.roamCells(animal.species).filter { distance[cellId(it)] in 1..radius }
+        val choices = island.roamCells(animal.species).filter { distance[grid.cellId(it)] in 1..radius }
         val target = if (choices.isEmpty()) {
             island.navigation.pickDestination(random, animal.cell)
         } else {
@@ -160,8 +160,8 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
         for (patch in patches) {
             if (patch.biomass < Bite || (rabbit && patch.kind != ForageKind.Meadow)) continue
             val steps = distance[patch.id]
-            val outsideRange = if (steps > radius) TerrainMap.Size * TerrainMap.Size * 2 else 0
-            val nonpreferred = if (!rabbit && patch.kind == ForageKind.Meadow) TerrainMap.Size * TerrainMap.Size else 0
+            val outsideRange = if (steps > radius) ClassicArea * 2 else 0
+            val nonpreferred = if (!rabbit && patch.kind == ForageKind.Meadow) ClassicArea else 0
             val score = outsideRange + nonpreferred + steps
             if (score < bestScore) {
                 best = patch
@@ -199,7 +199,7 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
             val adjacent = island.navigation.adjacent(first.cell).firstOrNull { it !in occupied } ?: continue
             val distance = island.terrainDistance(first.cell)
             val secondIndex = adults.firstOrNull {
-                it > firstIndex && distance[cellId(animals[it].cell)] in 0..6
+                it > firstIndex && distance[grid.cellId(animals[it].cell)] in 0..6
             } ?: continue
             for (index in listOf(firstIndex, secondIndex)) {
                 val parent = animals[index]
@@ -220,5 +220,8 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
 
     private companion object {
         const val Bite = 10
+
+        /** Pre-v12 rules always run on the classic 64-cell island; their scores keep its area as "out of reach". */
+        const val ClassicArea = 64 * 64
     }
 }

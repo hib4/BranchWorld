@@ -55,7 +55,6 @@ import id.branchworld.game.ui.world.inspector.WorldInspector
 import id.branchworld.game.ui.world.timeline.TimelineControls
 import id.branchworld.simulation.core.ShapingRulesVersion
 import id.branchworld.simulation.ecology.chapters.Chapter
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.projection.WorldCamera
 import kotlinx.coroutines.CoroutineScope

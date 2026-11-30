@@ -1,20 +1,23 @@
 package id.branchworld.simulation.terrain
 
+import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.mix64
 import id.branchworld.simulation.terrain.IslandGenerator.coordinateHash
 import id.branchworld.simulation.terrain.IslandGenerator.noise
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCorner
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.Size
-import id.branchworld.simulation.terrain.TerrainMap.Companion.cellIndex
-import id.branchworld.simulation.terrain.TerrainMap.Companion.containsCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.cornerIndex
 import kotlin.math.abs
 
-/** Integer height fields, drainage, and habitat placement for version 2. */
-internal object WatershedGenerator {
-    fun generate(key: TerrainKey): TerrainMap {
+/**
+ * Integer height fields, drainage, and habitat placement for versions 2 and 3. Version 3 lays the same three landscapes
+ * out on a grid twice as wide: every position, radius and route length is multiplied by [k], and slopes are divided by
+ * it, so the island keeps its form and heights over four times the land. At `k = 1` every expression is exactly the
+ * version 2 arithmetic.
+ */
+internal class WatershedGenerator private constructor(private val grid: TerrainGrid) {
+    /** How many cells of this grid span one cell of the classic island: 1 for worldgen 2, 2 for worldgen 3. */
+    private val k = grid.size / TerrainGrid.Classic.size
+    private val area = grid.area
+
+    private fun island(key: TerrainKey): TerrainMap {
         val landscape = IslandLandscape.entries[((key.seed % 3 + 3) % 3).toInt()]
         val seed = mix64(key.seed.toULong())
         for (attempt in 0uL..2uL) {
@@ -33,13 +36,13 @@ internal object WatershedGenerator {
         reliefVariation: Boolean,
     ): TerrainMap? {
         val relief = Relief(landscape, if (reliefVariation) seed else 0uL)
-        val corners = IntArray((Size + 1) * (Size + 1))
-        for (z in MinCell..MaxCorner) for (x in MinCell..MaxCorner) {
-            corners[cornerIndex(x, z)] = relief.height(x, z)
+        val corners = IntArray((grid.size + 1) * (grid.size + 1))
+        for (z in grid.min..grid.maxCorner) for (x in grid.min..grid.maxCorner) {
+            corners[grid.cornerIndex(x, z)] = relief.height(x, z)
         }
-        val heights = IntArray(Area) { centerHeight(corners, x(it), z(it)) }
+        val heights = IntArray(area) { centerHeight(corners, x(it), z(it)) }
         val downstream = drainage(heights)
-        val head = cellIndex(relief.guide(HeadZ), HeadZ)
+        val head = grid.cellIndex(relief.guide(HeadZ * k), HeadZ * k)
         if (heights[head] < 12) return null
         val route = buildList {
             var index = head
@@ -49,7 +52,7 @@ internal object WatershedGenerator {
             }
             add(index)
         }
-        if (route.size < 24 || heights[route.last()] > 0) return null
+        if (route.size < 24 * k || heights[route.last()] > 0) return null
 
         val basin = when (landscape) {
             IslandLandscape.Valley -> route.size * 42 / 100
@@ -58,7 +61,7 @@ internal object WatershedGenerator {
         }
         val surfaces = IntArray(route.size)
         for ((order, index) in route.withIndex()) {
-            val bedGrade = minOf(heights[index], (route.lastIndex - order) * 2)
+            val bedGrade = minOf(heights[index], (route.lastIndex - order) * 2 / k)
             val spill = if (order == 0) bedGrade else minOf(surfaces[order - 1], bedGrade)
             surfaces[order] = if (order == route.lastIndex) 0 else spill.coerceAtLeast(2)
         }
@@ -66,16 +69,16 @@ internal object WatershedGenerator {
             IslandLandscape.Valley -> 3
             IslandLandscape.Tarn -> 6
             IslandLandscape.Marsh -> 7
-        }
+        } * k
         val basinFirst = (basin - basinRadius).coerceAtLeast(2)
-        val basinLast = (basin + basinRadius).coerceAtMost(route.lastIndex - 3)
+        val basinLast = (basin + basinRadius).coerceAtMost(route.lastIndex - 3 * k)
         for (order in basinFirst..basinLast) surfaces[order] = surfaces[basinLast]
         for (order in basinFirst - 1 downTo 0) {
             surfaces[order] = minOf(surfaces[order], surfaces[order + 1] + 3)
         }
 
-        val water = arrayOfNulls<WaterCell>(Area)
-        val retention = IntArray(Area)
+        val water = arrayOfNulls<WaterCell>(area)
+        val retention = IntArray(area)
         val bed = corners.copyOf()
         val carved = BooleanArray(bed.size)
         val territory = channelTerritory(route)
@@ -84,7 +87,7 @@ internal object WatershedGenerator {
             val cz = z(index)
             val owner = territory.owner[index]
             val distance = territory.distance[index]
-            retention[index] = (12 - 2 * distance).coerceAtLeast(0)
+            retention[index] = (12 - 2 * distance / k).coerceAtLeast(0)
             if (heights[index] <= 0 || owner == route.lastIndex) continue
             val kind = when {
                 landscape == IslandLandscape.Marsh && owner >= basinFirst -> WaterKind.Marsh
@@ -92,7 +95,7 @@ internal object WatershedGenerator {
                 else -> WaterKind.Stream
             }
             val width = channelWidth(landscape, kind, owner, basin, basinRadius, route.lastIndex)
-            val jaggedness = noise(seed xor BankSalt, cx, cz, 4) / 57
+            val jaggedness = noise(seed xor BankSalt, cx, cz, 4 * k) / 57
             if (distance > (width + jaggedness).coerceAtLeast(1)) continue
             val next = if (distance == 0) route[owner + 1] else territory.parent[index]
             val surface = if (distance == 0) surfaces[owner] else water[next]?.surfaceTwice ?: continue
@@ -104,27 +107,27 @@ internal object WatershedGenerator {
             }
             water[index] = WaterCell(kind, surface, x(next), z(next))
             for (dz in 0..1) for (dx in 0..1) {
-                val corner = cornerIndex(cx + dx, cz + dz)
+                val corner = grid.cornerIndex(cx + dx, cz + dz)
                 bed[corner] = minOf(bed[corner], (surface - depth) / 2)
                 carved[corner] = true
             }
         }
         softenBanks(bed, carved)
 
-        val cells = Array(Area) { index ->
+        val cells = Array(area) { index ->
             val x = x(index)
             val z = z(index)
-            val a = bed[cornerIndex(x, z)]
-            val b = bed[cornerIndex(x + 1, z)]
-            val c = bed[cornerIndex(x, z + 1)]
-            val d = bed[cornerIndex(x + 1, z + 1)]
+            val a = bed[grid.cornerIndex(x, z)]
+            val b = bed[grid.cornerIndex(x + 1, z)]
+            val c = bed[grid.cornerIndex(x, z + 1)]
+            val d = bed[grid.cornerIndex(x + 1, z + 1)]
             val low = minOf(a, b, c, d)
             val high = maxOf(a, b, c, d)
             val center = a + d
-            val temperature = (216 - maxOf(center, 0) * 2 - abs(z) +
-                noise(seed xor TemperatureSalt, x, z, 16) / 6).coerceIn(0, 255)
+            val temperature = (216 - maxOf(center, 0) * 2 - abs(z) / k +
+                noise(seed xor TemperatureSalt, x, z, 16 * k) / 6).coerceIn(0, 255)
             val moisture = (105 + retention[index] * 5 - maxOf(center, 0) / 5 +
-                noise(seed xor ForestSalt, x, z, 8) / 4).coerceIn(0, 255)
+                noise(seed xor ForestSalt, x, z, 8 * k) / 4).coerceIn(0, 255)
             val biome = when {
                 water[index] != null -> Biome.Wetland
                 high <= 0 -> Biome.Water
@@ -139,50 +142,63 @@ internal object WatershedGenerator {
                 water[index] == null && low > 0 && high - low <= 8)
         }
         val props = placeProps(seed, cells, retention)
-        val provisional = TerrainMap(key, bed, cells, props)
+        val provisional = TerrainMap(key, grid, bed, cells, props)
         if (cells.none(TerrainCell::walkable)) return null
         val reachable = TerrainNavigation(provisional).reachableCells()
-        if (reachable.size < 350 || reachable.count { provisional.cellAt(it.x, it.z)?.biome == Biome.Meadow } < 75 ||
-            reachable.count { provisional.cellAt(it.x, it.z)?.biome == Biome.PineForest } < 55) return null
+        val land = k * k
+        if (reachable.size < 350 * land || reachable.count { provisional.cellAt(it.x, it.z)?.biome == Biome.Meadow } < 75 * land ||
+            reachable.count { provisional.cellAt(it.x, it.z)?.biome == Biome.PineForest } < 55 * land) return null
 
         val bankCandidates = reachable.filter {
             val cell = checkNotNull(provisional.cellAt(it.x, it.z))
-            cell.biome in BankBiomes && neighbors(cellIndex(it.x, it.z)).any { next -> water[next] != null }
+            cell.biome in BankBiomes && neighbors(grid.cellIndex(it.x, it.z)).any { next -> water[next] != null }
         }
         val basinCell = route[basin]
         val first = bankCandidates.filter { bank ->
-            reachable.count { abs(bank.x - it.x) + abs(bank.z - it.z) <= 5 &&
-                provisional.cellAt(it.x, it.z)?.biome in BankBiomes } >= 12
-        }.minByOrNull { steps(cellIndex(it.x, it.z), basinCell) } ?: return null
-        val second = bankCandidates.filter { abs(first.x - it.x) + abs(first.z - it.z) >= 9 }
-            .minByOrNull { steps(cellIndex(it.x, it.z), head) } ?: return null
-        val estuary = route[(route.lastIndex - 3).coerceAtLeast(basinLast)]
+            reachable.count { abs(bank.x - it.x) + abs(bank.z - it.z) <= 5 * k &&
+                provisional.cellAt(it.x, it.z)?.biome in BankBiomes } >= 12 * land
+        }.minByOrNull { steps(grid.cellIndex(it.x, it.z), basinCell) } ?: return null
+        val second = bankCandidates.filter { abs(first.x - it.x) + abs(first.z - it.z) >= 9 * k }
+            .minByOrNull { steps(grid.cellIndex(it.x, it.z), head) } ?: return null
+        val estuary = route[(route.lastIndex - 3 * k).coerceAtLeast(basinLast)]
         val landmarks = listOf(
             TerrainLandmark(LandmarkKind.Headwaters, x(head), z(head)),
             TerrainLandmark(LandmarkKind.Basin, x(basinCell), z(basinCell)),
             TerrainLandmark(LandmarkKind.Estuary, x(estuary), z(estuary)),
         )
-        val banks = listOf(first, second).sortedBy { cellIndex(it.x, it.z) }.map { it.x to it.z }
-        return TerrainMap(key, bed, cells, props, Watershed(landscape, water, retention, banks, landmarks))
+        // A large island spreads more banks along its water, so a drink is never a march across four times the land.
+        val chosen = mutableListOf(first, second)
+        if (k > 1) {
+            val extras = bankCandidates.filter { bank ->
+                reachable.count { abs(bank.x - it.x) + abs(bank.z - it.z) <= 5 &&
+                    provisional.cellAt(it.x, it.z)?.biome in BankBiomes } >= 12
+            }.sortedWith(compareBy<GridCell> { coordinateHash(seed xor ExtraBankSalt, it.x, it.z) }.thenBy { grid.cellIndex(it.x, it.z) })
+            for (bank in extras) {
+                if (chosen.size == LargeBanks) break
+                if (chosen.all { abs(it.x - bank.x) + abs(it.z - bank.z) >= 9 * k }) chosen.add(bank)
+            }
+        }
+        val banks = chosen.sortedBy { grid.cellIndex(it.x, it.z) }.map { it.x to it.z }
+        return TerrainMap(key, grid, bed, cells, props, Watershed(grid, landscape, water, retention, banks, landmarks))
     }
 
     private fun softenBanks(elevations: IntArray, carved: BooleanArray) {
         val initial = elevations.copyOf()
-        for (z in MinCell + 1 until MaxCorner) for (x in MinCell + 1 until MaxCorner) {
-            val index = cornerIndex(x, z)
+        for (z in grid.min + 1 until grid.maxCorner) for (x in grid.min + 1 until grid.maxCorner) {
+            val index = grid.cornerIndex(x, z)
             if (carved[index] || initial[index] <= 0) continue
             for (dz in -1..1) for (dx in -1..1) {
-                val shore = cornerIndex(x + dx, z + dz)
+                val shore = grid.cornerIndex(x + dx, z + dz)
                 if (carved[shore]) elevations[index] = minOf(elevations[index], initial[shore] + 4 + abs(dx) + abs(dz))
             }
         }
     }
 
-    private class ChannelTerritory {
-        val owner = IntArray(Area) { -1 }
-        val distance = IntArray(Area)
-        val parent = IntArray(Area)
-        val order = IntArray(Area)
+    private inner class ChannelTerritory {
+        val owner = IntArray(area) { -1 }
+        val distance = IntArray(area)
+        val parent = IntArray(area)
+        val order = IntArray(area)
     }
 
     /** Fill banks outward from the whole channel. Every wet tile points toward an existing outlet. */
@@ -213,13 +229,17 @@ internal object WatershedGenerator {
         radius: Int,
         end: Int,
     ): Int = when (kind) {
-        WaterKind.Stream -> if (order < 5) 1 else if (order >= end - 5) 3 else 2
+        WaterKind.Stream -> if (order < 5 * k) 1 else if (order >= end - 5 * k) 3 else 2
         WaterKind.Lake -> {
-            val widest = if (landscape == IslandLandscape.Tarn) 7 else 4
+            val widest = (if (landscape == IslandLandscape.Tarn) 7 else 4) * k
             (widest - abs(order - basin) * (widest - 1) / radius).coerceAtLeast(1)
         }
-        WaterKind.Marsh -> (6 - abs(order - basin) / 3).coerceIn(2, 6)
+        WaterKind.Marsh -> (6 * k - abs(order - basin) / 3).coerceIn(2, 6 * k)
     }
+
+    /** Version 3 holds about three times the trees and stones: denser stands would only crowd the larger meadows. */
+    private val pineLimit = if (k == 1) 82 else 240
+    private val rockLimit = if (k == 1) 37 else 110
 
     private fun placeProps(seed: ULong, cells: Array<TerrainCell>, retention: IntArray): List<TerrainProp> {
         val ranked = cells.indices.filter {
@@ -237,7 +257,7 @@ internal object WatershedGenerator {
             val x = x(index)
             val z = z(index)
             val kind = if (cell.biome == Biome.PineForest) PropKind.Pine else PropKind.Rock
-            if (kind == PropKind.Pine && pines >= 82 || kind == PropKind.Rock && rocks >= 37) continue
+            if (kind == PropKind.Pine && pines >= pineLimit || kind == PropKind.Rock && rocks >= rockLimit) continue
             val spacing = if (kind == PropKind.Pine) 3 else 4
             if (placed.any { abs(x - it.x) + abs(z - it.z) < spacing }) continue
             val draw = coordinateHash(seed xor VariationSalt, x, z)
@@ -251,17 +271,17 @@ internal object WatershedGenerator {
 
     /** Priority flood visits low spill levels first. Cell IDs resolve ties across targets. */
     private fun drainage(heights: IntArray): IntArray {
-        val downstream = IntArray(Area) { Unvisited }
+        val downstream = IntArray(area) { Unvisited }
         val queue = FloodQueue()
         for (index in heights.indices) {
-            if (x(index) in MinCell + 1 until MaxCell && z(index) in MinCell + 1 until MaxCell) continue
+            if (x(index) in grid.min + 1 until grid.max && z(index) in grid.min + 1 until grid.max) continue
             downstream[index] = -1
             queue.add(heights[index], index)
         }
         while (queue.isNotEmpty()) {
             val next = queue.removeFirst()
-            val index = next % Area
-            val level = next / Area + TerrainMap.MinElevation * 2
+            val index = next % area
+            val level = next / area + TerrainMap.MinElevation * 2
             visitNeighbors(index) { neighbor ->
                 if (downstream[neighbor] == Unvisited) {
                     downstream[neighbor] = index
@@ -272,14 +292,14 @@ internal object WatershedGenerator {
         return downstream
     }
 
-    private class FloodQueue {
-        private val heap = IntArray(Area)
+    private inner class FloodQueue {
+        private val heap = IntArray(area)
         private var size = 0
 
         fun isNotEmpty() = size != 0
 
         fun add(height: Int, index: Int) {
-            val value = (height - TerrainMap.MinElevation * 2) * Area + index
+            val value = (height - TerrainMap.MinElevation * 2) * area + index
             var child = size++
             while (child > 0) {
                 val parent = (child - 1) / 2
@@ -307,29 +327,31 @@ internal object WatershedGenerator {
         }
     }
 
-    private class Relief(private val landscape: IslandLandscape, private val seed: ULong) {
-        private val offset = noise(seed xor ReliefSalt, -9, 7, 16) / 24
+    private inner class Relief(private val landscape: IslandLandscape, private val seed: ULong) {
+        private val offset = noise(seed xor ReliefSalt, -9, 7, 16) / 24 * k
         private val radius = noise(seed xor ReliefSalt, 13, 22, 16) / 28
 
         fun guide(z: Int): Int {
-            val phase = (z + 24).coerceIn(0, 56)
+            val phase = (z + 24 * k).coerceIn(0, 56 * k)
             val s = when {
-                phase < 17 -> -7 + phase * 8 / 17
-                phase < 31 -> 1 + (phase - 17) * 6 / 14
-                phase < 44 -> 7 - (phase - 31) * 9 / 13
-                else -> -2 - (phase - 44) / 3
+                phase < 17 * k -> -7 * k + phase * 8 / 17
+                phase < 31 * k -> k + (phase - 17 * k) * 6 / 14
+                phase < 44 * k -> 7 * k - (phase - 31 * k) * 9 / 13
+                else -> -2 * k - (phase - 44 * k) / 3
             }
             return offset + when (landscape) {
-                IslandLandscape.Marsh -> -s - 4
-                IslandLandscape.Tarn -> -s / 2 + 4
+                IslandLandscape.Marsh -> -s - 4 * k
+                IslandLandscape.Tarn -> -s / 2 + 4 * k
                 IslandLandscape.Valley -> s
             }
         }
 
         fun height(x: Int, z: Int): Int {
-            if (x == MinCell || x == MaxCorner || z == MinCell || z == MaxCorner) return TerrainMap.MinElevation
-            val crag = noise(seed xor ReliefSalt, x, z, 8)
-            val coarse = noise(seed xor CoastSalt, x, z, 16)
+            if (x == grid.min || x == grid.maxCorner || z == grid.min || z == grid.maxCorner) return TerrainMap.MinElevation
+            val crag = noise(seed xor ReliefSalt, x, z, 8 * k)
+            val coarse = noise(seed xor CoastSalt, x, z, 16 * k)
+            // The larger island gains a finer octave, so its ground is more varied rather than only stretched.
+            val fine = if (k == 1) 0 else noise(seed xor FineSalt, x, z, 8) / 40
             val form = when (landscape) {
                 IslandLandscape.Valley -> maxOf(
                     mound(x, z, -8, -4, 23 + radius / 2, 28, 34),
@@ -346,54 +368,66 @@ internal object WatershedGenerator {
                     mound(x, z, 13, 20, 13, 12, 13),
                 ) - ridge(x, z, 10, 15, 12, 15, 19)
             }
-            val natural = form + coarse / 18 + crag / 29
+            val natural = form + coarse / 18 + crag / 29 + fine
             val distance = abs(x - guide(z))
-            val grade = maxOf(0, (22 - z) * 2 / 3)
-            val valley = grade + maxOf(0, distance - 1) * 2
+            val grade = maxOf(0, (22 * k - z) * 2 / (3 * k))
+            val valley = grade + maxOf(0, distance - k) * 2 / k
             // A continuous apron around the headwaters lets the channel fall down the
             // island's long axis. Taper the apron back into the profile's coast and ridges.
-            val apron = valley - maxOf(0, distance - 7) * 7 - maxOf(0, -20 - z) * 9 - maxOf(0, z - 16) * 4
+            val apron = valley - maxOf(0, distance - 7 * k) * 7 / k - maxOf(0, -20 * k - z) * 9 / k -
+                maxOf(0, z - 16 * k) * 4 / k
             return minOf(maxOf(natural, apron), valley).coerceIn(TerrainMap.MinElevation, TerrainMap.MaxElevation)
         }
 
         private fun ridge(x: Int, z: Int, cx: Int, cz: Int, rx: Int, rz: Int, height: Int) =
             mound(x, z, cx, cz, rx, rz, height).coerceAtLeast(0)
 
-        private fun mound(x: Int, z: Int, cx: Int, cz: Int, rx: Int, rz: Int, height: Int): Int {
-            val dx = x - cx
-            val dz = z - cz
+        /** A dome given in classic-island cells; [k] scales its centre and radii to this grid. */
+        private fun mound(x: Int, z: Int, cx: Int, cz: Int, rx0: Int, rz0: Int, height: Int): Int {
+            val dx = x - cx * k
+            val dz = z - cz * k
+            val rx = rx0 * k
+            val rz = rz0 * k
             val radial = 1024 * dx * dx / (rx * rx) + 1024 * dz * dz / (rz * rz)
             return (1024 - radial) * height / 1024
         }
     }
 
     private fun centerHeight(corners: IntArray, x: Int, z: Int): Int =
-        corners[cornerIndex(x, z)] + corners[cornerIndex(x + 1, z + 1)]
+        corners[grid.cornerIndex(x, z)] + corners[grid.cornerIndex(x + 1, z + 1)]
 
     private fun neighbors(index: Int) = buildList(4) { visitNeighbors(index) { add(it) } }
 
     private inline fun visitNeighbors(index: Int, visit: (Int) -> Unit) {
         val x = x(index)
         val z = z(index)
-        if (containsCell(x - 1, z)) visit(index - 1)
-        if (containsCell(x + 1, z)) visit(index + 1)
-        if (containsCell(x, z - 1)) visit(index - Size)
-        if (containsCell(x, z + 1)) visit(index + Size)
+        if (grid.contains(x - 1, z)) visit(index - 1)
+        if (grid.contains(x + 1, z)) visit(index + 1)
+        if (grid.contains(x, z - 1)) visit(index - grid.size)
+        if (grid.contains(x, z + 1)) visit(index + grid.size)
     }
 
     private fun steps(from: Int, to: Int): Int = abs(x(from) - x(to)) + abs(z(from) - z(to))
-    private fun x(index: Int) = MinCell + index % Size
-    private fun z(index: Int) = MinCell + index / Size
+    private fun x(index: Int) = grid.min + index % grid.size
+    private fun z(index: Int) = grid.min + index / grid.size
 
-    private val BankBiomes = setOf(Biome.Meadow, Biome.PineForest)
-    private const val HeadZ = -15
-    private const val Area = Size * Size
-    private const val Unvisited = -2
-    private const val ReliefSalt = 0x916e69f4c8a5b733uL
-    private const val CoastSalt = 0xadc0baa1482357f5uL
-    private const val BankSalt = 0xd1748e7557f8b3f9uL
-    private const val ForestSalt = 0x3794bef2555a07bduL
-    private const val TemperatureSalt = 0x4c76323960ebc84duL
-    private const val PropsSalt = 0x39761e04bf6e2e11uL
-    private const val VariationSalt = 0xf5f92db9c7bdc635uL
+    companion object {
+        fun generate(key: TerrainKey): TerrainMap = WatershedGenerator(TerrainGrid.of(key.worldgenVersion)).island(key)
+
+        private val BankBiomes = setOf(Biome.Meadow, Biome.PineForest)
+        private const val HeadZ = -15
+        private const val Unvisited = -2
+        private const val ReliefSalt = 0x916e69f4c8a5b733uL
+        private const val CoastSalt = 0xadc0baa1482357f5uL
+        private const val FineSalt = 0x7a3c1e5bd2f40968uL
+        private const val BankSalt = 0xd1748e7557f8b3f9uL
+        private const val ForestSalt = 0x3794bef2555a07bduL
+        private const val TemperatureSalt = 0x4c76323960ebc84duL
+        private const val PropsSalt = 0x39761e04bf6e2e11uL
+        private const val VariationSalt = 0xf5f92db9c7bdc635uL
+        private const val ExtraBankSalt = 0x2b7e151628aed2a6uL
+
+        /** Drinking banks on a world generator 3 island. */
+        private const val LargeBanks = 6
+    }
 }

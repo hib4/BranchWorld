@@ -71,4 +71,18 @@ class PreviewCameraTest {
         withContext(frameClock) { controller.focus(this).join() }
         assertEquals(PreviewCamera(), controller.camera.value)
     }
+
+    @Test
+    fun aLargeIslandCanBePannedAcrossAndSeenWhole() {
+        val classic = heroCamera(1.6f, opening = false, IslandGenerator.generate(TerrainKey(271828L, 2)))
+        val large = heroCamera(1.6f, opening = false, IslandGenerator.generate(TerrainKey(271828L, 3)))
+        assertEquals(18f, classic.zoom(0.01f).distance)
+        assertEquals(32f, large.zoom(0.01f).distance)
+        assertTrue(large.distance > classic.distance)
+        val far = large.pan(100f, 100f)
+        assertTrue(abs(far.targetX) in 9f..10.24f || abs(far.targetZ) in 9f..10.24f)
+        assertTrue(abs(classic.pan(100f, 100f).targetX) <= 5f)
+        // Easing toward a pose keeps that pose's limits.
+        assertEquals(large.bound, PreviewCamera().toward(large, 0.5f).bound)
+    }
 }

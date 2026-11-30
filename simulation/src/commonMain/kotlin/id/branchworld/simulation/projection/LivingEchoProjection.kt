@@ -8,7 +8,6 @@ import id.branchworld.simulation.ecology.environment.rooted
 import id.branchworld.simulation.ecology.fire.ScarKind
 import id.branchworld.simulation.ecology.fire.Succession
 import id.branchworld.simulation.ecology.fire.successionAt
-import id.branchworld.simulation.ecology.fire.tileCell
 import id.branchworld.simulation.ecology.settlement.Structure
 import id.branchworld.simulation.ecology.settlement.StructureKind
 import id.branchworld.simulation.ecology.settlement.VillageState
@@ -46,6 +45,7 @@ data class EchoSite(
 )
 
 internal fun livingEcho(terrain: TerrainMap, visible: EcologyState, alternate: EcologyState): LivingEchoProjection {
+    val grid = terrain.grid
     val sites = buildList {
         fun changed(kind: EchoKind, cell: GridCell, here: Int, other: Int) {
             if (here != other) add(EchoSite(kind, cell.project(terrain), here, other))
@@ -64,7 +64,7 @@ internal fun livingEcho(terrain: TerrainMap, visible: EcologyState, alternate: E
             val localScars = visible.burnedGround()
             val otherScars = alternate.burnedGround()
             for (tile in localScars.keys + otherScars.keys) {
-                changed(EchoKind.Burned, tileCell(tile), localScars[tile] ?: 0, otherScars[tile] ?: 0)
+                changed(EchoKind.Burned, grid.tileCell(tile), localScars[tile] ?: 0, otherScars[tile] ?: 0)
             }
             val localStands = visible.changedStands()
             val otherStands = alternate.changedStands()
@@ -134,12 +134,12 @@ internal fun livingEcho(terrain: TerrainMap, visible: EcologyState, alternate: E
         val otherPools = alternate.shaping?.pools.orEmpty()
         if (localPools != otherPools) {
             fun held(pools: List<RegionalWater>, cell: GridCell) =
-                pools.filter { rainCovers(it.region, cell) }.maxOfOrNull { it.retained } ?: 0
+                pools.filter { grid.rainCovers(it.region, cell) }.maxOfOrNull { it.retained } ?: 0
 
             // Points along real wet banks, spaced to leave the rest of the landscape readable.
             val watershed = terrain.watershed
-            if (watershed != null) for (z in TerrainMap.MinCell..TerrainMap.MaxCell step 2) {
-                for (x in TerrainMap.MinCell..TerrainMap.MaxCell step 2) {
+            if (watershed != null) for (z in grid.min..grid.max step 2) {
+                for (x in grid.min..grid.max step 2) {
                     if (terrain.cellAt(x, z)?.walkable != true) continue
                     if (watershed.waterAt(x, z) == null && watershed.waterAt(x + 1, z) == null &&
                         watershed.waterAt(x - 1, z) == null && watershed.waterAt(x, z + 1) == null &&

@@ -19,8 +19,6 @@ import id.branchworld.simulation.ecology.environment.soilMoisture
 import id.branchworld.simulation.ecology.fire.ScarKind
 import id.branchworld.simulation.ecology.fire.Succession
 import id.branchworld.simulation.ecology.fire.successionAt
-import id.branchworld.simulation.ecology.fire.tileCell
-import id.branchworld.simulation.ecology.region
 import id.branchworld.simulation.ecology.settlement.Settlement
 import id.branchworld.simulation.ecology.settlement.StructureKind
 import id.branchworld.simulation.ecology.settlement.VillageState
@@ -268,11 +266,11 @@ fun EcologyState.renderProjection(terrain: TerrainMap) = WorldRenderProjection(
     fire = fire?.let { burning ->
         val strike = chronicle?.events?.lastOrNull { it.kind == WorldEventKind.Lightning }?.takeIf { tick - it.tick < LightningShown }
         FirePose(
-            burning.burning.map { FireTilePose(it.tile, tileCell(it.tile).project(terrain), (it.fuel / 60).coerceIn(1, 4)) },
-            burning.scars.map { ScarPose(it.tile, tileCell(it.tile).project(terrain), successionAt(tick - it.at), it.kind == ScarKind.Felled) },
+            burning.burning.map { FireTilePose(it.tile, terrain.grid.tileCell(it.tile).project(terrain), (it.fuel / 60).coerceIn(1, 4)) },
+            burning.scars.map { ScarPose(it.tile, terrain.grid.tileCell(it.tile).project(terrain), successionAt(tick - it.at), it.kind == ScarKind.Felled) },
             burning.stands.associate { it.prop to successionAt(tick - it.at) },
             burning.wind,
-            burning.strikes.map { tileCell(it.tile).project(terrain) },
+            burning.strikes.map { terrain.grid.tileCell(it.tile).project(terrain) },
             strike?.cell?.project(terrain),
             strike?.let { (tick - it.tick).toInt() } ?: 0,
         )
@@ -342,7 +340,7 @@ private fun EcologyState.villagePose(site: Settlement, village: VillageState, te
     val homes = structures.filter { it.kind == StructureKind.Home && it.completedAt != null && it.id in occupied }
     val underway = village.underway(site.id)
     val fields = village.fields(site.id).map { it.cell }.ifEmpty { listOf(site.field) }
-    val local = patches.filter { it.cell.region() == site.center.region() }
+    val local = patches.filter { terrain.grid.region(it.cell) == terrain.grid.region(site.center) }
     fun nearest(kind: ForageKind) = local.filter { it.kind == kind && !it.planted }
         .sortedWith(compareBy<ForagePatch> { abs(it.cell.x - site.center.x) + abs(it.cell.z - site.center.z) }.thenBy { it.id })
         .map { it.cell }

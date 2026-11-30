@@ -1,41 +1,37 @@
 package id.branchworld.simulation.terrain
 
 import id.branchworld.simulation.core.SplitMix64
+import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
 import id.branchworld.simulation.core.WatershedWorldgenVersion
 import id.branchworld.simulation.core.mix64
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCorner
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.Size
-import id.branchworld.simulation.terrain.TerrainMap.Companion.cellIndex
-import id.branchworld.simulation.terrain.TerrainMap.Companion.containsCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.cornerIndex
 import kotlin.math.abs
 
 /** Worldgen v1 uses integer sampling and independent salts for each field. */
 object IslandGenerator {
+    private val Classic = TerrainGrid.Classic
+
     fun generate(key: TerrainKey): TerrainMap = when (key.worldgenVersion) {
         1 -> legacy(key)
-        WatershedWorldgenVersion -> WatershedGenerator.generate(key)
+        WatershedWorldgenVersion, LargeWatershedWorldgenVersion -> WatershedGenerator.generate(key)
         else -> throw IllegalArgumentException("Unsupported world generation version ${key.worldgenVersion}")
     }
 
     private fun legacy(key: TerrainKey): TerrainMap {
         val seed = key.seed.toULong()
         val shape = IslandShape(SplitMix64(mix64(seed xor ShapeSalt)))
-        val elevations = IntArray((Size + 1) * (Size + 1))
-        for (z in MinCell..MaxCorner) {
-            for (x in MinCell..MaxCorner) {
-                elevations[cornerIndex(x, z)] = elevation(seed, shape, x, z)
+        val elevations = IntArray((Classic.size + 1) * (Classic.size + 1))
+        for (z in Classic.min..Classic.maxCorner) {
+            for (x in Classic.min..Classic.maxCorner) {
+                elevations[Classic.cornerIndex(x, z)] = elevation(seed, shape, x, z)
             }
         }
-        val cells = Array(Size * Size) { index ->
-            val x = MinCell + index % Size
-            val z = MinCell + index / Size
-            val a = elevations[cornerIndex(x, z)]
-            val b = elevations[cornerIndex(x + 1, z)]
-            val c = elevations[cornerIndex(x, z + 1)]
-            val d = elevations[cornerIndex(x + 1, z + 1)]
+        val cells = Array(Classic.size * Classic.size) { index ->
+            val x = Classic.min + index % Classic.size
+            val z = Classic.min + index / Classic.size
+            val a = elevations[Classic.cornerIndex(x, z)]
+            val b = elevations[Classic.cornerIndex(x + 1, z)]
+            val c = elevations[Classic.cornerIndex(x, z + 1)]
+            val d = elevations[Classic.cornerIndex(x + 1, z + 1)]
             val low = minOf(a, b, c, d)
             val high = maxOf(a, b, c, d)
             // The rendered diagonal joins a and d, so their average is the exact cell-center height.
@@ -54,11 +50,11 @@ object IslandGenerator {
             TerrainCell(centerTwice, biome, moisture, temperature, low > 0, false, low > 0 && high - low <= 8)
         }
         val props = placeProps(seed, cells)
-        return TerrainMap(key, elevations, cells, props)
+        return TerrainMap(key, Classic, elevations, cells, props)
     }
 
     private fun elevation(seed: ULong, shape: IslandShape, x: Int, z: Int): Int {
-        if (x == MinCell || x == MaxCorner || z == MinCell || z == MaxCorner) return TerrainMap.MinElevation
+        if (x == Classic.min || x == Classic.maxCorner || z == Classic.min || z == Classic.maxCorner) return TerrainMap.MinElevation
         val radial = shape.radiusSquared(x, z)
         val coast = noise(seed xor CoastSalt, x, z, 16) / 14
         val detail = noise(seed xor DetailSalt, x, z, 8) / 29
@@ -68,9 +64,9 @@ object IslandGenerator {
 
     private fun placeProps(seed: ULong, cells: Array<TerrainCell>): List<TerrainProp> {
         val candidates = buildList {
-            for (z in MinCell..MaxCell) {
-                for (x in MinCell..MaxCell) {
-                    val cell = cells[cellIndex(x, z)]
+            for (z in Classic.min..Classic.max) {
+                for (x in Classic.min..Classic.max) {
+                    val cell = cells[Classic.cellIndex(x, z)]
                     if (!cell.walkable || abs(x) + abs(z) < 5) continue
                     val kind = when (cell.biome) {
                         Biome.PineForest -> PropKind.Pine
@@ -95,8 +91,8 @@ object IslandGenerator {
             if (kind == PropKind.Pine) pines++ else rocks++
             for (dz in -1..1) {
                 for (dx in -1..1) {
-                    if (abs(dx) + abs(dz) > 1 || !containsCell(x + dx, z + dz)) continue
-                    val index = cellIndex(x + dx, z + dz)
+                    if (abs(dx) + abs(dz) > 1 || !Classic.contains(x + dx, z + dz)) continue
+                    val index = Classic.cellIndex(x + dx, z + dz)
                     cells[index] = cells[index].copy(occupied = true, walkable = false)
                 }
             }

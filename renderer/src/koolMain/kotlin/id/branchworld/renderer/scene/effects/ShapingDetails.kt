@@ -80,9 +80,7 @@ internal class ShapingDetails(private val scene: Scene, private val terrain: Ter
         return Vec4f(x, z, if (reducedMotion) 0.30f else scale, 0f)
     }
 
-    private fun regionCenter(region: Int) = pairAt(
-        TerrainMap.MinCell + region % 4 * ChunkSize + 8, TerrainMap.MinCell + region / 4 * ChunkSize + 8,
-    )
+    private fun regionCenter(region: Int) = terrain.grid.regionCenter(region).let { pairAt(it.x, it.z) }
 
     private fun pairAt(x: Int, z: Int) = x * CellSize to z * CellSize
 
@@ -168,8 +166,8 @@ internal class ShapingDetails(private val scene: Scene, private val terrain: Ter
         val material = WetSoilShader()
         val node = addColorMesh("Ground after the shower") {
             generate {
-                for (z in TerrainMap.MinCell..TerrainMap.MaxCell step ChunkSize) {
-                    for (x in TerrainMap.MinCell..TerrainMap.MaxCell step ChunkSize) {
+                for (z in terrain.grid.min..terrain.grid.max step ChunkSize) {
+                    for (x in terrain.grid.min..terrain.grid.max step ChunkSize) {
                         for (face in terrain.facets(x, z)) {
                             if (face.biome == Biome.Beach || face.biome == Biome.RockyUpland) continue
                             fun opacity(p: Vec3f): Float {

@@ -73,8 +73,11 @@ class DesktopEcologyUiTest {
                 }
             }
         }
-        waitUntil(timeoutMillis = 5_000) { viewport?.terrain?.watershed?.landscape == IslandLandscape.Valley }
+        waitUntil(timeoutMillis = 5_000) { viewport != null }
+        beginFadingGrove()
+        waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() && viewport?.terrain?.watershed?.landscape == IslandLandscape.Valley }
         val valley = viewport
+        returnToTitle()
         developerMode()
         tap("Sandbox")
         tap("Cairnwater")
@@ -101,7 +104,10 @@ class DesktopEcologyUiTest {
         waitUntil { camera.focus == WorldCamera.Focus.Landmark(LandmarkKind.Basin) }
         tap("Close")
         returnToTitle()
-        beginFadingGrove()
+        // The Fading Grove was begun at the start of this walk, so its card picks it up again.
+        developerMode()
+        tap("Stories")
+        tap("Continue")
         waitUntil(timeoutMillis = 5_000) { viewport === valley }
     }
 
@@ -155,15 +161,16 @@ class DesktopEcologyUiTest {
             }
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
+        developerMode()
+        tap("Stories")
+        onNodeWithText("The Fading Grove").assertExists()
+        tap("Begin")
+        waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() }
         val world = checkNotNull(viewport)
         val opening = world.poses.value
         assertEquals(0L, opening.tick)
         assertEquals(9, opening.creatures.size)
         assertEquals(2, opening.wildlife?.foxes)
-        developerMode()
-        tap("Stories")
-        onNodeWithText("The Fading Grove").assertExists()
-        tap("Begin")
         tap("Pause")
         assertSame(world, viewport)
         onNodeWithText("Send bunny left").assertDoesNotExist()

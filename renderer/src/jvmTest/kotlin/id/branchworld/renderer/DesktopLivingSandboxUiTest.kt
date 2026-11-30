@@ -20,16 +20,20 @@ import id.branchworld.game.platform.AppServices
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.game.platform.viewport.worldViewport
 import id.branchworld.game.ui.app.App
-import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.screenPoint
+import id.branchworld.renderer.geometry.Point3
+import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.scene.cellPosition
-import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.CreatureAction
+import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderSource
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -83,10 +87,13 @@ class DesktopLivingSandboxUiTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("New world").fetchSemanticsNodes().isNotEmpty() }
         // The stories are kept out of a player's way.
         assertTrue(onAllNodesWithText("Stories").fetchSemanticsNodes().isEmpty())
+        // The title shows a living island too; the new world is the next one shown.
+        waitUntil(timeoutMillis = 10_000) { world != null }
+        val title = world
         tap("New world")
         tap("Empty land")
         tap("Create world")
-        waitUntil(timeoutMillis = 20_000) { world?.poses?.value?.life != null }
+        waitUntil(timeoutMillis = 20_000) { world !== title && world?.poses?.value?.life != null }
         val source = checkNotNull(world)
         assertTrue(source.poses.value.creatures.isEmpty())
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Rabbit").fetchSemanticsNodes().isNotEmpty() }
@@ -104,20 +111,40 @@ class DesktopLivingSandboxUiTest {
             waitForIdle()
         }
 
+        // Open meadow near the middle of the view, whatever the island: rabbits close together, wolves a little way off.
+        val island = IslandEcology(source.terrain)
+        val pose = controller.camera.value
+        // A little left of and below the middle of the view, clear of the panels at the edges.
+        fun screen(cell: GridCell): Pair<Float, Float>? {
+            val center = cellPosition(cell.x, cell.z, source.terrain.cellAt(cell.x, cell.z)!!.elevationTwice)
+            return pose.screenPoint(Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z), width, height)
+        }
+        val aim = width * 0.40f to height * 0.60f
+        val open = island.roamCells(Species.Rabbit).filter { source.terrain.cellAt(it.x, it.z)!!.walkable }
+            .mapNotNull { cell -> screen(cell)?.let { cell to hypot(it.first - aim.first, it.second - aim.second) } }
+            .filter { it.second < width * 0.2f }.sortedBy { it.second }.map { it.first }
+        fun spaced(cells: List<GridCell>, count: Int, gap: Int) = cells.fold(emptyList<GridCell>()) { chosen, cell ->
+            if (chosen.size < count && chosen.all { abs(it.x - cell.x) + abs(it.z - cell.z) >= gap }) chosen + cell else chosen
+        }
+        val warren = spaced(open, 4, 2)
+        val den = spaced(open.filter { cell -> warren.minOf { abs(it.x - cell.x) + abs(it.z - cell.z) } in 5..9 }, 2, 2)
+        assertEquals(4, warren.size)
+        assertEquals(2, den.size)
+
         // Hovering shows where the rabbit would go.
-        val first = source.terrain.cellAt(-2, 0)!!
+        val first = source.terrain.cellAt(warren[0].x, warren[0].z)!!
         assertTrue(first.walkable)
         run {
-            val center = cellPosition(-2, 0, first.elevationTwice)
+            val center = cellPosition(warren[0].x, warren[0].z, first.elevationTwice)
             val (px, py) = controller.camera.value.screenPoint(Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z), width, height)!!
             onNodeWithTag("viewport").performMouseInput { moveTo(Offset(px, py)) }
             waitForIdle()
-            assertEquals(-2, source.pointer.hover.value?.ground?.x, "hover pick")
+            assertEquals(warren[0].x, source.pointer.hover.value?.ground?.x, "hover pick")
             waitUntil(timeoutMillis = 3_000) { camera.placement != null }
             assertEquals(true, camera.placement?.valid)
         }
         tap("Pause")
-        for ((x, z) in listOf(-2 to 0, -1 to 1, -4 to -2, -4 to 4)) clickCell(x, z)
+        for (cell in warren) clickCell(cell.x, cell.z)
         waitUntil(timeoutMillis = 5_000) { source.poses.value.creatures.count { it.species == Species.Rabbit } == 4 }
         // A drag turns the camera and sets nothing down.
         onNodeWithTag("viewport").performMouseInput {
@@ -130,8 +157,7 @@ class DesktopLivingSandboxUiTest {
         assertEquals(4, source.poses.value.creatures.size)
 
         tap("Wolf")
-        clickCell(-7, 3)
-        clickCell(-8, 1)
+        for (cell in den) clickCell(cell.x, cell.z)
         waitUntil(timeoutMillis = 5_000) { source.poses.value.creatures.count { it.species == Species.Wolf } == 2 }
         assertTrue(onAllNodesWithText("You set down", substring = true).fetchSemanticsNodes().isEmpty())
 

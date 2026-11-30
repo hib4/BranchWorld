@@ -3,8 +3,6 @@ package id.branchworld.renderer.geometry
 import id.branchworld.simulation.terrain.Biome
 import id.branchworld.simulation.terrain.IslandGenerator
 import id.branchworld.simulation.terrain.TerrainKey
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MaxCell
-import id.branchworld.simulation.terrain.TerrainMap.Companion.MinCell
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -16,13 +14,14 @@ import kotlin.test.assertTrue
 class TerrainGeometryTest {
     @Test
     fun chunksHaveUpwardTrianglesAndShareExactCornerHeights() {
-        for (seed in listOf(104729L, 271828L, 424242L)) {
-            val terrain = IslandGenerator.generate(TerrainKey(seed))
+        for (key in listOf(104729L, 271828L, 424242L).flatMap { listOf(TerrainKey(it), TerrainKey(it, 3)) }) {
+            val terrain = IslandGenerator.generate(key)
+            val grid = terrain.grid
             val corners = mutableMapOf<Pair<Float, Float>, Float>()
             var mixedShoreFacets = 0
             var count = 0
-            for (z in MinCell..MaxCell step ChunkSize) {
-                for (x in MinCell..MaxCell step ChunkSize) {
+            for (z in grid.min..grid.max step ChunkSize) {
+                for (x in grid.min..grid.max step ChunkSize) {
                     for (face in terrain.facets(x, z)) {
                         val normal = face.normal()
                         assertTrue(normal.y > 0f && normal.x.isFinite() && normal.z.isFinite())
@@ -87,5 +86,46 @@ class TerrainGeometryTest {
         }
         // The far corners are open water: fully transparent shallows weight.
         assertEquals(0f, sea.colors[3])
+    }
+
+    @Test
+    fun theArchipelagoIsTheSameEveryTimeAndStaysOffTheIsland() {
+        for (key in listOf(104729L, 271828L, 424242L).flatMap { listOf(TerrainKey(it, 2), TerrainKey(it, 3)) }) {
+            val terrain = IslandGenerator.generate(key)
+            val edge = terrain.grid.size / 2 * CellSize
+            val islands = archipelagoFor(key, terrain.grid.size)
+            val again = archipelagoFor(key, terrain.grid.size)
+            assertTrue(islands.islets.size >= 6, "$key has ${islands.islets.size} islets")
+            assertEquals(islands.islets.map { it.x to it.z }, again.islets.map { it.x to it.z })
+            for (islet in islands.islets) {
+                // Not even an islet's sea floor reaches the island's own grid, where creatures live.
+                assertTrue(maxOf(abs(islet.x), abs(islet.z)) - islet.reach > edge, "$key islet at ${islet.x},${islet.z}")
+                assertTrue(islet.height(islet.x, islet.z) > 0f)
+            }
+            assertTrue(islands.land.size == islands.islets.size)
+            assertTrue(islands.land.all { mesh -> (0 until mesh.vertexCount).all { abs(mesh.positions[it * 3]) > edge || abs(mesh.positions[it * 3 + 2]) > edge } })
+            assertTrue(islands.pines.isNotEmpty() && islands.pines.all { it.prop < 0 })
+        }
+    }
+
+    @Test
+    fun theSeaIsFlatAndShallowRoundEveryIslet() {
+        val terrain = IslandGenerator.generate(TerrainKey(271828L, 3))
+        val islands = archipelagoFor(terrain.key, terrain.grid.size)
+        val sea = terrain.seaSurface(islands)
+        assertTrue((0 until sea.vertexCount).all { sea.positions[it * 3 + 1] == SeaLevel })
+        assertTrue(sea.indices.all { it in 0 until sea.vertexCount })
+        for (islet in islands.islets) {
+            // Some sea vertex near each islet carries its turquoise shallows.
+            val shallow = (0 until sea.vertexCount).any { index ->
+                val dx = sea.positions[index * 3] - islet.x
+                val dz = sea.positions[index * 3 + 2] - islet.z
+                dx * dx + dz * dz < islet.reach * islet.reach && sea.colors[index * 4 + 3] > 0.5f
+            }
+            assertTrue(shallow, "no shallows round the islet at ${islet.x},${islet.z}")
+        }
+        // The open sea beyond is deep.
+        val far = (0 until sea.vertexCount).filter { abs(sea.positions[it * 3]) >= 48f }
+        assertTrue(far.isNotEmpty() && far.all { sea.colors[it * 4 + 3] == 0f })
     }
 }

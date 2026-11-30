@@ -1,11 +1,11 @@
 package id.branchworld.simulation.ecology
 
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.terrain.TerrainMap
+import id.branchworld.simulation.terrain.TerrainGrid
 
 /** Patches have unique cell IDs. Biomass changes in place, while planting and clearing can change the layout. */
-internal class PatchCellIndex {
-    private val positions = IntArray(TerrainMap.Size * TerrainMap.Size) { -1 }
+internal class PatchCellIndex(private val grid: TerrainGrid) {
+    private val positions = IntArray(grid.area) { -1 }
 
     fun rebuild(patches: List<ForagePatch>): IntArray {
         positions.fill(-1)
@@ -13,5 +13,5 @@ internal class PatchCellIndex {
         return positions
     }
 
-    operator fun get(cell: GridCell): Int = positions[cellId(cell)]
+    operator fun get(cell: GridCell): Int = positions[grid.cellId(cell)]
 }

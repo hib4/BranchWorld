@@ -35,9 +35,9 @@ internal class PreviewController {
         aspect.value = ratio
         camera.update { pose ->
             pose.copy(
-                distance = (pose.distance + after.distance - before.distance).coerceIn(3f, 18f),
-                targetX = (pose.targetX + after.targetX - before.targetX).coerceIn(-5f, 5f),
-                targetZ = (pose.targetZ + after.targetZ - before.targetZ).coerceIn(-5f, 5f),
+                distance = (pose.distance + after.distance - before.distance).coerceIn(NearestView, pose.farthest),
+                targetX = (pose.targetX + after.targetX - before.targetX).coerceIn(-pose.bound, pose.bound),
+                targetZ = (pose.targetZ + after.targetZ - before.targetZ).coerceIn(-pose.bound, pose.bound),
             )
         }
     }

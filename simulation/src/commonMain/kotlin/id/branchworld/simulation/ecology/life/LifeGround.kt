@@ -9,7 +9,6 @@ import id.branchworld.simulation.ecology.Goal
 import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.PatchCellIndex
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.environment.rooted
 import id.branchworld.simulation.ecology.terrainCell
 import id.branchworld.simulation.terrain.Biome
@@ -20,6 +19,8 @@ import kotlin.math.abs
  * cover and warrens they hide in this tick, and how they move across it, with a small cache of shortest-path fields.
  */
 internal class LifeGround(val island: IslandEcology) {
+    val grid = island.grid
+    val limits = LifeLimits.of(grid)
     val terrain = island.terrain
     val navigation = island.navigation
     val reachable = island.reachable.toHashSet()
@@ -28,7 +29,7 @@ internal class LifeGround(val island: IslandEcology) {
     val meadow = island.roamCells(Species.Rabbit).toHashSet()
     val edges = forest.filter { cell -> navigation.adjacent(cell).any { it !in naturalCover } }.ifEmpty { forest }
     val edgeSet = edges.toHashSet()
-    val patchCells = PatchCellIndex()
+    val patchCells = PatchCellIndex(island.grid)
     var plantedCover: List<GridCell> = emptyList()
     var bareCover: Set<GridCell> = emptySet()
     var cover: Set<GridCell> = naturalCover
@@ -96,8 +97,8 @@ internal class LifeGround(val island: IslandEcology) {
     fun denFor(a: GridCell, b: GridCell, packs: List<Pack>): GridCell {
         val mid = GridCell((a.x + b.x) / 2, (a.z + b.z) / 2)
         return edges.filter { cell -> packs.none { chebyshev(it.den, cell) < 14 } }
-            .minWithOrNull(compareBy<GridCell> { octile(it, mid) }.thenBy(::cellId))
-            ?: edges.minWithOrNull(compareBy<GridCell> { octile(it, mid) }.thenBy(::cellId)) ?: a
+            .minWithOrNull(compareBy<GridCell> { octile(it, mid) }.thenBy(grid::cellId))
+            ?: edges.minWithOrNull(compareBy<GridCell> { octile(it, mid) }.thenBy(grid::cellId)) ?: a
     }
 
     fun sprint(animal: Creature): Int {

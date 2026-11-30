@@ -6,12 +6,12 @@ import id.branchworld.simulation.ecology.CreatureAction
 import id.branchworld.simulation.ecology.Goal
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.cellId
 import id.branchworld.simulation.ecology.wildlife.later
 import kotlin.math.sign
 
 /** Rabbits and deer: noticing danger, sounding the alarm, and running for cover or a warren. */
 internal class PreyBehaviour(private val ground: LifeGround) {
+    private val grid = ground.grid
     fun perceiveThreat(animal: Creature, step: LifeStep): Creature? {
         val tick = step.tick
         val life = checkNotNull(animal.life)
@@ -95,7 +95,7 @@ internal class PreyBehaviour(private val ground: LifeGround) {
         if (refugeCell != null) return ground.travel(animal, Goal(Need.Flee, refugeCell), CreatureAction.Fleeing, ground.sprint(animal), moving = true)
         // Deer keep with the herd as they run; everything else simply puts distance between itself and the danger.
         val away = ground.navigation.adjacent8(animal.cell).maxWithOrNull(compareBy<GridCell> { octile(it, threat.cell) }
-            .thenBy { -cellId(it) }) ?: animal.cell
+            .thenBy { -grid.cellId(it) }) ?: animal.cell
         return ground.travel(animal, Goal(Need.Flee, away), CreatureAction.Fleeing, ground.sprint(animal), moving = true)
     }
 
@@ -109,7 +109,7 @@ internal class PreyBehaviour(private val ground: LifeGround) {
             // Never run past the predator to reach it.
             if (octile(threat, cell) < run - 10) return
             val score = run * 3 - minOf(octile(threat, cell), 120) - bonus
-            if (score < bestScore || score == bestScore && best != null && cellId(cell) < cellId(best!!)) {
+            if (score < bestScore || score == bestScore && best != null && grid.cellId(cell) < grid.cellId(best!!)) {
                 best = cell
                 bestScore = score
             }
