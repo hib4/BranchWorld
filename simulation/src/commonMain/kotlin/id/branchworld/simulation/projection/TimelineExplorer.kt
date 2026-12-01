@@ -176,8 +176,9 @@ data class ComparisonReplay(
 
 internal fun ReplayRequest.throughTarget() = copy(inputs = inputs.takeWhile { it.tick <= tick })
 
-private fun EcologyState.metrics() = EcologyMetrics(
-    saplings = patches.count { it.planted }.toLong(),
+internal fun EcologyState.metrics() = EcologyMetrics(
+    // Only planted trees are saplings; grass the player sowed is forage.
+    saplings = patches.count { it.planted && it.kind == ForageKind.Browse }.toLong(),
     browse = patches.sumOf { if (it.kind == ForageKind.Browse) it.biomass.toLong() else 0L },
     forage = patches.sumOf { it.biomass.toLong() },
     rabbits = creatures.count { it.species == Species.Rabbit }.toLong(),

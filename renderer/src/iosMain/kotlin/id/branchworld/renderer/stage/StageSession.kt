@@ -23,7 +23,9 @@ import id.branchworld.renderer.geometry.YOUNG_PINE
 import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.canopyShade
 import id.branchworld.renderer.geometry.cellPosition
+import id.branchworld.renderer.geometry.drawnAsSapling
 import id.branchworld.renderer.geometry.forageTuft
+import id.branchworld.renderer.geometry.forageTufts
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.geometry.inlandWaterSurface
 import id.branchworld.renderer.geometry.instanced
@@ -38,12 +40,12 @@ import id.branchworld.renderer.geometry.reedBanks
 import id.branchworld.renderer.geometry.sapling
 import id.branchworld.renderer.geometry.seaSurface
 import id.branchworld.renderer.geometry.selectionRing
+import id.branchworld.renderer.geometry.showsTufts
 import id.branchworld.renderer.geometry.terrainChunks
 import id.branchworld.renderer.geometry.thoughtSign
 import id.branchworld.renderer.geometry.underFoliage
 import id.branchworld.renderer.geometry.warrensAndDens
 import id.branchworld.renderer.geometry.weatheredStones
-import id.branchworld.renderer.geometry.wildTufts
 import id.branchworld.renderer.geometry.wornGround
 import id.branchworld.renderer.geometry.yawQuaternion
 import id.branchworld.renderer.lighting.CoastalLight
@@ -347,14 +349,11 @@ private class StageForage(
             update(
                 kind.name,
                 checkNotNull(shapes[kind]),
-                patches.filter {
-                    it.kind == kind && !it.planted &&
-                        it.biomassTier > 0
-                },
+                patches.filter { it.kind == kind && it.showsTufts },
                 snapshot,
             )
         }
-        update("Planted", tree, patches.filter { it.planted }, snapshot)
+        update("Planted", tree, patches.filter { it.drawnAsSapling }, snapshot)
         update("Worn", bare, patches.filter { it.worn && !it.planted }, snapshot, flat = true)
     }
 
@@ -367,9 +366,9 @@ private class StageForage(
     ) {
         val placements = visible.flatMap { patch ->
             val p = cellPosition(patch.ground.x, patch.ground.z, patch.ground.elevationTwice)
-            // A wild patch shows as many tufts as its biomass allows (see wildTufts), as the Kool renderer does.
-            if (!flat && !patch.planted) {
-                return@flatMap wildTufts(patch.biomassTier, patch.id).map { tuft ->
+            // A patch shows as many tufts as its biomass allows (see forageTufts), as the Kool renderer does.
+            if (!flat && !patch.drawnAsSapling) {
+                return@flatMap forageTufts(patch).map { tuft ->
                     val x = p.x + tuft.dx
                     val z = p.z + tuft.dz
                     Mat4.trs(x, terrain.heightAt(x, z), z, 0f, 0f, 0f, 1f, 1f, tuft.height, 1f)

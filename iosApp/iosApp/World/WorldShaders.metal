@@ -102,21 +102,15 @@ float3 linearFromDisplay(float3 c) {
     return pow(max(c, 0.0), 2.2);
 }
 
-// The Cube Pets coats (Kool wildlifeCoat), painted over the shared colour map.
+// The Cube Pets coats (Kool wildlifeCoat): the texel's brightness in the species' coat, so cream rabbits, charcoal
+// wolves, chestnut deer and golden foxes keep their shading. The paints are CreatureCoat.paint (renderer/geometry), lifted for
+// Kool's dim pet lighting; PbrDiffuse matches that brightness here. A JVM test checks these lines; change them together.
 float3 coat(float3 source, int variant) {
-    if (variant == 1) {
-        float light = dot(source, float3(0.35, 0.50, 0.15));
-        return mix(source, float3(light * 1.50, light * 1.36, light * 1.12), 0.72);
-    }
-    if (variant == 2) {
-        float light = dot(source, float3(0.30, 0.55, 0.15));
-        return mix(source, float3(light * 0.60, light * 0.64, light * 0.72), 0.85);
-    }
-    if (variant == 3) return source * float3(1.38, 0.80, 0.46);
-    if (variant == 4) {
-        float light = dot(source, float3(0.35, 0.50, 0.15));
-        return mix(source, float3(light * 0.98, light * 0.70, light * 0.48), 0.85);
-    }
+    float light = dot(source, float3(0.35, 0.50, 0.15));
+    if (variant == 1) return float3(6.3638, 5.7771, 4.4446) * light;
+    if (variant == 2) return float3(0.4710, 0.5194, 0.6240) * light;
+    if (variant == 3) return float3(6.3538, 1.9092, 0.1635) * light;
+    if (variant == 4) return float3(1.5543, 0.5052, 0.2070) * light;
     return source;
 }
 

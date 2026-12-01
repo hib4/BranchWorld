@@ -13,6 +13,8 @@ import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.util.releaseWith
 import id.branchworld.renderer.assets.CREATURE_CLIPS
 import id.branchworld.renderer.assets.DioramaAsset
+import id.branchworld.renderer.geometry.CreatureCoat
+import id.branchworld.renderer.geometry.coat
 import id.branchworld.renderer.motion.CreatureMotion
 import id.branchworld.renderer.motion.CreaturePacing
 import id.branchworld.renderer.motion.villageGround
@@ -154,25 +156,17 @@ internal class CreatureModels(
 }
 
 private fun KslProgram.wildlifeCoat(species: Species) {
+    val coat = species.coat
     fragmentStage {
         main {
             val material = getFloat4Port("materialColor")
             val source = checkNotNull(material.input.input)
-            val coat = if (species == Species.Rabbit) {
-                val light = float1Var(dot(source.rgb, float3Value(0.35f.const, 0.50f.const, 0.15f.const)), "coatLight")
-                mix(source.rgb, float3Value(light * 1.50f.const, light * 1.36f.const, light * 1.12f.const), 0.72f.const)
-            } else if (species == Species.Wolf) {
-                // A grey wolf's coat: the toy dog's colours drawn toward dark slate, the darkest animal on the island.
-                val light = float1Var(dot(source.rgb, float3Value(0.30f.const, 0.55f.const, 0.15f.const)), "wolfLight")
-                mix(source.rgb, float3Value(light * 0.60f.const, light * 0.64f.const, light * 0.72f.const), 0.85f.const)
-            } else if (species == Species.Deer) {
-                // A deer's coat: dark chestnut, darker and duller than the vivid orange fox and far from the pale rabbit.
-                val light = float1Var(dot(source.rgb, float3Value(0.35f.const, 0.50f.const, 0.15f.const)), "deerLight")
-                mix(source.rgb, float3Value(light * 0.98f.const, light * 0.70f.const, light * 0.48f.const), 0.85f.const)
-            } else {
-                source.rgb * float3Value(1.38f.const, 0.80f.const, 0.46f.const)
-            }
-            material.input(float4Value(coat, source.a))
+            // Cream rabbits, charcoal wolves, chestnut deer and golden foxes: the lit texel's brightness in the
+            // species' coat (see CreatureCoat), so shading, eyes and antlers still read.
+            val luma = CreatureCoat.COAT_LUMA
+            val light = float1Var(dot(source.rgb, float3Value(luma.r.const, luma.g.const, luma.b.const)), "coatLight")
+            val painted = float3Value(coat.paint.r.const, coat.paint.g.const, coat.paint.b.const) * light
+            material.input(float4Value(painted, source.a))
         }
     }
 }

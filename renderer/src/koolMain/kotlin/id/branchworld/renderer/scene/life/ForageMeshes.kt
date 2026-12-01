@@ -9,8 +9,10 @@ import de.fabmax.kool.scene.MeshInstanceList
 import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
+import id.branchworld.renderer.geometry.drawnAsSapling
+import id.branchworld.renderer.geometry.forageTufts
 import id.branchworld.renderer.geometry.heightAt
-import id.branchworld.renderer.geometry.wildTufts
+import id.branchworld.renderer.geometry.showsTufts
 import id.branchworld.renderer.geometry.wornGround
 import id.branchworld.renderer.scene.addSurface
 import id.branchworld.renderer.scene.cellPosition
@@ -176,14 +178,18 @@ internal class ForageMeshes(
                     plantedAt = seconds
                 }
             }
-            for ((kind, mesh) in meshes) {
-                mesh.show(patches.filter { it.kind == kind && !it.planted && it.biomassTier > 0 })
-            }
             worn.show(patches.filter { it.worn && !it.planted })
         }
         if (update || sprouting.isNotEmpty() || previousGrowth < 1f) {
             val progress = if (sprouting.isEmpty()) 1f else ((seconds - plantedAt) / 0.35f).coerceIn(0f, 1f)
-            saplings.show(patches.filter { it.planted }, progress)
+            // Sown grass rises with the same sprouting as a planted tree, so both are redrawn while anything grows.
+            for ((kind, mesh) in meshes) {
+                mesh.show(
+                    patches.filter { it.kind == kind && it.showsTufts },
+                    progress,
+                )
+            }
+            saplings.show(patches.filter { it.drawnAsSapling }, progress)
             previousGrowth = progress
             if (progress == 1f) sprouting = emptySet()
         }
@@ -195,28 +201,29 @@ internal class ForageMeshes(
     private var previousGrowth = 1f
 
     private fun Mesh<*>.show(visible: List<ForagePose>, growth: Float = 1f) {
-        if (previousGroups.put(this, visible) == visible &&
-            (this != saplings || (growth == 1f && previousGrowth == 1f))
-        ) {
+        // Unchanged patches are redrawn only while one of them is still rising from the ground.
+        val settled = (growth == 1f && previousGrowth == 1f) || visible.none { it.id in sprouting }
+        if (previousGroups.put(this, visible) == visible && settled) {
             return
         }
         isVisible = visible.isNotEmpty()
         if (visible.isEmpty()) return
         val transform = MutableMat4f()
-        val wild = this != worn && this != saplings
-        val count = if (wild) visible.sumOf { wildTufts(it.biomassTier, it.id).size } else visible.size
+        val tufted = this != worn && this != saplings
+        val count = if (tufted) visible.sumOf { forageTufts(it).size } else visible.size
         addInstances<InstanceLayouts.ModelMat>(count, clear = true) { buffer ->
             for (patch in visible) {
                 val location = patch.ground
                 val point = cellPosition(location.x, location.z, location.elevationTwice)
-                if (wild) {
-                    // A wild patch shows as many tufts as its biomass allows (see wildTufts), on the drawn ground.
-                    for (tuft in wildTufts(patch.biomassTier, patch.id)) {
+                val rise = if (patch.id in sprouting) 1f - 0.70f * (1f - growth) * (1f - growth) else 1f
+                if (tufted) {
+                    // A patch shows as many tufts as its biomass allows (see forageTufts), on the drawn ground.
+                    for (tuft in forageTufts(patch)) {
                         val x = point.x + tuft.dx
                         val z = point.z + tuft.dz
                         transform.setIdentity().translate(
                             Vec3f(x, terrain.heightAt(x, z), z),
-                        ).scale(Vec3f(1f, tuft.height, 1f))
+                        ).scale(Vec3f(1f, tuft.height * rise, 1f))
                         buffer.put { set(it.modelMat, transform) }
                     }
                     continue
@@ -227,7 +234,6 @@ internal class ForageMeshes(
                     shaping -> 0.22f + patch.biomassTier * 0.25f
                     else -> 0.6f + patch.biomassTier * 0.13f
                 }
-                val rise = if (patch.id in sprouting) 1f - 0.70f * (1f - growth) * (1f - growth) else 1f
                 // Plants stand on the drawn ground, which the display relief may ease a little from the cell's height.
                 val ground = Vec3f(point.x, terrain.heightAt(point.x, point.z), point.z)
                 transform.setIdentity().translate(ground).scale(Vec3f(1f, height * rise, 1f))

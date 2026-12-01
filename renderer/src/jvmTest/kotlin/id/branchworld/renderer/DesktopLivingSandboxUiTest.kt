@@ -28,6 +28,7 @@ import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.CreatureAction
+import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.projection.WorldCamera
@@ -214,6 +215,15 @@ class DesktopLivingSandboxUiTest {
                     onAllNodesWithText("Following").fetchSemanticsNodes().isNotEmpty()
             }
         }
+        // Grass is sown as grass, not as a tree (the Grass tool once drew a sapling). Time stays paused.
+        tap("Grass")
+        val taken = (source.poses.value.forage.map { it.ground } + source.poses.value.creatures.map { it.ground })
+        val meadow = open.first { cell -> taken.none { it.x == cell.x && it.z == cell.z } }
+        clickCell(meadow.x, meadow.z)
+        waitUntil(timeoutMillis = 5_000) { source.poses.value.forage.any { it.planted } }
+        val sown = source.poses.value.forage.single { it.planted }
+        assertEquals(ForageKind.Meadow to (meadow.x to meadow.z), sown.kind to (sown.ground.x to sown.ground.z))
+
         // The world was saved to its own slot.
         tap("Menu")
         waitUntil(timeoutMillis = 5_000) { store.files.keys.any { it.startsWith("world-") } }

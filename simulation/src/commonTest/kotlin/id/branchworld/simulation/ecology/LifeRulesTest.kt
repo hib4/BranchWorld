@@ -21,6 +21,7 @@ import id.branchworld.simulation.ecology.wildlife.WildlifeMilestone
 import id.branchworld.simulation.engine.EcologyEngine
 import id.branchworld.simulation.legacy.canonicalHash
 import id.branchworld.simulation.projection.ThoughtKind
+import id.branchworld.simulation.projection.metrics
 import id.branchworld.simulation.projection.renderProjection
 import id.branchworld.simulation.runSimulationTest
 import id.branchworld.simulation.save.TimelineSaveCodec
@@ -201,6 +202,26 @@ class LifeRulesTest {
         assertEquals(1, state.patches.count { it.planted })
         assertTrue(state.wildlife!!.events.any { it.kind == WildlifeMilestone.Removed })
         engine.validateSavedState()
+    }
+
+    /** Sown grass is grass everywhere downstream: in the patches, in what the renderer is given and in the metrics. */
+    @Test
+    fun sowingGrassMakesAGrassPatchAndPlantingATreeMakesASapling() {
+        val terrain = terrain(FADING_GROVE_SEED)
+        val island = IslandEcology(terrain)
+        val engine = EcologyEngine(terrain, rulesVersion = LIFE_RULES_VERSION, island = island)
+        val meadow = island.roamCells(Species.Rabbit).sortedBy { octile(it, island.navigation.spawn) }
+        val tree = meadow.first { engine.plantCheck(PlantKind.Tree, it) == PlacementCheck.Ok }
+        assertTrue(engine.plant(PlantKind.Tree, tree))
+        val grass = meadow.first { it != tree && engine.plantCheck(PlantKind.Meadow, it) == PlacementCheck.Ok }
+        assertTrue(engine.plant(PlantKind.Meadow, grass))
+        engine.advance()
+
+        val planted = engine.state.renderProjection(terrain).forage.filter { it.planted }
+        fun at(cell: GridCell) = planted.single { it.ground.x == cell.x && it.ground.z == cell.z }
+        assertEquals(ForageKind.Meadow, at(grass).kind, "grass is sown as grass")
+        assertEquals(ForageKind.Browse, at(tree).kind, "a tree is planted as a tree")
+        assertEquals(1L, engine.state.metrics().saplings, "only the tree counts as a sapling")
     }
 
     /** The same placements on the same island always give the same world, through saves, replays and share codes. */

@@ -1,6 +1,7 @@
 package id.branchworld.renderer.geometry
 
 import id.branchworld.simulation.ecology.ForageKind
+import id.branchworld.simulation.projection.ForagePose
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.terrain.TerrainMap
 import kotlin.math.PI
@@ -101,6 +102,31 @@ internal fun wildTufts(tier: Int, id: Int): List<Tuft> {
         }
     }
 }
+
+/** A tree the player planted stands as a sapling; grass the player sowed stays grass, drawn as tufts. */
+internal val ForagePose.drawnAsSapling: Boolean get() = planted && kind == ForageKind.Browse
+
+/** Whether the patch shows any tufts ([forageTufts] is not empty), without building them. */
+internal val ForagePose.showsTufts: Boolean get() = !drawnAsSapling && (planted || biomassTier > 0)
+
+/**
+ * The tufts a patch shows. A wild patch follows [wildTufts]. Grass the player sowed shows a full clump from the moment
+ * it is sown, so the planting reads at once, standing taller as its biomass grows. A planted tree shows no tufts: it is
+ * drawn as a [sapling].
+ */
+internal fun forageTufts(patch: ForagePose): List<Tuft> = when {
+    !patch.planted -> wildTufts(patch.biomassTier, patch.id)
+
+    patch.drawnAsSapling -> emptyList()
+
+    else -> {
+        val growth = SOWN_MIN_HEIGHT + patch.biomassTier.coerceIn(0, 4) * (1f - SOWN_MIN_HEIGHT) / 4
+        wildTufts(4, patch.id).map { Tuft(it.dx, it.dz, it.height * growth) }
+    }
+}
+
+/** How tall freshly sown grass stands, as a fraction of a full wild tuft. */
+private const val SOWN_MIN_HEIGHT = 0.55f
 
 /** Ground grazed to the roots (rules v14): a ragged patch of bare, trodden earth lying on the grass. */
 internal fun wornGround(): SurfaceMesh {
