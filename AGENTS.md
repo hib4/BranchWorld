@@ -63,6 +63,7 @@ Agents may plan technical subtasks, assign isolated tasks to subagents if suppor
 - Keep persistence atomic/recoverable where possible. Report schema incompatibility rather than silently losing user worlds. Never overwrite user saves or discard assets/commits without approval.
 - Use coroutines/Flow for orchestration without letting scheduling influence rules. Prefer straightforward idiomatic Kotlin to speculative frameworks. Build modules only when boundaries or incremental build benefits justify them.
 - Asset sources remain under `assets/`; curate, normalize scale/pivots, optimize, and version manifest/runtime packs for the actual project resource system. Check availability before claiming models/animations exist. Git LFS may be used for large committed assets.
+
 - Kool is only a validated choice after proving Compose interoperability, actual Desktop and Android rendering, asset format support, lifecycle handling, input/camera behavior, and measured performance. Verify current APIs before new dependency advice. Treat additional platform backends as research/adapter work, not automatic compatibility.
 - Defend iteration speed: deterministic integration tests, visual regression references, replay fixtures, smoke builds, representative performance benchmarks, and automatic checks for common regressions.
 
@@ -82,6 +83,17 @@ All Kotlin in this repository, including tests and `*.gradle.kts` scripts, follo
   - `LargeClass` and `TooManyFunctions` on the versioned rule owners (`EcologyEngine`, `LifeRules`, `VillageRules`, `FireRules`, `Wildlife`, `Timeline`) and on the session and stage interfaces (`WorldStage`, `BranchComparing`, `ChapterControls`). Splitting them is an architecture change for its own reviewed phase, not a style fix.
   - `DEPRECATION` on `WorldCodeShareDialog` (`LocalClipboardManager`): its replacement, `LocalClipboard`, needs a platform-specific `ClipEntry` on each target. Migrate it once the share flow can be checked on iOS and the web.
 - **Documented on-demand imports:** `branchworld.shared.generated.resources.*` (generated Compose Resources accessors) and `de.fabmax.kool.modules.ksl.lang.*` (Kool's shader DSL). These are the only wildcard imports.
+
+### 5.2 World art style (mandatory for every new asset)
+
+Every animal, plant, prop, structure, terrain feature or effect added to BranchWorld follows the **handmade miniature** style defined in `DESIGN.md` → *World Art*. Match the existing assets; never introduce a second look.
+
+- **Build it the way the current set is built:** shared Kotlin geometry in `renderer/src/commonMain` (`ShapeBuilder` smooth surfaces, `ellipsoid`, `blob`, `lathe`, `tube`), so Kool and RealityKit draw the same arrays. A new animal is a `CritterDesign` rig posed by `CritterAnimation`; a new tree is a `TreeVariant`. Imported model packs are not used for living worlds unless they are reshaped to match and reviewed against captures.
+- **Forms:** soft, rounded and slightly exaggerated, with clear silhouettes; no hard facets, spiky low-poly cones or photoreal detail. Animals have big heads, small round limbs, glossy eyes with a catch-light, and secondary motion (breathing, blinking, ears, tails) that Reduce Motion holds still.
+- **Colour:** only named colours from `WorldPalette.kt`, added there by role when a new one is truly needed; warm natural tones with pastel accents.
+- **Material and light:** the matte clay light (`ClayLight`, Kool `ClayShader`, Metal `clay()`) with shade baked through `occluded`; no new lighting model, PBR material or texture look on one platform only.
+- **Budget:** about 1,600 triangles per animal and 800 per tree; check draw calls and frame time against the previous capture.
+- **Proof:** a real in-engine capture beside the existing assets (`build/verification/studio-art/run-capture.sh`) showing the new asset reads as part of the same set at close and survey zoom. Originality rules still apply: cosy-game inspiration, never copied characters, models or textures.
 
 ## 6. Quality evidence and experimentation
 

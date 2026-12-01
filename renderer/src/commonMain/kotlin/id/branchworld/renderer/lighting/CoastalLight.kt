@@ -18,14 +18,19 @@ internal data class CoastalLight(
     val dryStorm: Boolean = false,
     val flash: Float = 0f,
 ) {
+    /** The soft sky colour far land and sea fade toward: pastel blue by day, lilac at dusk, deep blue at night. */
     val haze: Rgba get() = if (storm) {
-        Rgba(0.22f, 0.34f, 0.40f)
+        Rgba(0.38f, 0.45f, 0.52f)
     } else if (rain) {
-        Rgba(0.27f, 0.40f, 0.45f)
+        Rgba(0.52f, 0.62f, 0.68f)
     } else if (dryStorm) {
-        Rgba(0.26f, 0.38f, 0.45f)
+        Rgba(0.5f, 0.56f, 0.62f)
     } else {
-        Rgba(0.31f, 0.53f, 0.58f).mix(Rgba(0.17f, 0.23f, 0.36f), 1f - sun)
+        Rgba(
+            0.64f,
+            0.82f,
+            0.9f,
+        ).mix(Rgba(0.82f, 0.7f, 0.78f), twilight * 0.55f).mix(Rgba(0.17f, 0.23f, 0.38f), 1f - sun)
     }
     val lightColor: Rgba get() = if (rain) {
         Rgba(0.68f, 0.79f, 0.89f)

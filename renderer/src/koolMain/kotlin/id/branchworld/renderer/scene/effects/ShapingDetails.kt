@@ -2,7 +2,6 @@ package id.branchworld.renderer.scene.effects
 
 import de.fabmax.kool.math.Vec3f
 import de.fabmax.kool.math.Vec4f
-import de.fabmax.kool.modules.ksl.KslBlinnPhongShader
 import de.fabmax.kool.modules.ksl.KslShader
 import de.fabmax.kool.modules.ksl.blocks.cameraData
 import de.fabmax.kool.modules.ksl.lang.*
@@ -19,6 +18,7 @@ import de.fabmax.kool.util.releaseDelayed
 import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.CHUNK_SIZE
 import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.scene.ClayShaders
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.scene.facets
 import id.branchworld.renderer.scene.translucentSurface
@@ -31,7 +31,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Local weather and selected sites share terrain coordinates with the simulation. */
-internal class ShapingDetails(private val scene: Scene, private val terrain: TerrainMap, private val compact: Boolean) {
+internal class ShapingDetails(
+    private val scene: Scene,
+    private val terrain: TerrainMap,
+    private val compact: Boolean,
+    private val clay: ClayShaders,
+) {
     private val wetGround = mutableMapOf<Int, WetGround>()
     private var shownSites = emptyList<GroundPoint>()
     private var markers: Node? = null
@@ -107,10 +112,7 @@ internal class ShapingDetails(private val scene: Scene, private val terrain: Ter
                 }
             }
         }
-        shader = KslBlinnPhongShader {
-            color { vertexColor() }
-            specularStrength(0.02f)
-        }
+        shader = clay.make(haze = false)
     }
 
     private fun Scene.addShowerDrops() = addColorMesh("Rain beneath the cloud") {

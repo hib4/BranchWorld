@@ -8,8 +8,6 @@ import de.fabmax.kool.math.Vec3f
 import de.fabmax.kool.modules.gltf.GltfFile
 import de.fabmax.kool.modules.gltf.GltfLoadConfig
 import de.fabmax.kool.util.Uint8BufferImpl
-import id.branchworld.renderer.assets.CREATURE_CLIPS
-import id.branchworld.renderer.assets.DioramaAsset
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.ByteBuffer
@@ -19,9 +17,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** The shared glTF reader against every model the game ships, and its clip sampler against Kool's own animation. */
+/**
+ * The shared glTF reader against every model the game ships, and its clip sampler against Kool's own animation of the
+ * Cube Pets kept as test fixtures.
+ */
 class GltfReaderAssetsTest {
     private val folder = File("src/commonMain/resources/diorama")
+    private val fixtures = File("src/jvmTest/resources/fixtures")
+    private val clips = listOf("idle", "walk", "run", "eat")
 
     private fun read(file: File): GltfModel = if (file.extension == "glb") {
         GltfReader.readGlb(file.readBytes())
@@ -32,7 +35,7 @@ class GltfReaderAssetsTest {
     @Test
     fun everyShippedModelReadsIntoWellFormedTriangles() {
         val files = folder.listFiles { f -> f.extension == "glb" || f.extension == "gltf" }!!.sortedBy { it.name }
-        assertTrue(files.size >= 25)
+        assertTrue(files.size >= 20)
         for (file in files) {
             val model = read(file)
             assertTrue(model.roots.isNotEmpty(), file.name)
@@ -60,10 +63,10 @@ class GltfReaderAssetsTest {
     }
 
     @Test
-    fun animalsCarryEveryClipTheMotionPlaysAndTheirColourMap() {
-        for (asset in listOf(DioramaAsset.Bunny, DioramaAsset.Deer, DioramaAsset.Fox, DioramaAsset.Wolf)) {
-            val model = read(File(folder, asset.file))
-            for (clip in CREATURE_CLIPS) {
+    fun fixtureAnimalsCarryTheirClipsAndColourMap() {
+        for (asset in FIXTURES) {
+            val model = read(File(fixtures, asset))
+            for (clip in clips) {
                 assertTrue(
                     assertNotNull(model.clip(clip), "$asset $clip").duration > 0f,
                     "$asset $clip",
@@ -76,7 +79,7 @@ class GltfReaderAssetsTest {
 
     @Test
     fun samplingAtAKeyframeReturnsThatKeyframe() {
-        val model = read(File(folder, DioramaAsset.Fox.file))
+        val model = read(File(fixtures, "animal-fox.glb"))
         val values = FloatArray(4)
         for (clip in model.clips) {
             for (channel in clip.channels) {
@@ -93,15 +96,15 @@ class GltfReaderAssetsTest {
     @Test
     fun clipPosesMatchKoolsAnimationOfTheSameModel() {
         if (!KoolSystem.isInitialized) KoolSystem.initialize(KoolConfigJvm())
-        for (asset in listOf(DioramaAsset.Bunny, DioramaAsset.Wolf)) {
-            val bytes = File(folder, asset.file).readBytes()
+        for (asset in listOf("animal-bunny.glb", "animal-wolf.glb")) {
+            val bytes = File(fixtures, asset).readBytes()
             val ours = GltfReader.readGlb(bytes)
             val sampler = ClipSampler(ours)
-            val kool = runBlocking { GltfFile(Uint8BufferImpl(ByteBuffer.wrap(bytes)), asset.path).getOrThrow() }
+            val kool = runBlocking { GltfFile(Uint8BufferImpl(ByteBuffer.wrap(bytes)), "fixtures/$asset").getOrThrow() }
                 .makeModel(
                     GltfLoadConfig(loadAnimations = true, applyTransforms = false, mergeMeshesByMaterial = false),
                 )
-            for (clipName in CREATURE_CLIPS) {
+            for (clipName in clips) {
                 val clip = ours.clip(clipName)!!
                 val index = kool.animations.indexOfFirst { it.name == clipName && it.duration > 0f }
                 assertEquals(clip.duration, kool.animations[index].duration, 1e-5f)
@@ -140,3 +143,5 @@ class GltfReaderAssetsTest {
         .rotate(QuatF(rx, ry, rz, rw))
         .scale(Vec3f(sx, sy, sz))
 }
+
+private val FIXTURES = listOf("animal-bunny.glb", "animal-fox.glb", "animal-wolf.glb")

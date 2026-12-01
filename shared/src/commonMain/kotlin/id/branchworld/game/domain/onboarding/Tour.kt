@@ -19,9 +19,8 @@ internal enum class TourStatus {
  * How far a player has come through a tour, kept in their profile so it survives restarts.
  *
  * [baseline] holds the values a step measured when it began (how many rabbits the player had set down, the tick, the
- * newest chronicle moment), so a step finishes only on something the player did *after* it began, and a step whose
- * action already happened before a restart finishes at once instead of asking for it again. [marks] are the parts of
- * the current step already done; they stay done.
+ * newest chronicle moment), so an activity counts from when its step began, including across a restart. [marks] are
+ * the parts of the current step already done; they stay done.
  */
 @Serializable
 internal data class TourProgress(
@@ -47,8 +46,7 @@ internal class TourPart<F>(val id: String, val done: ((facts: F, progress: TourP
 
 /**
  * One step of a tour. It begins by measuring [measure] from the current facts into the progress baseline, and ends when
- * every part is marked. [ready] says whether the facts can be judged at all right now (for example not while a menu
- * covers the world); while it is false the step simply waits.
+ * every part is marked or the player moves on manually.
  */
 internal class TourStep<F>(
     val id: String,
@@ -57,7 +55,7 @@ internal class TourStep<F>(
 )
 
 /**
- * A small, event-driven tour: an ordered list of steps advanced only by real facts the interface reports, plus the
+ * A small, event-driven tour: an ordered list of steps advanced by real facts the interface reports, plus the
  * player's own answers. Pure and deterministic, so the same facts always lead to the same progress on every platform.
  */
 internal class TourMachine<F>(val steps: List<TourStep<F>>, private val ready: (F) -> Boolean = { true }) {
@@ -103,6 +101,12 @@ internal class TourMachine<F>(val steps: List<TourStep<F>>, private val ready: (
         return advance(progress.copy(marks = progress.marks + part), facts)
     }
 
+    /** Advances one note without marking any activities done. */
+    fun next(progress: TourProgress, facts: F): TourProgress {
+        val step = step(progress) ?: return progress
+        return if (ready(facts)) moveOn(progress, step, facts) else progress
+    }
+
     /** Marks whatever the [facts] show the player has now done, and moves on through every step that is complete. */
     fun advance(progress: TourProgress, facts: F): TourProgress {
         var current = progress
@@ -116,16 +120,19 @@ internal class TourMachine<F>(val steps: List<TourStep<F>>, private val ready: (
             }
             if (newly.isNotEmpty()) current = current.copy(marks = current.marks + newly.map { it.id })
             if (step.parts.any { !current.marked(it.id) }) return current
-            val next = steps.getOrNull(steps.indexOf(step) + 1)
-                ?: return current.copy(
-                    status = TourStatus.Completed,
-                    step = "",
-                    baseline = emptyMap(),
-                    marks = emptySet(),
-                )
-            current = enter(current, next, facts)
+            current = moveOn(current, step, facts)
         }
         return current
+    }
+
+    private fun moveOn(progress: TourProgress, step: TourStep<F>, facts: F): TourProgress {
+        val next = steps.getOrNull(steps.indexOf(step) + 1) ?: return progress.copy(
+            status = TourStatus.Completed,
+            step = "",
+            baseline = emptyMap(),
+            marks = emptySet(),
+        )
+        return enter(progress, next, facts)
     }
 
     private fun enter(progress: TourProgress, step: TourStep<F>, facts: F) =

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import branchworld.shared.generated.resources.Res
 import branchworld.shared.generated.resources.tour_branch_body
+import branchworld.shared.generated.resources.tour_branch_open
+import branchworld.shared.generated.resources.tour_branch_rewind
 import branchworld.shared.generated.resources.tour_branch_title
 import branchworld.shared.generated.resources.tour_done_label
 import branchworld.shared.generated.resources.tour_finale_body
@@ -53,6 +55,7 @@ import branchworld.shared.generated.resources.tour_mind_title
 import branchworld.shared.generated.resources.tour_mind_watch
 import branchworld.shared.generated.resources.tour_moments_body
 import branchworld.shared.generated.resources.tour_moments_title
+import branchworld.shared.generated.resources.tour_next
 import branchworld.shared.generated.resources.tour_not_done_label
 import branchworld.shared.generated.resources.tour_part_faster
 import branchworld.shared.generated.resources.tour_part_slide
@@ -166,7 +169,7 @@ internal fun TourFinale(onClose: () -> Unit, modifier: Modifier = Modifier) {
 /**
  * One step's note: its title and where it stands, what to do now in one or two lines (worded for the hand the player
  * is using), a drawn gesture when it helps, ticking pegs for a step with several parts, a further hint once the player
- * seems stuck, and a way out.
+ * seems stuck, and controls to move on or leave the tour.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -175,13 +178,12 @@ internal fun TourNote(
     input: CameraInput,
     position: Pair<Int, Int>,
     struggling: Boolean,
+    onNext: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val touch = input == CameraInput.Touch
     Board(modifier.widthIn(max = NOTE_WIDTH), padding = 14.dp, gap = 6.dp) {
-        // Without pegs to tick, the way out sits on the title row, so the note stays one row short over the world.
-        val compactNote = cue.checklist.isEmpty()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 stringResource(cue.line.title),
@@ -189,14 +191,6 @@ internal fun TourNote(
                 style = MaterialTheme.typography.titleLarge,
             )
             Peg(stringResource(Res.string.tour_step, position.first, position.second))
-            if (compactNote) {
-                Block(
-                    stringResource(Res.string.tour_skip),
-                    onSkip,
-                    paint = Wood.BEECH_LIGHT,
-                    size = BlockSize.Compact,
-                )
-            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             cue.gesture?.let { GestureGlyph(it, input, Modifier.size(64.dp)) }
@@ -218,16 +212,31 @@ internal fun TourNote(
                 color = Wood.WALNUT_SOFT,
             )
         }
-        if (!compactNote) {
+        if (cue.checklist.isNotEmpty()) {
             FlowRow(
-                Modifier.fillMaxWidth().padding(top = 2.dp),
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 for ((part, done) in cue.checklist) ChecklistPeg(stringResource(partLabel(part)), done)
-                Spacer(Modifier.weight(1f))
-                Block(stringResource(Res.string.tour_skip), onSkip, paint = Wood.BEECH_LIGHT, size = BlockSize.Compact)
+            }
+        }
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Block(stringResource(Res.string.tour_skip), onSkip, paint = Wood.BEECH_LIGHT, size = BlockSize.Compact)
+            // An automatic step change cancels a press that began on the previous note.
+            key(position.first) {
+                Block(
+                    stringResource(Res.string.tour_next),
+                    onNext,
+                    paint = Wood.LEAF,
+                    size = BlockSize.Compact,
+                    sound = WorldSound.UiConfirm,
+                )
             }
         }
     }
@@ -293,7 +302,7 @@ private val TourLine.title: StringResource get() = when (this) {
     TourLine.Watch -> Res.string.tour_watch_title
     TourLine.Moments -> Res.string.tour_moments_title
     TourLine.RewindOpen, TourLine.RewindDrag -> Res.string.tour_rewind_title
-    TourLine.Branch -> Res.string.tour_branch_title
+    TourLine.BranchOpen, TourLine.BranchRewind, TourLine.Branch -> Res.string.tour_branch_title
 }
 
 private fun TourLine.body(touch: Boolean): StringResource = when (this) {
@@ -319,6 +328,8 @@ private fun TourLine.body(touch: Boolean): StringResource = when (this) {
     TourLine.Moments -> Res.string.tour_moments_body
     TourLine.RewindOpen -> Res.string.tour_rewind_open
     TourLine.RewindDrag -> Res.string.tour_rewind_drag
+    TourLine.BranchOpen -> Res.string.tour_branch_open
+    TourLine.BranchRewind -> Res.string.tour_branch_rewind
     TourLine.Branch -> Res.string.tour_branch_body
 }
 

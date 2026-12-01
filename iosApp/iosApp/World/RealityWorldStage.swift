@@ -32,7 +32,7 @@ final class RealityWorldStage: NSObject, @preconcurrency WorldStage {
             .disableMotionBlur, .disableDepthOfField, .disableCameraGrain, .disableHDR, .disableGroundingShadows,
             .disableAREnvironmentLighting, .disablePersonOcclusion, .disableFaceMesh,
         ]
-        arView.environment.background = .color(UIColor(red: 0.18, green: 0.41, blue: 0.47, alpha: 1))
+        arView.environment.background = .color(UIColor(red: 0.64, green: 0.82, blue: 0.9, alpha: 1))
         arView.isMultipleTouchEnabled = false
         arView.isUserInteractionEnabled = false
         camera.camera.near = 0.1
@@ -46,7 +46,7 @@ final class RealityWorldStage: NSObject, @preconcurrency WorldStage {
         }
         anchor.addChild(camera)
         arView.scene.addAnchor(anchor)
-        if let blank = Self.lightingImage(Data(count: 32)) {
+        if let blank = Self.lightingImage(Data(count: 64)) {
             lighting = try? TextureResource(image: blank, options: .init(semantic: .raw))
         }
     }
@@ -197,12 +197,12 @@ final class RealityWorldStage: NSObject, @preconcurrency WorldStage {
         arView.snapshot(saveToHDR: false) { image in done(image?.pngData()) }
     }
 
-    /// The eight lighting texels as an 8×1 RGBA image.
+    /// The sixteen lighting texels as a 16×1 RGBA image.
     private static func lightingImage(_ texels: Data) -> CGImage? {
         var bytes = [UInt8](texels)
-        if bytes.count < 32 { bytes += [UInt8](repeating: 0, count: 32 - bytes.count) }
-        guard let provider = CGDataProvider(data: Data(bytes.prefix(32)) as CFData) else { return nil }
-        return CGImage(width: 8, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 32,
+        if bytes.count < 64 { bytes += [UInt8](repeating: 0, count: 64 - bytes.count) }
+        guard let provider = CGDataProvider(data: Data(bytes.prefix(64)) as CFData) else { return nil }
+        return CGImage(width: 16, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 64,
                        space: CGColorSpaceCreateDeviceRGB(),
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)

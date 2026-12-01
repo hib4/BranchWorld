@@ -81,3 +81,13 @@ internal fun pitchQuaternion(degrees: Float): FloatArray {
     val half = degrees * 0.0087266462f
     return floatArrayOf(kotlin.math.sin(half), 0f, 0f, kotlin.math.cos(half))
 }
+
+/** A quaternion (x, y, z, w) for [degrees] about the Z axis. */
+internal fun rollQuaternion(degrees: Float): FloatArray {
+    val half = degrees * 0.0087266462f
+    return floatArrayOf(0f, 0f, kotlin.math.sin(half), kotlin.math.cos(half))
+}
+
+/** Yaw, then pitch, then roll, all in degrees: the rotation a posed body part takes. */
+internal fun turnQuaternion(pitch: Float, yaw: Float, roll: Float): FloatArray =
+    quaternionProduct(quaternionProduct(yawQuaternion(yaw), pitchQuaternion(pitch)), rollQuaternion(roll))

@@ -165,12 +165,16 @@ internal fun TimeControls(
     playing: Boolean,
     speed: WorldSpeed,
     enabled: Boolean,
+    wide: Boolean,
     onToggle: () -> Unit,
     onSpeed: (WorldSpeed) -> Unit,
     /** Narrow screens: one block that steps through the speeds instead of four. */
     cycle: Boolean = false,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 4.dp),
+    ) {
         PegButton(
             if (playing) GameIcons.PAUSE else GameIcons.PLAY,
             stringResource(if (playing) Res.string.pause_world else Res.string.play_world),
@@ -201,7 +205,7 @@ internal fun TimeControls(
         }
         Row(
             Modifier.selectableGroup().tourAnchor(TourTarget.Speed),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 4.dp else 2.dp),
         ) {
             for (option in WorldSpeed.entries) {
                 val label = stringResource(option.label)
@@ -275,7 +279,7 @@ internal fun PlacePalette(
     } else {
         FlowRow(
             Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             pieces()

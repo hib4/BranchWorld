@@ -3,8 +3,6 @@ package id.branchworld.renderer.scene
 import de.fabmax.kool.math.Vec3f
 import de.fabmax.kool.math.Vec4f
 import de.fabmax.kool.math.deg
-import de.fabmax.kool.modules.ksl.KslBlinnPhongShader
-import de.fabmax.kool.modules.ksl.KslPbrShader
 import de.fabmax.kool.pipeline.ClearColorFill
 import de.fabmax.kool.scene.Light
 import de.fabmax.kool.scene.Node
@@ -15,6 +13,7 @@ import de.fabmax.kool.util.Color
 import id.branchworld.game.platform.DevLog
 import id.branchworld.renderer.camera.VIEW_FOV_Y_DEGREES
 import id.branchworld.renderer.lighting.CoastalLight
+import id.branchworld.renderer.lighting.clay
 import id.branchworld.renderer.lighting.coastalLight
 import id.branchworld.simulation.terrain.TerrainMap
 
@@ -25,16 +24,14 @@ import id.branchworld.simulation.terrain.TerrainMap
 internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
     val water = CoastalWater()
     val inland = terrain.watershed?.let { InlandWater() }
-    val wind = MeadowWind()
-    private val ground = KslBlinnPhongShader {
-        color { vertexColor() }
-        specularStrength(0.035f)
-        modelCustomizer = { coastalHaze() }
-    }
 
-    /** Pine foliage shaders, once the pines have loaded. */
-    var canopy = emptyList<KslPbrShader>()
-        private set
+    /** Every clay material in the scene; details make theirs here so light and wind reach them all. */
+    val clay = ClayShaders()
+
+    /** Grass blades and reeds, bending in the wind. */
+    val wind = clay.make(sway = ClayShader.Sway.Blade, twoSided = true)
+    private val ground = clay.make()
+
     var light = coastalLight(null, false)
         private set
     val fineGrass: Node
@@ -56,7 +53,7 @@ internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
             scene.addInlandWater(terrain, inland)
             scene.addReedBanks(terrain, wind, compact = compact)
         }
-        fineGrass = scene.addLandscapeDetails(terrain, wind)
+        fineGrass = scene.addLandscapeDetails(terrain, wind, clay)
         rain = scene.addRain()
     }
 
@@ -75,20 +72,8 @@ internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
             haze = next.haze.kool()
             atmosphere = Vec4f(next.sun, next.twilight, if (next.rain) 1f else 0f, 0f)
         }
-        wind.tint = Color(0.56f, 0.63f, 0.70f).mix(Color(1.08f, 1.02f, 0.85f), next.sun)
-        updateLandHaze()
-    }
-
-    fun useCanopy(shaders: List<KslPbrShader>) {
-        canopy = shaders
-        updateLandHaze()
-    }
-
-    private fun updateLandHaze() {
-        val haze = light.haze
-        val mist = Vec4f(haze.r * haze.r, haze.g * haze.g, haze.b * haze.b, if (light.rain) 0.49f else 0.31f)
-        ground.uniform4f("uLandHaze").set(mist)
-        for (shader in canopy) shader.uniform4f("uLandHaze").set(mist)
+        clay.show(next.clay)
+        scene.mainRenderPass.clearColor = ClearColorFill(next.haze.kool())
     }
 
     private fun Scene.addRain() = addColorMesh("Light rain") {

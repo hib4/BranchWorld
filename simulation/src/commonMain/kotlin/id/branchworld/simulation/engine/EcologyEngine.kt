@@ -23,6 +23,7 @@ import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
 import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LIVING_CLIMATE_RULES_VERSION
 import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.core.RANGE_RULES_VERSION
 import id.branchworld.simulation.core.SHAPING_RULES_VERSION
@@ -64,6 +65,7 @@ import id.branchworld.simulation.ecology.environment.ShapingState
 import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.ecology.environment.drinkingBank
 import id.branchworld.simulation.ecology.environment.growthForSoil
+import id.branchworld.simulation.ecology.environment.longestSpell
 import id.branchworld.simulation.ecology.environment.rainCovers
 import id.branchworld.simulation.ecology.environment.rainGround
 import id.branchworld.simulation.ecology.environment.rooted
@@ -180,7 +182,7 @@ class EcologyEngine(
 
     var state: EcologyState = checkpoint ?: island.initialState().let {
         when (rulesVersion) {
-            LIFE_RULES_VERSION, LARGE_LIFE_RULES_VERSION, LIVING_LAND_RULES_VERSION -> {
+            LIFE_RULES_VERSION, LARGE_LIFE_RULES_VERSION, LIVING_LAND_RULES_VERSION, LIVING_CLIMATE_RULES_VERSION -> {
                 // A living world: terrain, wild plants, weather and fire, but no village, story or founders.
                 val land = it.copy(
                     creatures = emptyList(),
@@ -251,7 +253,7 @@ class EcologyEngine(
 
     init {
         require(state.rulesVersion == rulesVersion)
-        require((rulesVersion in WATERSHED_RULES_VERSION..LIVING_LAND_RULES_VERSION) == (terrain.watershed != null))
+        require((rulesVersion in WATERSHED_RULES_VERSION..LIVING_CLIMATE_RULES_VERSION) == (terrain.watershed != null))
         require(
             (rulesVersion >= LARGE_LIFE_RULES_VERSION) ==
                 (terrain.key.worldgenVersion == LARGE_WATERSHED_WORLDGEN_VERSION),
@@ -460,7 +462,7 @@ class EcologyEngine(
             val recharge = opening.recharge?.let { (it - 2 * (state.tick / 10).toInt()).coerceAtLeast(0) }
             require(environment == opening.copy(recharge = recharge))
         } else {
-            require(environment.nextChange - state.tick in 0..360)
+            require(environment.nextChange - state.tick in 0..longestSpell(state.rulesVersion))
         }
     }
 
@@ -542,7 +544,7 @@ class EcologyEngine(
             val recharge = opening.recharge?.let { (it - 2 * (state.tick / 10).toInt()).coerceAtLeast(0) }
             require(environment == opening.copy(recharge = recharge))
         } else {
-            require(environment.nextChange - state.tick in 0..360)
+            require(environment.nextChange - state.tick in 0..longestSpell(state.rulesVersion))
         }
         fireRules.validate(checkNotNull(state.fire), state.chronicle, state.tick, null)
         checkNotNull(state.chronicle).validate(state.tick, island, living = true)
@@ -733,7 +735,7 @@ class EcologyEngine(
         val previous = state
         check(previous.tick < Long.MAX_VALUE) { "World tick limit reached" }
         val tick = previous.tick + 1
-        val environment = previous.environment?.at(tick)
+        val environment = previous.environment?.at(tick, previous.rulesVersion)
         val step =
             StepInputs(
                 previous,

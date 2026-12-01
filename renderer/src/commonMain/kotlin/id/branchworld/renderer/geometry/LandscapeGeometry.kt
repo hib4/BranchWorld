@@ -18,65 +18,62 @@ private fun MeshArrays.vertex(x: Float, y: Float, z: Float, normal: Point3, colo
 private val UP = Point3(0f, 1f, 0f)
 
 /**
- * Weathered boulders on the rock props: a faceted dome (a ground ring, a shoulder and a flattened crown) in granite
- * greys, with lichen and moss on the upward faces.
+ * Smooth boulders on the rock props: a soft, hand-shaped pebble half sunk in the ground, sometimes with a smaller one
+ * leaning on it, in lilac and warm greys with a cushion of moss on top.
  */
 internal fun TerrainMap.weatheredStones(): SurfaceMesh {
-    val granite = Rgba(0.27f, 0.27f, 0.25f)
-    val pale = Rgba(0.40f, 0.38f, 0.33f)
-    val lichen = Rgba(0.42f, 0.42f, 0.20f)
-    val moss = Rgba(0.18f, 0.27f, 0.12f)
-    val out = MeshArrays(0)
+    val shape = ShapeBuilder()
     for (index in 0..<propCount) {
         val prop = prop(index)
         if (prop.kind != PropKind.Rock) continue
         val cell = cellAt(prop.x, prop.z) ?: continue
         val center = cellPosition(prop.x, prop.z, cell.elevationTwice)
         val scale = prop.scalePercent / 100f
-        val stretch = 0.8f + (index % 6) * 0.1f
+        val stretch = 0.8f + (index % 6) * 0.08f
         val angle = prop.yawDegrees * 0.017453292f
-        val height = (0.075f + (index % 5) * 0.012f) * scale
+        val height = (0.08f + (index % 5) * 0.012f) * scale
         val ground = heightAt(center.x, center.z)
-        val count = 7
-        fun ring(level: Float, reach: Float, lift: Float): List<Point3> = List(count) { step ->
-            val bearing = angle + step * (6.2831855f / count)
-            val radius = (0.10f + ((step * 5 + index) % 7) * 0.011f) * scale * reach
-            val x = center.x + cos(bearing) * radius * stretch
-            val z = center.z + sin(bearing) * radius
-            Point3(
-                x,
-                if (level == 0f) {
-                    heightAt(x, z) - 0.012f
-                } else {
-                    ground + height * level + lift * ((step + index) % 3)
-                },
-                z,
+        val tone = WorldPalette.STONE.mix(WorldPalette.STONE_WARM, (index * 7 % 11) / 10f)
+        val mossy = index % 3 != 0
+        shape.paint = { p, n ->
+            val crown = (p.y / height).coerceIn(0f, 1f)
+            val moss = mossy && n.y > 0.55f && sin(p.x * 61f + p.z * 47f + index) + n.y > 1.05f
+            val base = if (moss) WorldPalette.MOSS_CAP else tone.mix(WorldPalette.STONE_SHADE, (1f - crown) * 0.45f)
+            base.occluded(crown, n.y, 0.22f)
+        }
+        val radius = (0.1f + (index % 7) * 0.008f) * scale
+        val q = yawQuaternion(prop.yawDegrees.toFloat())
+        shape.placed(Mat4.trs(center.x, ground, center.z, q[0], q[1], q[2], q[3], 1f, 1f, 1f)) {
+            blob(
+                Point3(0f, height * 0.3f, 0f),
+                radius * stretch,
+                height,
+                radius,
+                seed = index,
+                bump = 0.14f,
+                rings = 5,
+                segments = 9,
             )
+            if (index % 4 == 1) {
+                val small = radius * 0.5f
+                blob(
+                    Point3(cos(angle) * radius * 1.05f, height * 0.12f, sin(angle) * radius * 0.9f),
+                    small,
+                    height * 0.55f,
+                    small * 0.9f,
+                    seed = index + 17,
+                    bump = 0.12f,
+                    rings = 4,
+                    segments = 7,
+                )
+            }
         }
-        val base = ring(0f, 1f, 0f)
-        val shoulder = ring(0.62f, 0.86f, 0.006f)
-        val crown = ring(1f, 0.42f, 0.004f)
-        fun face(a: Point3, b: Point3, c: Point3, shade: Int) {
-            val normal = ((b - a) cross (c - a)).norm()
-            var color = granite.mix(pale, ((shade * 13 + index * 11) % 17) / 20f)
-            if (normal.y > 0.72f && (shade + index) % 4 == 0) color = lichen
-            if (normal.y > 0.55f && (shade + index * 3) % 9 == 0) color = moss
-            out.triangle(out.vertex(a, normal, color), out.vertex(b, normal, color), out.vertex(c, normal, color))
-        }
-        for (step in 0..<count) {
-            val next = (step + 1) % count
-            face(base[step], shoulder[step], shoulder[next], step)
-            face(base[step], shoulder[next], base[next], step)
-            face(shoulder[step], crown[step], crown[next], step + 3)
-            face(shoulder[step], crown[next], shoulder[next], step + 3)
-        }
-        val top = Point3(center.x, ground + height * 1.04f, center.z)
-        for (step in 0..<count) face(crown[step], top, crown[(step + 1) % count], step + 5)
+        shape.paint = null
     }
-    return out.build()
+    return shape.build()
 }
 
-/** Meadow flowers: three stems with round heads on a few meadow cells. */
+/** Meadow flowers: little clumps of pastel five-petal blooms on short stems, on a few meadow cells. */
 internal fun TerrainMap.meadowFlowers(): SurfaceMesh = ShapeBuilder().apply {
     for (z in grid.min..grid.max) {
         for (x in grid.min..grid.max) {
@@ -84,18 +81,43 @@ internal fun TerrainMap.meadowFlowers(): SurfaceMesh = ShapeBuilder().apply {
             val pattern = ((x * 107 xor z * 61) * 31) and 127
             if (cell.biome != Biome.Meadow || !cell.walkable || pattern > 10) continue
             val p = cellPosition(x, z, cell.elevationTwice)
-            for (blade in 0..2) {
-                val offset = blade * 0.038f - 0.038f
-                val height = 0.045f + ((pattern + blade * 3) % 7) * 0.009f
-                val root = Point3(p.x + offset, heightAt(p.x + offset, p.z + offset), p.z + offset)
-                color = Rgba(0.32f, 0.49f, 0.24f)
-                cylinder(0.006f, 0.006f, height, Point3(root.x, root.y + height / 2, root.z), 3)
-                color = if (pattern % 3 == 0) Rgba(0.86f, 0.62f, 0.20f) else Rgba(0.83f, 0.83f, 0.60f)
-                icoSphere(0.019f, Point3(root.x, root.y + height, root.z), 0)
+            val petals = FLOWER_COLORS[(x * 7 + z * 3 + pattern) and 3]
+            for (bloom in 0..2) {
+                val angle = bloom * 2.1f + pattern
+                val reach = 0.03f + bloom * 0.012f
+                val bx = p.x + cos(angle) * reach
+                val bz = p.z + sin(angle) * reach
+                val height = 0.045f + ((pattern + bloom * 3) % 7) * 0.008f
+                val root = Point3(bx, heightAt(bx, bz), bz)
+                color = WorldPalette.TUFT
+                cylinder(0.005f, 0.004f, height, Point3(root.x, root.y + height / 2, root.z), 3)
+                bloom(Point3(root.x, root.y + height, root.z), 0.024f, angle, petals)
             }
         }
     }
 }.build()
+
+private val FLOWER_COLORS = listOf(
+    WorldPalette.FLOWER_PINK,
+    WorldPalette.FLOWER_BUTTER,
+    WorldPalette.FLOWER_WHITE,
+    WorldPalette.FLOWER_LILAC,
+)
+
+/** One open bloom facing the sky: a scalloped ring of five petals round a golden heart. */
+internal fun ShapeBuilder.bloom(center: Point3, radius: Float, turn: Float, petals: Rgba) {
+    val up = Point3(0f, 1f, 0f)
+    color = petals
+    val middle = vertex(center, up)
+    val rim = List(15) { i ->
+        val bearing = turn + i * (6.2831855f / 15f)
+        val reach = if (i % 3 == 1) radius else radius * 0.62f
+        vertex(Point3(center.x + cos(bearing) * reach, center.y + reach * 0.18f, center.z + sin(bearing) * reach), up)
+    }
+    for (i in rim.indices) doubleSided(middle, rim[(i + 1) % rim.size], rim[i])
+    color = WorldPalette.FLOWER_HEART
+    sphere(Point3(center.x, center.y + radius * 0.12f, center.z), radius * 0.34f, rings = 3, segments = 5)
+}
 
 /** Soft translucent shade under pines and stones, darkest at the centre. */
 internal fun TerrainMap.canopyShade(): SurfaceMesh {
@@ -113,13 +135,13 @@ internal fun TerrainMap.canopyShade(): SurfaceMesh {
             heightAt(x, z) + 0.013f,
             z,
             UP,
-            Rgba(0.054f, 0.096f, 0.089f, if (pine) 0.39f else 0.27f),
+            WorldPalette.CONTACT_SHADOW.copy(a = if (pine) 0.3f else 0.22f),
         )
         val edge = List(10) { step ->
             val angle = step * 0.62831855f
             val px = x + cos(angle) * radius
             val pz = z + sin(angle) * radius * 1.44f
-            out.vertex(px, heightAt(px, pz) + 0.016f, pz, UP, Rgba(0.06f, 0.14f, 0.13f, 0f))
+            out.vertex(px, heightAt(px, pz) + 0.016f, pz, UP, WorldPalette.CONTACT_SHADOW.copy(a = 0f))
         }
         for (step in edge.indices) out.triangle(center, edge[(step + 1) % edge.size], edge[step])
     }
@@ -140,7 +162,7 @@ internal fun TerrainMap.meadowBlades(): SurfaceMesh {
                 val pz = (z + 0.44f + (blade * 3 % 4) * 0.12f) * CELL_SIZE
                 val root = heightAt(px, pz) - 0.006f
                 val h = 0.049f + ((pattern + blade * 11) % 9) * 0.010f
-                val stem = Rgba(0.25f, 0.36f, 0.15f, 0f)
+                val stem = WorldPalette.MEADOW_DEEP.copy(a = 0f)
                 val base = out.vertex(px, root, pz, UP, stem)
                 val edge = out.vertex(px + 0.017f, root, pz + 0.012f, UP, stem)
                 val tip = out.vertex(
@@ -148,7 +170,7 @@ internal fun TerrainMap.meadowBlades(): SurfaceMesh {
                     root + h,
                     pz - 0.013f,
                     UP,
-                    if (pattern < 11) Rgba(0.68f, 0.64f, 0.29f) else Rgba(0.41f, 0.57f, 0.24f),
+                    if (pattern < 11) WorldPalette.TUFT_TIP else WorldPalette.MEADOW_LIGHT,
                 )
                 out.triangle(base, edge, tip)
             }
@@ -254,7 +276,7 @@ internal fun TerrainMap.reedBanks(compact: Boolean): SurfaceMesh {
                 val root = maxOf(stem, heightAt(px, pz))
                 val height = 0.12f + ((pattern + blade * 7) % 15) * 0.012f
                 val lean = (blade - 2) * 0.023f
-                val foot = Rgba(0.32f, 0.43f, 0.17f, 0f)
+                val foot = WorldPalette.SHRUB.copy(a = 0f)
                 val base = out.vertex(px - 0.012f, stem, pz, UP, foot)
                 val edge = out.vertex(px + 0.014f, stem, pz + 0.013f, UP, foot)
                 val tip = out.vertex(
@@ -262,11 +284,11 @@ internal fun TerrainMap.reedBanks(compact: Boolean): SurfaceMesh {
                     root + height,
                     pz + 0.02f,
                     UP,
-                    if (blade % 2 == 0) Rgba(0.64f, 0.65f, 0.27f, 0.7f) else Rgba(0.45f, 0.54f, 0.19f, 0.7f),
+                    if (blade % 2 == 0) WorldPalette.TUFT_TIP.copy(a = 0.7f) else WorldPalette.REED.copy(a = 0.7f),
                 )
                 out.triangle(base, edge, tip)
                 if (blade % 2 == 0) {
-                    val head = Rgba(0.54f, 0.40f, 0.19f, 0.7f)
+                    val head = WorldPalette.CATTAIL.copy(a = 0.7f)
                     val lower = out.vertex(px + lean * 0.82f - 0.017f, root + height * 0.67f, pz + 0.018f, UP, head)
                     val upper = out.vertex(px + lean + 0.014f, root + height * 1.10f, pz + 0.017f, UP, head)
                     out.triangle(lower, tip, upper)
@@ -276,3 +298,78 @@ internal fun TerrainMap.reedBanks(compact: Boolean): SurfaceMesh {
     }
     return out.build()
 }
+
+/**
+ * Little toadstools at the feet of some trees and on damp ground: red caps with cream dots, or warm brown ones.
+ * Decoration only, from the recorded geography.
+ */
+internal fun TerrainMap.mushrooms(): SurfaceMesh = ShapeBuilder().apply {
+    fun toadstool(x: Float, z: Float, size: Float, red: Boolean, turn: Float) {
+        val y = heightAt(x, z) - 0.004f
+        val stalk = size * 0.9f
+        paint = { p, n -> WorldPalette.STALK.occluded((p.y - y) / stalk, n.y, 0.25f) }
+        lathe(
+            Point3(x, y, z),
+            listOf(size * 0.32f to 0f, size * 0.36f to stalk * 0.4f, size * 0.26f to stalk, 0f to stalk * 1.02f),
+            segments = 7,
+        )
+        val cap = if (red) WorldPalette.CAP_RED else WorldPalette.CAP_BROWN
+        paint = { _, n -> if (n.y < -0.2f) WorldPalette.STALK.mix(cap, 0.25f) else cap }
+        lathe(
+            Point3(x, y + stalk * 0.82f, z),
+            listOf(
+                0f to 0f,
+                size * 0.9f to size * 0.05f,
+                size to size * 0.22f,
+                size * 0.78f to size * 0.62f,
+                size * 0.36f to size * 0.86f,
+                0f to size * 0.92f,
+            ),
+            segments = 9,
+        )
+        paint = null
+        if (red) {
+            color = WorldPalette.CAP_DOT
+            for (dot in 0..2) {
+                val bearing = turn + dot * 2.2f
+                val reach = size * (0.42f + dot * 0.12f)
+                sphere(
+                    Point3(
+                        x + cos(bearing) * reach,
+                        y + stalk * 0.82f + size * (0.8f - dot * 0.12f),
+                        z + sin(bearing) * reach,
+                    ),
+                    size * 0.13f,
+                    rings = 3,
+                    segments = 5,
+                )
+            }
+        }
+    }
+    for (index in 0..<propCount) {
+        val prop = prop(index)
+        if (prop.kind != PropKind.Pine || (index * 13) % 7 != 0) continue
+        val center = cellPosition(prop.x, prop.z, checkNotNull(cellAt(prop.x, prop.z)).elevationTwice)
+        val count = 1 + index % 3
+        for (step in 0..<count) {
+            val bearing = index * 1.7f + step * 0.9f
+            val reach = 0.07f + step * 0.025f
+            toadstool(
+                center.x + cos(bearing) * reach,
+                center.z + sin(bearing) * reach,
+                0.026f + (step + index) % 3 * 0.006f,
+                red = (index + step) % 3 != 0,
+                turn = bearing,
+            )
+        }
+    }
+    for (z in grid.min..grid.max) {
+        for (x in grid.min..grid.max) {
+            val cell = cellAt(x, z) ?: continue
+            if (cell.biome != Biome.Wetland || !cell.walkable || ((x * 89 xor z * 157) and 63) > 2) continue
+            val p = cellPosition(x, z, cell.elevationTwice)
+            toadstool(p.x, p.z, 0.024f, red = (x + z) % 2 == 0, turn = x * 0.7f)
+            toadstool(p.x + 0.04f, p.z - 0.03f, 0.018f, red = (x + z) % 2 == 0, turn = z * 0.7f)
+        }
+    }
+}.build()

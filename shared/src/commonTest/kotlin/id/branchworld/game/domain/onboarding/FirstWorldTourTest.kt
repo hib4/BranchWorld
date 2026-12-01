@@ -38,6 +38,55 @@ class FirstWorldTourTest {
     }
 
     @Test
+    fun everyNoteCanBeReadWithNextInAnEmptyWorld() {
+        val welcome = begun()
+        assertEquals(welcome, tour.next(welcome, world))
+        var progress = tour.accept(welcome, world)
+        for ((index, step) in tour.steps.drop(1).withIndex()) {
+            assertEquals(step.id, progress.step)
+            assertEquals((index + 1) to 10, tour.position(progress))
+            assertEquals(progress, tour.advance(progress, world))
+            progress = tour.next(progress, world)
+        }
+        assertEquals(TourStatus.Completed, progress.status)
+        assertNull(tour.cue(progress, world))
+        assertEquals(progress, tour.next(progress, world))
+    }
+
+    @Test
+    fun nextMeasuresTheNewStepAndItsProgressSurvivesAProfileReload() {
+        val facts = world.copy(placedRabbits = 5, rabbits = 5, camera = CameraTravel(zoom = 0.3f))
+        val looked = tour.advance(tour.accept(begun(), world), facts)
+        assertTrue(looked.marked("zoom"))
+        assertEquals(looked, tour.next(looked, facts.copy(ready = false)))
+        assertEquals(looked, tour.next(looked, facts.copy(slot = "world-2.json")))
+        val next = tour.next(looked, facts)
+        assertEquals(FirstWorldTour.RABBITS, next.step)
+        assertTrue(next.marks.isEmpty())
+        val saved = PlayerProfileCodec.encode(PlayerProfile(onboarding = next))
+        val restored = checkNotNull(PlayerProfileCodec.decode(saved)).onboarding
+        assertEquals(next, restored)
+        assertEquals(next, tour.advance(restored, facts.copy(placedRabbits = 6)))
+        assertEquals(FirstWorldTour.MEET, tour.advance(restored, facts.copy(placedRabbits = 7)).step)
+    }
+
+    @Test
+    fun anotherHistoryWaitsUntilThePlayerVisitsThePastOrBranches() {
+        var progress = tour.accept(begun(), world)
+        repeat(9) { progress = tour.next(progress, world) }
+        assertEquals(FirstWorldTour.BRANCH, progress.step)
+        assertEquals(TourTarget.Timeline, tour.cue(progress, world)?.target)
+        val timeline = world.copy(timelineOpen = true)
+        assertEquals(TourTarget.Scrubber, tour.cue(progress, timeline)?.target)
+        assertEquals(TourStatus.Active, tour.advance(progress, timeline).status)
+        val past = timeline.copy(viewingPast = true)
+        val visited = tour.advance(progress, past)
+        assertEquals(TourTarget.Fork, tour.cue(visited, past)?.target)
+        assertEquals(TourStatus.Completed, tour.advance(visited, timeline).status)
+        assertEquals(TourStatus.Completed, tour.advance(progress, world.copy(branches = 2)).status)
+    }
+
+    @Test
     fun theWholeTourIsFinishedOnlyByWhatThePlayerAndTheWorldDo() {
         var facts = world
         var progress = tour.accept(begun(facts), facts)

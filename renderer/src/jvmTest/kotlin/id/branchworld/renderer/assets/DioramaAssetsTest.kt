@@ -8,27 +8,23 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class DioramaAssetsTest {
+    /**
+     * The legacy village models still ship in `diorama/` (living worlds draw everything from shared code); each must
+     * load with every file it refers to.
+     */
     @Test
     fun modelFilesAndRelativeResourcesAreBundled() {
-        for (asset in DioramaAsset.entries) {
-            val bytes = resource(asset.path)
-            val metadata = if (asset.file.endsWith(
-                    ".gltf",
-                )
-            ) {
-                bytes.decodeToString()
-            } else {
-                binaryMetadata(bytes, asset.path)
-            }
+        val files = java.io.File("src/commonMain/resources/diorama").listFiles { f ->
+            f.extension == "glb" || f.extension == "gltf"
+        }!!.sortedBy { it.name }
+        assertTrue(files.isNotEmpty())
+        for (file in files) {
+            val path = "diorama/${file.name}"
+            val bytes = resource(path)
+            val metadata = if (file.extension == "gltf") bytes.decodeToString() else binaryMetadata(bytes, path)
             for (reference in uri.findAll(metadata)) {
-                val path = "${asset.path.substringBeforeLast('/')}/${reference.groupValues[1]}"
-                assertTrue(resource(path).isNotEmpty(), path)
-            }
-            if (asset in setOf(DioramaAsset.Bunny, DioramaAsset.Deer, DioramaAsset.Fox)) {
-                for (clip in CREATURE_CLIPS) {
-                    assertTrue(Regex(""""name"\s*:\s*"$clip"""").containsMatchIn(metadata), "$asset $clip")
-                }
-                assertTrue(uri.findAll(metadata).any { it.groupValues[1] == "Textures/colormap.png" })
+                val referenced = "diorama/${reference.groupValues[1]}"
+                assertTrue(resource(referenced).isNotEmpty(), referenced)
             }
         }
     }

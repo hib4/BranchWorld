@@ -6,7 +6,7 @@ import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
 import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
-import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
+import id.branchworld.simulation.core.LIVING_CLIMATE_RULES_VERSION
 import id.branchworld.simulation.ecology.life.WorldStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,7 +75,7 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
                     slot,
                     seed,
                     LARGE_WATERSHED_WORLDGEN_VERSION,
-                    LIVING_LAND_RULES_VERSION,
+                    LIVING_CLIMATE_RULES_VERSION,
                     name = name,
                     start = start.code,
                 ),

@@ -21,7 +21,7 @@ internal fun Scene.addInlandWater(terrain: TerrainMap, material: InlandWater) {
     }
 }
 
-internal fun Scene.addReedBanks(terrain: TerrainMap, wind: MeadowWind, compact: Boolean) {
+internal fun Scene.addReedBanks(terrain: TerrainMap, wind: ClayShader, compact: Boolean) {
     addColorMesh("Rushes and reed seed heads") {
         generate { addSurface(terrain.reedBanks(compact)) }
         shader = wind
@@ -81,15 +81,15 @@ internal class InlandWater : KslShader("Inland water") {
                         float1Var(sin(p.x * 26f.const - p.z * 19f.const + clock * 1.25f.const), "riverGlints")
                     val deep =
                         float3Var(
-                            mix(float3Value(0.12f, 0.43f, 0.45f), float3Value(0.24f, 0.42f, 0.30f), kind),
+                            mix(float3Value(0.25f, 0.62f, 0.78f), float3Value(0.36f, 0.6f, 0.55f), kind),
                             "deepWater",
                         )
                     val lake =
                         float1Var(1f.const - smoothStep(0.04f.const, 0.38f.const, abs(kind - 0.45f.const)), "lakeBasin")
-                    deep set mix(deep, float3Value(0.12f, 0.35f, 0.47f), lake * 0.72f.const)
+                    deep set mix(deep, float3Value(0.21f, 0.53f, 0.75f), lake * 0.72f.const)
                     val shallow =
                         float3Var(
-                            mix(float3Value(0.45f, 0.64f, 0.48f), float3Value(0.48f, 0.55f, 0.34f), kind),
+                            mix(float3Value(0.55f, 0.86f, 0.84f), float3Value(0.6f, 0.75f, 0.56f), kind),
                             "shallowWater",
                         )
                     val base = float3Var(mix(shallow, deep, smoothStep(0.006f.const, 0.10f.const, depth)), "riverColor")
@@ -111,7 +111,7 @@ internal class InlandWater : KslShader("Inland water") {
                     val reflection =
                         float1Var(sheen * 0.075f.const + wetEdge * 0.055f.const + longWave * 0.012f.const, "reflection")
                     val water = float3Var(base * light * (1f.const - air.z * 0.15f.const), "paintedWater")
-                    water += float3Value(0.70f, 0.89f, 0.82f) * reflection
+                    water += float3Value(0.9f, 0.98f, 1f) * reflection * 0.9f.const
                     val local = p.xz - shower.xy
                     val rainEdge = float1Var(max(abs(local.x), abs(local.y)), "showerEdge")
                     val showerMask =
@@ -134,11 +134,23 @@ internal class InlandWater : KslShader("Inland water") {
                     water += float3Value(0.99f, 0.55f, 0.32f) * air.y * (sheen * 0.075f.const + 0.018f.const)
                     val coastDepth =
                         float1Var(clamp((bed * 32f.const + 18f.const) / 18f.const, 0f.const, 1f.const), "tideDepth")
-                    val coastBase = float3Var(
-                        float3Value(0.081f, 0.31f, 0.39f) +
-                            float3Value(0.26f, 0.35f, 0.19f) * coastDepth,
-                        "coastBase",
+                    // The sea's own shallows-to-deep colours (TerrainGeometry seaColor).
+                    val open = mix(
+                        float3Value(0.19f, 0.43f, 0.67f),
+                        float3Value(0.25f, 0.59f, 0.79f),
+                        clamp(coastDepth / 0.6f.const, 0f.const, 1f.const),
                     )
+                    val near = mix(
+                        mix(
+                            float3Value(0.25f, 0.59f, 0.79f),
+                            float3Value(0.37f, 0.78f, 0.84f),
+                            clamp((coastDepth - 0.6f.const) / 0.25f.const, 0f.const, 1f.const),
+                        ),
+                        float3Value(0.56f, 0.9f, 0.87f),
+                        clamp((coastDepth - 0.85f.const) / 0.15f.const, 0f.const, 1f.const),
+                    )
+                    val coastBase =
+                        float3Var(mix(open, near, smoothStep(0.59f.const, 0.61f.const, coastDepth)), "coastBase")
                     val coastLight =
                         float3Var(mix(float3Value(0.52f, 0.60f, 0.78f), float3Value(1f, 1f, 1f), air.x), "coastLight")
                     val overcast =
@@ -162,8 +174,8 @@ internal class InlandWater : KslShader("Inland water") {
                         "coastRipple",
                     )
                     tidal +=
-                        float3Value(0.64f, 0.89f, 0.85f) *
-                        ((shoreWave + seaCross) * 0.008f.const + coastRipple * 0.031f.const)
+                        float3Value(0.85f, 0.97f, 1f) *
+                        ((shoreWave + seaCross) * 0.008f.const + coastRipple * 0.05f.const)
                     val inland = float1Var(smoothStep(0.018f.const, 0.17f.const, p.y), "inlandMix")
                     val horizon =
                         float1Var(smoothStep(8f.const, 28f.const, distance(camera.position, p)), "inlandHorizon")

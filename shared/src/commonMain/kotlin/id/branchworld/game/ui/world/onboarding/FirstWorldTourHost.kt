@@ -142,14 +142,16 @@ internal fun BoxScope.FirstWorldTourHost(
         playing = playback.playing, speed = playback.speed.multiplier, travel = travel,
     )
 
-    // A new player's first world begins the tour; afterwards the tour moves on only with what the facts show.
-    val next = if (progress.status == TourStatus.NotStarted && facts.ready) {
+    // A new player's first world begins the tour. Activities advance it automatically as the world changes.
+    val automaticProgress = if (progress.status == TourStatus.NotStarted && facts.ready) {
         FirstWorldTour.begin(progress, facts)
     } else {
         FirstWorldTour.advance(progress, facts)
     }
-    LaunchedEffect(next) {
-        if (next != progress) currentUpdateProfile { if (it.onboarding == progress) it.copy(onboarding = next) else it }
+    LaunchedEffect(automaticProgress) {
+        if (automaticProgress != progress) {
+            currentUpdateProfile { if (it.onboarding == progress) it.copy(onboarding = automaticProgress) else it }
+        }
     }
 
     val cue = FirstWorldTour.cue(progress, facts)
@@ -178,13 +180,31 @@ internal fun BoxScope.FirstWorldTourHost(
         )
     } else {
         val input = cue.input ?: if (getPlatform().touchFirst) CameraInput.Touch else CameraInput.Pointer
-        TourNote(cue, input, FirstWorldTour.position(progress), struggling, onSkip = skip, modifier = noteSpot)
+        TourNote(
+            cue,
+            input,
+            FirstWorldTour.position(progress),
+            struggling,
+            onNext = {
+                updateProfile { profile ->
+                    val current = profile.onboarding
+                    if (current.step == progress.step && current.slot == progress.slot) {
+                        profile.copy(onboarding = FirstWorldTour.next(current, facts))
+                    } else {
+                        profile
+                    }
+                }
+            },
+            onSkip = skip,
+            modifier = noteSpot,
+        )
     }
 }
 
 /**
  * Where the tour's note sits: just above the dock and the creature card when there is room, so it is read beside the
- * pieces it talks about; otherwise in a corner the open panel leaves free. It never covers the dock.
+ * pieces it talks about; otherwise in a corner the open panel leaves free. It never covers the dock, nor the column of
+ * pegs in the top corner (on short windows it stands just left of them).
  */
 @Composable
 private fun BoxScope.notePlacement(anchors: TourAnchors, layout: ShellLayout): Modifier {
@@ -202,7 +222,7 @@ private fun BoxScope.notePlacement(anchors: TourAnchors, layout: ShellLayout): M
 
             dock != null -> Modifier.align(
                 Alignment.TopEnd,
-            ).safeDrawingPadding().padding(top = 68.dp, end = spacing.edge(12.dp))
+            ).safeDrawingPadding().padding(top = 12.dp, end = spacing.edge(12.dp) + CORNER_PEGS_WIDTH)
 
             layout.sidePanel -> Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(spacing.edge(12.dp))
 
@@ -211,3 +231,6 @@ private fun BoxScope.notePlacement(anchors: TourAnchors, layout: ShellLayout): M
         }
     }
 }
+
+/** The width the top corner's column of pegs takes, with its gap. */
+private val CORNER_PEGS_WIDTH = 64.dp

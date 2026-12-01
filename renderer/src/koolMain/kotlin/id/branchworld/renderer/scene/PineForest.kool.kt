@@ -1,48 +1,58 @@
 package id.branchworld.renderer.scene
 
-import de.fabmax.kool.Assets
 import de.fabmax.kool.math.MutableMat4f
 import de.fabmax.kool.math.Vec3f
 import de.fabmax.kool.math.deg
-import de.fabmax.kool.modules.gltf.GltfLoadConfig
-import de.fabmax.kool.modules.gltf.loadGltfFile
 import de.fabmax.kool.scene.InstanceLayouts
-import de.fabmax.kool.scene.Model
+import de.fabmax.kool.scene.Mesh
+import de.fabmax.kool.scene.MeshInstanceList
 import de.fabmax.kool.scene.Scene
-import id.branchworld.renderer.geometry.PINE_BARK
-import id.branchworld.renderer.geometry.PINE_VARIANTS
-import id.branchworld.renderer.geometry.PineVariant
+import de.fabmax.kool.scene.addColorMesh
+import id.branchworld.renderer.geometry.TREE_VARIANTS
 import id.branchworld.renderer.geometry.YOUNG_PINE
 import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.pinePlacements
-import id.branchworld.renderer.geometry.underFoliage
 import id.branchworld.simulation.ecology.fire.Succession
 import id.branchworld.simulation.projection.SettlementPose
 import id.branchworld.simulation.terrain.TerrainMap
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
 
 /**
- * The island's pines: three instanced models placed on the terrain's pine props. Trees on settlement plots are hidden
- * while the plots are in use (cosmetic); pines the fire took or the axe felled come down and return as young trees,
- * following the authoritative stand record (rules v11).
+ * The island's trees: each shared rounded tree variant one instanced clay mesh, placed on the terrain's pine props and
+ * swaying in the wind. Trees on settlement plots are hidden while the plots are in use (cosmetic); trees the fire took
+ * or the axe felled come down and return young, following the authoritative stand record (rules v11).
  */
-internal class PineForest(
-    private val scene: Scene,
-    private val terrain: TerrainMap,
-    private val isCurrent: () -> Boolean,
-) {
-    /** Each pine model's instances with their cells, so settlements can clear the trees on their plots. */
-    private var stands = emptyList<Pair<Model, List<PineInstance>>>()
+internal class PineForest(scene: Scene, terrain: TerrainMap, clay: ClayShaders) {
+    private val shader = clay.make(instances = ClayShader.Instances.Matrix, sway = ClayShader.Sway.Crown)
+
+    // The island's own trees, then the archipelago's, which no fire or settlement ever reaches.
+    private val placements = terrain.pinePlacements() + terrain.archipelago().pines
+
+    /** Each variant's mesh with its trees and their cells, so settlements can clear the trees on their plots. */
+    private val stands: List<Pair<Mesh<*>, List<PineInstance>>> = TREE_VARIANTS.mapNotNull { variant ->
+        val trees = placements.filter { it.variant == variant }.map { tree ->
+            PineInstance(
+                tree.prop,
+                tree.cell,
+                MutableMat4f().translate(tree.x, tree.y, tree.z).rotate(tree.yawDegrees.deg, Vec3f.Y_AXIS)
+                    .scale(tree.scale),
+            )
+        }
+        if (trees.isEmpty()) return@mapNotNull null
+        val mesh = scene.addColorMesh("Trees ${variant.form}", instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
+            generate { addSurface(variant.mesh) }
+            shader = this@PineForest.shader
+            isFrustumChecked = false
+        }
+        mesh to trees
+    }
     private var shownStands: Map<Int, Succession>? = null
     private var clearedCells: Set<Long>? = null
 
-    /** Loads and places every pine variant; returns the models so the session can light and wait for them. */
-    suspend fun plant(): List<Model> = PINE_VARIANTS.mapNotNull { variant -> place(variant) }
+    init {
+        show(emptyList(), emptyMap())
+    }
 
     fun show(sites: List<SettlementPose>, burned: Map<Int, Succession>) {
-        if (stands.isEmpty()) return
         val cells = buildSet {
             for (site in sites) {
                 val village = site.village ?: continue
@@ -54,7 +64,7 @@ internal class PineForest(
         if (cells == clearedCells && burned == shownStands) return
         clearedCells = cells
         shownStands = burned
-        for ((model, stand) in stands) {
+        for ((mesh, stand) in stands) {
             val kept = stand.filter {
                 it.cell !in cells &&
                     burned[it.prop].let { stage ->
@@ -62,67 +72,14 @@ internal class PineForest(
                             stage == Succession.Grove
                     }
             }
-            for (mesh in model.meshes.values) {
-                mesh.addInstances<InstanceLayouts.ModelMat>(kept.size, clear = true) { buffer ->
-                    for (pine in kept) {
-                        val young = burned[pine.prop] == Succession.Scrub
-                        val matrix = if (young) MutableMat4f(pine.matrix).scale(YOUNG_PINE) else pine.matrix
-                        buffer.put { set(it.modelMat, matrix) }
-                    }
+            mesh.addInstances<InstanceLayouts.ModelMat>(kept.size, clear = true) { buffer ->
+                for (tree in kept) {
+                    val young = burned[tree.prop] == Succession.Scrub
+                    val matrix = if (young) MutableMat4f(tree.matrix).scale(YOUNG_PINE) else tree.matrix
+                    buffer.put { set(it.modelMat, matrix) }
                 }
             }
         }
-    }
-
-    private suspend fun place(variant: PineVariant): Model? {
-        // The island's own pines, then the archipelago's, which no fire or settlement ever reaches.
-        val placements = (terrain.pinePlacements() + terrain.archipelago().pines).filter { it.variant == variant }
-        val cells = placements.map { it.cell }
-        val props = placements.map { it.prop }
-        val matrices = placements.map { pine ->
-            MutableMat4f().translate(pine.x, pine.y, pine.z).rotate(pine.yawDegrees.deg, Vec3f.Y_AXIS).scale(pine.scale)
-        }
-        if (matrices.isEmpty()) return null
-        val imported = Assets.loadGltfFile(variant.asset.path).getOrThrow()
-        return imported.makeModel(
-            GltfLoadConfig(
-                assetLoader = Assets.defaultLoader,
-                applyTransforms = true,
-                loadAnimations = false,
-                instanceLayout = InstanceLayouts.ModelMat,
-                pbrBlock = { primitive ->
-                    val tint = when (primitive.material) {
-                        0 -> PINE_BARK
-                        1 -> variant.foliage
-                        else -> variant.underFoliage()
-                    }.kool()
-                    color { constColor(tint) }
-                    metallic(0f)
-                    roughness(0.94f)
-                    modelCustomizer = {
-                        pineSway()
-                        coastalHaze()
-                    }
-                },
-            ),
-        ).also { model ->
-            attachWhileCurrent(model)
-            stands = stands + (model to cells.indices.map { PineInstance(props[it], cells[it], matrices[it]) })
-            for (mesh in model.meshes.values) {
-                mesh.isFrustumChecked = false
-                mesh.addInstances<InstanceLayouts.ModelMat>(matrices.size) { buffer ->
-                    for (matrix in matrices) buffer.put { set(it.modelMat, matrix) }
-                }
-            }
-        }
-    }
-
-    private suspend fun attachWhileCurrent(model: Model) {
-        if (!isCurrent() || !currentCoroutineContext().isActive) {
-            model.release()
-            throw CancellationException("The island scene was replaced while loading its models")
-        }
-        scene.addNode(model)
     }
 }
 

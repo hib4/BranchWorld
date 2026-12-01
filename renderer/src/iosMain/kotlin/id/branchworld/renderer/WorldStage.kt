@@ -50,7 +50,7 @@ interface WorldStage {
         fovDegrees: Float,
     )
 
-    /** The eight lighting texels every shader reads (RGBA bytes, see `lightingTexels`) and the clear colour behind the world. */
+    /** The sixteen lighting texels every shader reads (RGBA bytes, see `lightingTexels`) and the clear colour behind the world. */
     fun setLighting(texels: NSData, backgroundR: Float, backgroundG: Float, backgroundB: Float)
 
     /** The current frame as PNG bytes, or null when no frame is available. */

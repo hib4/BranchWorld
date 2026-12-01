@@ -1,5 +1,7 @@
 package id.branchworld.renderer.motion
 
+import id.branchworld.renderer.creature.CritterLook
+import id.branchworld.renderer.creature.Gait
 import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.cellPosition
@@ -7,6 +9,7 @@ import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.simulation.core.CreatureHeading
 import id.branchworld.simulation.ecology.CreatureAction
 import id.branchworld.simulation.ecology.Species
+import id.branchworld.simulation.ecology.life.Sex
 import id.branchworld.simulation.projection.CreaturePose
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.projection.WorldRenderProjection
@@ -14,21 +17,31 @@ import id.branchworld.simulation.terrain.TerrainMap
 
 /**
  * How one drawn creature moves between simulated cells: it glides at the pace the rules give it, turns toward where it
- * walks, leans into what it is doing and plays the matching clip at a matching speed. Cosmetic only, and shared by every
- * renderer backend so animals move the same everywhere. [clipDuration] gives each clip's length in seconds.
+ * walks, leans into what it is doing and steps in a matching gait at a matching speed. Cosmetic only, and shared by
+ * every renderer backend so animals move the same everywhere. [look] is what the shared rig poses the body from.
  */
-internal class CreatureMotion(
-    val species: Species,
-    private val terrain: TerrainMap,
-    private val clipDuration: (String) -> Float,
-) {
-    /** The clip to play: one of [CreatureClips][id.branchworld.renderer.assets.CREATURE_CLIPS]. */
-    var clip = "idle"
+internal class CreatureMotion(val species: Species, private val terrain: TerrainMap) {
+    /** The legs' gait for the current action. */
+    var gait = Gait.Stand
         private set
 
-    /** Seconds into [clip]. */
-    var clipPhase = 0f
+    /** Gait cycles so far. */
+    var gaitPhase = 0f
         private set
+
+    /** How far into its stride the animal is: eases to 1 while it crosses ground and back to 0 when it stops. */
+    var stride = 0f
+        private set
+
+    /** Seconds this body has been shown, for breathing and blinks. */
+    var clock = 0f
+        private set
+    private var action = CreatureAction.Idle
+    private var seed = 0
+    private var male = false
+    private var juvenile = false
+    private var sheltering = false
+    private var still = false
     var x = 0f
         private set
     var y = 0f
@@ -82,8 +95,14 @@ internal class CreatureMotion(
         if (dropIn) drop = DROP_SECONDS
         val holdingRefuge = pose.action == CreatureAction.Fleeing && pose.ground == pose.destination
         val watchingRefuge = pose.action == CreatureAction.Stalking && pose.ground == pose.destination
-        clip = clipFor(pose.action, holdingRefuge, watchingRefuge)
+        gait = gaitFor(pose.action, holdingRefuge, watchingRefuge)
         clipRate = clipRateFor(pose.action, species)
+        action = pose.action
+        seed = (pose.id xor (pose.id ushr 29)).toInt() and 0x7fffffff
+        male = pose.life?.sex == Sex.Male
+        juvenile = pose.juvenile
+        sheltering = holdingRefuge || watchingRefuge
+        still = reducedMotion
         pace = paceFor(pose, species)
         scale = bodyScale(species) * if (pose.intent != null) WILDLIFE_BODY_SCALE else 1f
         if (pose.juvenile) scale *= 0.73f
@@ -91,13 +110,11 @@ internal class CreatureMotion(
         if (pose.life != null) scale *= LIVING_BODY_SCALE
         scale *= nearVillage
         lean = leanFor(pose.action)
-        held = reducedMotion || pose.action == CreatureAction.Drinking || pose.action == CreatureAction.Resting ||
-            pose.action == CreatureAction.Sleeping || holdingRefuge || watchingRefuge
-        val duration = clipDuration(clip)
+        held = reducedMotion || gait == Gait.Stand
         if (held) {
-            clipPhase = if (pose.action == CreatureAction.Drinking) duration * 0.42f else 0f
+            gaitPhase = 0f
         } else if (!interpolate) {
-            clipPhase = ((tick * 0.05 * clipRate + (pose.id % 13L) * 0.071) % duration).toFloat()
+            gaitPhase = ((tick * 0.05 * clipRate / cycleSeconds() + (pose.id % 13L) * 0.071) % 1.0).toFloat()
         }
         animate(0f, 0f, reducedMotion)
     }
@@ -125,7 +142,22 @@ internal class CreatureMotion(
             lift = (1f - t) * (1f - t) * 0.45f - kotlin.math.sin(t * 3.1415927f) * 0.03f * (1f - t)
         }
         y = terrain.heightAt(x, z) + lift
-        if (!held) clipPhase = (clipPhase + dt * clipRate * (tickRate / 20f).coerceIn(0f, 2.5f)) % clipDuration(clip)
+        val moving = !held && distance > CELL_SIZE * 0.05f && tickRate > 0f
+        stride = if (reducedMotion) 0f else stride + ((if (moving) 1f else 0f) - stride) * (dt * 7f).coerceAtMost(1f)
+        clock += dt
+        if (!held) {
+            gaitPhase = (gaitPhase + dt * clipRate * (tickRate / 20f).coerceIn(0f, 2.5f) / cycleSeconds()) % 1f
+        }
+    }
+
+    /** What the shared rig poses this body from. */
+    fun look() = CritterLook(action, gait, gaitPhase, stride, clock, seed, male, juvenile, still, sheltering)
+
+    /** Seconds per gait cycle: rabbits hop a little slower than a trot. */
+    private fun cycleSeconds() = when (gait) {
+        Gait.Run -> 0.34f
+        Gait.Walk -> if (species == Species.Rabbit) 0.46f else 0.5f
+        Gait.Stand -> 1f
     }
 }
 
@@ -210,14 +242,13 @@ internal fun villageScale(pose: CreaturePose, village: List<GroundPoint>): Float
     return VILLAGE_WILDLIFE_SCALE + (1f - VILLAGE_WILDLIFE_SCALE) * t * t * (3f - 2f * t)
 }
 
-/** The animation clip for an [action]; an animal holding or watching from its refuge stands still. */
-private fun clipFor(action: CreatureAction, holdingRefuge: Boolean, watchingRefuge: Boolean) = when (action) {
-    CreatureAction.Walking -> "walk"
-    CreatureAction.Stalking -> if (watchingRefuge) "idle" else "walk"
-    CreatureAction.Fleeing -> if (holdingRefuge) "idle" else "run"
-    CreatureAction.Chasing -> "run"
-    CreatureAction.Eating, CreatureAction.Drinking, CreatureAction.Digging -> "eat"
-    else -> "idle"
+/** The gait for an [action]; an animal holding or watching from its refuge stands still. */
+private fun gaitFor(action: CreatureAction, holdingRefuge: Boolean, watchingRefuge: Boolean) = when (action) {
+    CreatureAction.Walking -> Gait.Walk
+    CreatureAction.Stalking -> if (watchingRefuge) Gait.Stand else Gait.Walk
+    CreatureAction.Fleeing -> if (holdingRefuge) Gait.Stand else Gait.Run
+    CreatureAction.Chasing -> Gait.Run
+    else -> Gait.Stand
 }
 
 private fun clipRateFor(action: CreatureAction, species: Species) = when (action) {
@@ -248,11 +279,8 @@ private fun bodyScale(species: Species) = when (species) {
     Species.Wolf -> 0.255f
 }
 
+/** The whole body's tilt; the rig bends heads, legs and backs itself, so only a stalk leans the body. */
 private fun leanFor(action: CreatureAction) = when (action) {
-    CreatureAction.Stalking -> 7f
-    CreatureAction.Drinking -> 10f
-    CreatureAction.Digging -> 14f
-    CreatureAction.Howling -> -16f
-    CreatureAction.Alert -> -6f
+    CreatureAction.Stalking -> 4f
     else -> 0f
 }

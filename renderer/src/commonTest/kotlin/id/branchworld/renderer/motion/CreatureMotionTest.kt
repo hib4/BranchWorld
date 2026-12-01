@@ -1,5 +1,6 @@
 package id.branchworld.renderer.motion
 
+import id.branchworld.renderer.creature.Gait
 import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.cellPosition
 import id.branchworld.renderer.geometry.heightAt
@@ -39,7 +40,7 @@ class CreatureMotionTest {
     fun glidesAcrossOneCellAtTheRulesPaceAndStandsOnTheGround() {
         val start = landCell()
         val next = GroundPoint(start.x + 1, start.z, terrain.cellAt(start.x + 1, start.z)!!.elevationTwice)
-        val motion = CreatureMotion(Species.Rabbit, terrain) { 1f }
+        val motion = CreatureMotion(Species.Rabbit, terrain)
         motion.retarget(
             0,
             pose(start, CreatureAction.Idle),
@@ -49,7 +50,7 @@ class CreatureMotionTest {
             dropIn = false,
         )
         assertEquals(cellPosition(start.x, start.z, start.elevationTwice).x, motion.x)
-        assertEquals("idle", motion.clip)
+        assertEquals(Gait.Stand, motion.gait)
         motion.retarget(
             1,
             pose(next, CreatureAction.Walking),
@@ -58,7 +59,7 @@ class CreatureMotionTest {
             nearVillage = 1f,
             dropIn = false,
         )
-        assertEquals("walk", motion.clip)
+        assertEquals(Gait.Walk, motion.gait)
         // A rabbit walks half a cell per tick: at 20 ticks a second, a cell takes a tenth of a second.
         repeat(5) { motion.animate(0.01f, 20f, reducedMotion = false) }
         val target = cellPosition(next.x, next.z, next.elevationTwice)
@@ -71,9 +72,9 @@ class CreatureMotionTest {
     }
 
     @Test
-    fun reducedMotionJumpsStraightToTheCellAndHoldsTheClip() {
+    fun reducedMotionJumpsStraightToTheCellAndHoldsThePose() {
         val start = landCell()
-        val motion = CreatureMotion(Species.Wolf, terrain) { 2f }
+        val motion = CreatureMotion(Species.Wolf, terrain)
         motion.retarget(
             3,
             pose(start, CreatureAction.Chasing),
@@ -82,9 +83,11 @@ class CreatureMotionTest {
             nearVillage = 1f,
             dropIn = false,
         )
-        assertEquals("run", motion.clip)
+        assertEquals(Gait.Run, motion.gait)
         motion.animate(0.5f, 20f, reducedMotion = true)
-        assertEquals(0f, motion.clipPhase)
+        assertEquals(0f, motion.gaitPhase)
+        assertEquals(0f, motion.stride)
+        assertTrue(motion.look().still)
     }
 
     @Test

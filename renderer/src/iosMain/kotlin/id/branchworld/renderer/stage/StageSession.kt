@@ -3,22 +3,22 @@ package id.branchworld.renderer.stage
 import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.renderer.WorldStage
-import id.branchworld.renderer.assets.CREATURE_CLIPS
-import id.branchworld.renderer.assets.DioramaAsset
 import id.branchworld.renderer.camera.FocusFraming
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.VIEW_FOV_Y_DEGREES
 import id.branchworld.renderer.camera.ViewportStatus
 import id.branchworld.renderer.camera.eye
+import id.branchworld.renderer.creature.critterDesign
+import id.branchworld.renderer.creature.pose
 import id.branchworld.renderer.geometry.MAX_SIGNS
 import id.branchworld.renderer.geometry.Mat4
-import id.branchworld.renderer.geometry.PINE_BARK
-import id.branchworld.renderer.geometry.PINE_VARIANTS
 import id.branchworld.renderer.geometry.PlacedSign
 import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.Rgba
 import id.branchworld.renderer.geometry.SignKind
 import id.branchworld.renderer.geometry.SurfaceMesh
+import id.branchworld.renderer.geometry.TREE_VARIANTS
+import id.branchworld.renderer.geometry.TreeVariant
 import id.branchworld.renderer.geometry.YOUNG_PINE
 import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.canopyShade
@@ -31,6 +31,7 @@ import id.branchworld.renderer.geometry.inlandWaterSurface
 import id.branchworld.renderer.geometry.instanced
 import id.branchworld.renderer.geometry.meadowBlades
 import id.branchworld.renderer.geometry.meadowFlowers
+import id.branchworld.renderer.geometry.mushrooms
 import id.branchworld.renderer.geometry.pinePlacements
 import id.branchworld.renderer.geometry.pitchQuaternion
 import id.branchworld.renderer.geometry.placeSigns
@@ -43,7 +44,6 @@ import id.branchworld.renderer.geometry.selectionRing
 import id.branchworld.renderer.geometry.showsTufts
 import id.branchworld.renderer.geometry.terrainChunks
 import id.branchworld.renderer.geometry.thoughtSign
-import id.branchworld.renderer.geometry.underFoliage
 import id.branchworld.renderer.geometry.warrensAndDens
 import id.branchworld.renderer.geometry.weatheredStones
 import id.branchworld.renderer.geometry.wornGround
@@ -164,8 +164,7 @@ internal class StageSession(private val stage: WorldStage, private val controlle
 /** One open island on the stage: its land, sea, pines, plants, markers and animals. */
 private class IslandStage(private val stage: WorldStage, private val ids: StageIds, world: WorldRenderSource) {
     private val terrain: TerrainMap = world.terrain
-    private val textures = mutableMapOf<String, Int>()
-    private val creatures = StageCreatures(stage, ids, terrain, textures, world.poses.value.wildlife != null)
+    private val creatures = StageCreatures(stage, ids, terrain)
     private val pines = StagePines(stage, ids, terrain)
     private val forage = StageForage(stage, ids, terrain, world.poses.value.wildlife != null)
     private val markers = StageMarkers(stage, ids, terrain)
@@ -195,8 +194,9 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
             val id = ids.take().also { stage.define(it, mesh) }
             return ids.take().also { stage.addEntity(it, -1, id, material) }
         }
-        add(terrain.weatheredStones(), plain)
-        add(terrain.meadowFlowers(), plain)
+        add(terrain.weatheredStones(), land)
+        add(terrain.meadowFlowers(), land)
+        add(terrain.mushrooms(), land)
         add(terrain.canopyShade(), shade)
         fineGrass = add(terrain.meadowBlades(), wind)
         if (terrain.watershed != null) {
@@ -225,7 +225,12 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
         light = next
         lightMotion = request.reducedMotion
         recharge = level
-        stage.setLighting(lightingTexels(next, request.reducedMotion, level).data(), BACKDROP.r, BACKDROP.g, BACKDROP.b)
+        stage.setLighting(
+            lightingTexels(next, request.reducedMotion, level).data(),
+            next.haze.r,
+            next.haze.g,
+            next.haze.b,
+        )
     }
 
     fun show(
@@ -257,13 +262,12 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
     }
 }
 
-/** The island's pines, baked per variant into one swaying mesh and rebuilt when fire takes or returns a stand. */
+/** The island's trees, baked per shared variant into one swaying mesh and rebuilt when fire takes or returns a stand. */
 private class StagePines(private val stage: WorldStage, private val ids: StageIds, private val terrain: TerrainMap) {
-    // The archipelago's pines have negative props, so no fire or settlement on the island ever takes them.
+    // The archipelago's trees have negative props, so no fire or settlement on the island ever takes them.
     private val placements = terrain.pinePlacements() + terrain.archipelago().pines
-    private val models = PINE_VARIANTS.associateWith { loadBundledModel(it.asset.path) }
     private val material = ids.take().also { stage.defineMaterial(it, StageShading.FOLIAGE, -1, 1f, 1f, 1f, 1f, 0) }
-    private val meshes = PINE_VARIANTS.associateWith { variant ->
+    private val meshes = TREE_VARIANTS.associateWith { variant ->
         ids.take().also { mesh ->
             stage.addEntity(ids.take(), -1, mesh, material).also {
                 stage.define(mesh, bake(variant, emptyMap(), emptySet()))
@@ -295,12 +299,9 @@ private class StagePines(private val stage: WorldStage, private val ids: StageId
         for ((variant, mesh) in meshes) stage.define(mesh, bake(variant, stands, cells))
     }
 
-    private fun bake(
-        variant: id.branchworld.renderer.geometry.PineVariant,
-        stands: Map<Int, Succession>,
-        cells: Set<Long>,
-    ) = bakeModel(
-        checkNotNull(models[variant]),
+    /** Every standing tree of [variant], its crown swaying by the vertex alpha the shared mesh carries. */
+    private fun bake(variant: TreeVariant, stands: Map<Int, Succession>, cells: Set<Long>) = instanced(
+        variant.mesh,
         placements.filter { it.variant == variant && it.cell !in cells }
             .filter {
                 stands[it.prop].let { stage ->
@@ -308,21 +309,12 @@ private class StagePines(private val stage: WorldStage, private val ids: StageId
                         stage == Succession.Grove
                 }
             }
-            .map { pine ->
-                val young = stands[pine.prop] == Succession.Scrub
-                val q = yawQuaternion(pine.yawDegrees)
-                val s = pine.scale * if (young) YOUNG_PINE else 1f
-                Mat4.trs(pine.x, pine.y, pine.z, q[0], q[1], q[2], q[3], s, s, s)
+            .map { tree ->
+                val young = stands[tree.prop] == Succession.Scrub
+                val q = yawQuaternion(tree.yawDegrees)
+                val s = tree.scale * if (young) YOUNG_PINE else 1f
+                Mat4.trs(tree.x, tree.y, tree.z, q[0], q[1], q[2], q[3], s, s, s)
             },
-        paint = { material ->
-            when (material) {
-                0 -> PINE_BARK
-                1 -> variant.foliage
-                else -> variant.underFoliage()
-            }
-        },
-        // The crown sways; the trunk stands (Kool's pineSway uses the same band).
-        crown = { y -> ((y - 0.17f) / (1.29f - 0.17f)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) } },
     )
 }
 
@@ -333,7 +325,7 @@ private class StageForage(
     private val terrain: TerrainMap,
     wildlife: Boolean,
 ) {
-    private val material = ids.take().also { stage.defineMaterial(it, StageShading.PLAIN, -1, 1f, 1f, 1f, 1f, 0) }
+    private val material = ids.take().also { stage.defineMaterial(it, StageShading.LAND, -1, 1f, 1f, 1f, 1f, 0) }
     private val shapes = ForageKind.entries.associateWith { forageTuft(it, wildlife) }
     private val tree = sapling()
     private val bare = wornGround()
@@ -389,8 +381,8 @@ private class StageForage(
 /** The placement pegs, the ring under a picked creature, and the warrens and dens the animals dug. */
 private class StageMarkers(private val stage: WorldStage, private val ids: StageIds, private val terrain: TerrainMap) {
     private val material = ids.take().also { stage.defineMaterial(it, StageShading.PLAIN, -1, 1f, 1f, 1f, 1f, 0) }
-    private val valid = entity(placementPeg(Rgba(0.30f, 0.62f, 0.22f), Rgba(0.96f, 0.93f, 0.80f)))
-    private val invalid = entity(placementPeg(Rgba(0.74f, 0.20f, 0.13f), Rgba(0.98f, 0.86f, 0.80f)))
+    private val valid = entity(placementPeg(Rgba(0.33f, 0.66f, 0.27f), Rgba(0.98f, 0.95f, 0.84f)))
+    private val invalid = entity(placementPeg(Rgba(0.82f, 0.29f, 0.2f), Rgba(0.99f, 0.88f, 0.82f)))
     private val ring = entity(selectionRing())
     private val homesMesh = ids.take()
     private var homes: Pair<List<GroundPoint>, List<GroundPoint>>? = null
@@ -472,42 +464,37 @@ private class StageSigns(private val stage: WorldStage, private val ids: StageId
     }
 }
 
-/** The animals: one entity tree per creature from the species' glTF model, posed by the shared motion and clips. */
+/** The animals: one entity tree per creature from its species' shared rounded rig, posed by the shared motion. */
 private class StageCreatures(
     private val stage: WorldStage,
     private val ids: StageIds,
     private val terrain: TerrainMap,
-    textures: MutableMap<String, Int>,
-    wildlife: Boolean,
 ) {
-    private val models = mapOf(
-        Species.Rabbit to (DioramaAsset.Bunny to Coat.RABBIT),
-        Species.Deer to (DioramaAsset.Deer to Coat.DEER),
-        Species.Fox to (DioramaAsset.Fox to Coat.FOX),
-        Species.Wolf to (DioramaAsset.Wolf to Coat.WOLF),
-    ).mapValues { (_, source) ->
-        val (asset, coat) = source
-        // Kool paints the coats only in worlds with wildlife, where the fox model is loaded too.
-        StageModel(
-            stage,
-            ids,
-            loadBundledModel(asset.path),
-            asset.path.substringBeforeLast('/'),
-            if (wildlife) coat else Coat.NONE,
-            textures,
-        ).also { model ->
-            for (clip in CREATURE_CLIPS) {
-                check(model.duration(clip) > 0f) {
-                    "The ${asset.file} model is missing animation $clip"
-                }
-            }
-        }
+    private val material = ids.take().also { stage.defineMaterial(it, StageShading.LAND, -1, 1f, 1f, 1f, 1f, 0) }
+
+    /** Each species' design and the stage mesh for each of its parts. */
+    private val models = Species.entries.associateWith { species ->
+        val design = critterDesign(species)
+        design to design.nodes.map { node -> ids.take().also { stage.define(it, node.mesh) } }
     }
     private val pacing = CreaturePacing()
     private val active = mutableMapOf<Long, Body>()
     private val unused = mutableMapOf<Species, MutableList<Body>>()
 
-    private class Body(val species: Species, val rig: StageRig, val motion: CreatureMotion)
+    /** One animal's entities: [root] placed by the motion, [parts] posed by the shared rig in design order. */
+    private class Body(val species: Species, val root: Int, val parts: IntArray, val motion: CreatureMotion)
+
+    private fun build(species: Species): Body {
+        val (design, meshes) = models.getValue(species)
+        val root = ids.take().also { stage.addEntity(it, -1, -1, -1) }
+        val parts = IntArray(design.nodes.size)
+        for ((index, node) in design.nodes.withIndex()) {
+            val parent = if (node.parent < 0) root else parts[node.parent]
+            parts[index] = ids.take().also { stage.addEntity(it, parent, -1, -1) }
+            stage.addEntity(ids.take(), parts[index], meshes[index], material)
+        }
+        return Body(species, root, parts, CreatureMotion(species, terrain))
+    }
 
     fun shownAt(id: Long) = active[id]?.motion?.shown()
 
@@ -535,16 +522,14 @@ private class StageCreatures(
         while (iterator.hasNext()) {
             val (id, body) = iterator.next()
             if (speciesById[id] == body.species) continue
-            batch.hide(body.rig.root)
+            batch.hide(body.root)
             unused.getOrPut(body.species, ::mutableListOf).add(body)
             iterator.remove()
         }
         for (pose in world.creatures) {
             val previous = active[pose.id]
             val body = active.getOrPut(pose.id) {
-                unused[pose.species]?.removeLastOrNull() ?: models.getValue(pose.species).let { model ->
-                    Body(pose.species, model.instantiate(-1), CreatureMotion(pose.species, terrain, model::duration))
-                }
+                unused[pose.species]?.removeLastOrNull() ?: build(pose.species)
             }
             body.motion.retarget(
                 world.tick,
@@ -560,7 +545,20 @@ private class StageCreatures(
     private fun place(body: Body, batch: TransformBatch) {
         val m = body.motion
         val rotation = quaternionProduct(yawQuaternion(m.yaw), pitchQuaternion(m.lean))
-        batch.put(body.rig.root, m.x, m.y, m.z, rotation, m.scale, m.scale, m.scale, visible = true)
-        body.rig.pose(batch, body.rig.model.pose(m.clip, m.clipPhase))
+        batch.put(body.root, m.x, m.y, m.z, rotation, m.scale, m.scale, m.scale, visible = true)
+        val pose = models.getValue(body.species).first.pose(m.look())
+        for (index in pose.indices) {
+            val t = pose[index]
+            batch.put(
+                body.parts[index], t.tx, t.ty, t.tz,
+                floatArrayOf(
+                    t.rx,
+                    t.ry,
+                    t.rz,
+                    t.rw,
+                ),
+                t.sx, t.sy, t.sz, visible = true,
+            )
+        }
     }
 }

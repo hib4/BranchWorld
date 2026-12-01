@@ -2,7 +2,6 @@ package id.branchworld.renderer.scene
 
 import de.fabmax.kool.math.MutableVec3f
 import de.fabmax.kool.math.Vec3f
-import de.fabmax.kool.modules.ksl.KslBlinnPhongShader
 import de.fabmax.kool.modules.ksl.KslUnlitShader
 import de.fabmax.kool.pipeline.CullMethod
 import de.fabmax.kool.scene.Scene
@@ -40,7 +39,7 @@ internal fun TerrainMap.facets(chunkX: Int, chunkZ: Int, size: Int = CHUNK_SIZE)
 private fun Point3.vec() = Vec3f(x, y, z)
 
 /** The painted land, the archipelago and the sea, built from the shared geometry every renderer backend draws. */
-internal fun Scene.addIsland(terrain: TerrainMap, water: CoastalWater, groundShader: KslBlinnPhongShader) {
+internal fun Scene.addIsland(terrain: TerrainMap, water: CoastalWater, groundShader: ClayShader) {
     for (chunk in terrain.terrainChunks()) {
         addColorMesh("Terrain ${chunk.chunkX},${chunk.chunkZ}") {
             generate { addSurface(chunk.mesh) }

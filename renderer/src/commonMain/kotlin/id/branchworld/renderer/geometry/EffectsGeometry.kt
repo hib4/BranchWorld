@@ -1,5 +1,7 @@
 package id.branchworld.renderer.geometry
 
+import id.branchworld.renderer.creature.CritterRole
+import id.branchworld.renderer.creature.critterDesign
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.fire.Succession
 import id.branchworld.simulation.projection.EchoKind
@@ -121,71 +123,55 @@ internal fun TerrainMap.fireFront(fire: FirePose, compact: Boolean): SurfaceMesh
     return out.build()
 }
 
-/** Stumps where pines fell; burned trunks lie beside theirs, felled ones were hauled away for timber. */
-internal fun TerrainMap.fallenPines(props: Set<Int>, felledTiles: Set<Int>): SurfaceMesh {
-    val out = MeshArrays(0)
+/**
+ * Stumps where trees fell, with rounded rims and pale heartwood rings; burned trunks lie charred beside theirs, felled
+ * ones were hauled away for timber.
+ */
+internal fun TerrainMap.fallenPines(props: Set<Int>, felledTiles: Set<Int>): SurfaceMesh = ShapeBuilder().apply {
     for (index in props.sorted()) {
         val prop = prop(index)
         val cell = cellAt(prop.x, prop.z) ?: continue
         val center = cellPosition(prop.x, prop.z, cell.elevationTwice)
         val y = heightAt(center.x, center.z)
         val felled = grid.tileOf(prop.x, prop.z) in felledTiles
-        val bark = if (felled) Rgba(0.36f, 0.24f, 0.14f) else Rgba(0.10f, 0.08f, 0.07f)
-        val top = if (felled) Rgba(0.78f, 0.62f, 0.40f) else Rgba(0.16f, 0.11f, 0.08f)
-        val radius = 0.020f + (prop.scalePercent % 7) * 0.0015f
-        val height = if (felled) 0.030f else 0.055f
-        val sides = 6
-        val ring = List(sides) { side ->
-            val angle = (side * 2 * PI / sides).toFloat() + prop.yawDegrees / 57.3f
-            cos(angle) * radius to sin(angle) * radius
+        val bark = if (felled) WorldPalette.BARK else WorldPalette.CHAR
+        val wood = if (felled) WorldPalette.HEARTWOOD else WorldPalette.CHAR.mix(WorldPalette.BARK, 0.3f)
+        val radius = 0.028f + (prop.scalePercent % 7) * 0.0018f
+        val height = if (felled) 0.035f else 0.055f
+        paint = { p, n ->
+            if (n.y > 0.8f) {
+                val ring = 0.5f + sin(kotlin.math.hypot(p.x - center.x, p.z - center.z) / radius * 9f) * 0.5f
+                wood.mix(bark, if (felled) ring * 0.25f else 0.1f)
+            } else {
+                bark.occluded((p.y - y) / height, n.y, 0.2f)
+            }
         }
-        for (side in 0..<sides) {
-            val (ax, az) = ring[side]
-            val (bx, bz) = ring[(side + 1) % sides]
-            val normal = Point3((ax + bx) / 2, 0f, (az + bz) / 2).norm()
-            val a = out.vertex(Point3(center.x + ax, y - 0.01f, center.z + az), normal, bark)
-            val b = out.vertex(Point3(center.x + bx, y - 0.01f, center.z + bz), normal, bark)
-            val c = out.vertex(Point3(center.x + bx * 0.86f, y + height, center.z + bz * 0.86f), normal, bark)
-            val d = out.vertex(Point3(center.x + ax * 0.86f, y + height, center.z + az * 0.86f), normal, bark)
-            out.triangle(a, b, c)
-            out.triangle(a, c, d)
-            val hub = out.vertex(Point3(center.x, y + height, center.z), Y_AXIS, top)
-            val e = out.vertex(Point3(center.x + ax * 0.86f, y + height, center.z + az * 0.86f), Y_AXIS, top)
-            val f = out.vertex(Point3(center.x + bx * 0.86f, y + height, center.z + bz * 0.86f), Y_AXIS, top)
-            out.triangle(hub, f, e)
-        }
+        lathe(
+            Point3(center.x, y - 0.012f, center.z),
+            listOf(
+                radius * 1.25f to 0f,
+                radius to 0.012f,
+                radius * 0.96f to height,
+                radius * 0.8f to height + 0.006f,
+                0f to height + 0.006f,
+            ),
+            segments = 9,
+        )
         if (!felled) {
             val angle = prop.yawDegrees / 57.3f
-            val dx = cos(angle) * 0.13f
-            val dz = sin(angle) * 0.13f
-            val px = -sin(angle) * 0.011f
-            val pz = cos(angle) * 0.011f
-            val a = out.vertex(Point3(center.x + px, y + 0.012f, center.z + pz), Y_AXIS, bark)
-            val b = out.vertex(Point3(center.x - px, y + 0.012f, center.z - pz), Y_AXIS, bark)
-            val c = out.vertex(
-                Point3(
-                    center.x + dx - px,
-                    heightAt(center.x + dx, center.z + dz) + 0.010f,
-                    center.z + dz - pz,
-                ),
-                Y_AXIS,
-                bark,
+            val tip = Point3(center.x + cos(angle) * 0.15f, 0f, center.z + sin(angle) * 0.15f)
+            paint = { _, n -> WorldPalette.CHAR.occluded(0.5f, n.y, 0.2f) }
+            tube(
+                Point3(center.x + cos(angle) * 0.03f, y + 0.016f, center.z + sin(angle) * 0.03f),
+                Point3(tip.x, heightAt(tip.x, tip.z) + 0.014f, tip.z),
+                0.018f,
+                0.013f,
+                segments = 7,
             )
-            val d = out.vertex(
-                Point3(
-                    center.x + dx + px,
-                    heightAt(center.x + dx, center.z + dz) + 0.010f,
-                    center.z + dz + pz,
-                ),
-                Y_AXIS,
-                bark,
-            )
-            out.triangle(a, b, c)
-            out.triangle(a, c, d)
         }
+        paint = null
     }
-    return out.build()
-}
+}.build()
 
 /** A forked bolt from the cloud base down to [point]. */
 internal fun TerrainMap.lightningBolt(point: GroundPoint): SurfaceMesh {
@@ -231,7 +217,7 @@ internal fun TerrainMap.smokePuffs(fire: FirePose, compact: Boolean): SurfaceMes
             val wz = (tile.ground.z + 1f) * CELL_SIZE
             val base = heightAt(wx, wz).coerceAtLeast(0f) + 0.30f
             color = Rgba((seed % 89) / 89f, 0.6f + tile.intensity / 10f, 0f, 1f)
-            icoSphere(0.11f + (seed % 4) * 0.03f, Point3(wx + (index % 2) * 0.05f, base, wz), 1)
+            sphere(Point3(wx + (index % 2) * 0.05f, base, wz), 0.11f + (seed % 4) * 0.03f, rings = 6, segments = 9)
         }
     }
 }.build()
@@ -254,11 +240,28 @@ internal fun stormClouds(points: List<GroundPoint>, compact: Boolean): SurfaceMe
         val x = first.x + (last.x - first.x) * blend + (blend - 0.5f) * 0.72f
         val z = first.z + (last.z - first.z) * blend + sin(index * 2.42f) * 0.19f
         val base = crest + sin(index * 1.91f) * 0.07f
-        color = Rgba(0.24f, 0.27f, 0.32f)
-        icoSphere(0.22f + roll * 0.07f, Point3(x, base, z + 0.11f), 1)
+        color = Rgba(0.46f, 0.49f, 0.56f)
+        blob(
+            Point3(x, base, z + 0.11f),
+            0.22f + roll * 0.07f,
+            0.17f + roll * 0.05f,
+            0.22f,
+            seed = index,
+            rings = 6,
+            segments = 10,
+        )
         if (index % 2 == 0) {
-            color = Rgba(0.34f, 0.36f, 0.41f)
-            icoSphere(0.25f + roll * 0.12f + (index % 5) * 0.012f, Point3(x - 0.07f, base + 0.15f, z - 0.08f), 1)
+            color = Rgba(0.6f, 0.62f, 0.68f)
+            val r = 0.25f + roll * 0.12f + (index % 5) * 0.012f
+            blob(
+                Point3(x - 0.07f, base + 0.15f, z - 0.08f),
+                r,
+                r * 0.8f,
+                r,
+                seed = index + 40,
+                rings = 6,
+                segments = 10,
+            )
         }
     }
 }.build()
@@ -578,93 +581,35 @@ private class EchoPainter(private val terrain: TerrainMap, val out: MeshArrays) 
 private val BUILT_ECHOES = setOf(EchoKind.Homes, EchoKind.Well, EchoKind.Clearing, EchoKind.Household)
 
 /**
- * The other history's animal as a translucent silhouette of its kind, standing at [foot] and facing +x: a round rabbit
- * with upright ears, a deer on long legs with its neck raised, a low wolf with snout and tail, a small fox with a brush.
+ * The other history's animal as a translucent silhouette of its kind, standing at [foot] and facing +x: the same
+ * rounded rig the living animals are drawn with ([critterDesign]), in its rest pose and washed in [tint].
  */
 internal fun ghostFigure(out: MeshArrays, species: Species, foot: Point3, size: Float, tint: Rgba) {
-    val body = tint.copy(a = 0.58f)
-    val head = tint.copy(a = 0.7f)
-    fun part(dx: Float, dy: Float, dz: Float, rx: Float, ry: Float, rz: Float, color: Rgba) = ghostBody(
-        out,
-        Point3(foot.x + dx * size, foot.y + dy * size, foot.z + dz * size),
-        rx * size,
-        ry * size,
-        rz * size,
-        color,
-    )
-    fun legs(reach: Float, spread: Float, height: Float) {
-        for (fore in listOf(-reach, reach)) {
-            for (side in listOf(-spread, spread)) {
-                part(
-                    fore,
-                    height / 2,
-                    side,
-                    0.11f,
-                    height / 2,
-                    0.11f,
-                    body,
-                )
-            }
+    val design = critterDesign(species)
+    val turn = yawQuaternion(90f)
+    val scale = size * GHOST_SCALE
+    val place = Mat4.trs(foot.x, foot.y, foot.z, turn[0], turn[1], turn[2], turn[3], scale, scale, scale)
+    val rest = design.restMatrices()
+    for ((index, node) in design.nodes.withIndex()) {
+        if (node.role in GHOST_SKIPS) continue
+        val matrix = place * rest[index]
+        val mesh = node.mesh
+        val added = IntArray(mesh.vertexCount) { v ->
+            val p = matrix.point(Point3(mesh.positions[v * 3], mesh.positions[v * 3 + 1], mesh.positions[v * 3 + 2]))
+            val n = matrix.direction(Point3(mesh.normals[v * 3], mesh.normals[v * 3 + 1], mesh.normals[v * 3 + 2]))
+            val light = 0.35f * mesh.colors[v * 4] + 0.5f * mesh.colors[v * 4 + 1] + 0.15f * mesh.colors[v * 4 + 2]
+            val shade = 0.78f + 0.22f * light
+            out.vertex(p, n, Rgba(tint.r * shade, tint.g * shade, tint.b * shade, GHOST_ALPHA))
         }
-    }
-    when (species) {
-        Species.Rabbit -> {
-            part(0f, 0.85f, 0f, 1f, 0.8f, 1f, body)
-            part(0.55f, 1.5f, 0f, 0.48f, 0.45f, 0.45f, head)
-            for (side in listOf(-0.16f, 0.16f)) part(0.45f, 2.2f, side, 0.12f, 0.42f, 0.1f, head)
-        }
-
-        Species.Deer -> {
-            legs(0.62f, 0.28f, 1.1f)
-            part(0f, 1.45f, 0f, 1.05f, 0.5f, 0.5f, body)
-            part(0.85f, 2.0f, 0f, 0.2f, 0.55f, 0.2f, body)
-            part(1.05f, 2.5f, 0f, 0.36f, 0.24f, 0.24f, head)
-        }
-
-        Species.Wolf -> {
-            legs(0.65f, 0.26f, 0.8f)
-            part(0f, 1.1f, 0f, 1.15f, 0.48f, 0.5f, body)
-            part(1.1f, 1.4f, 0f, 0.4f, 0.34f, 0.34f, head)
-            part(1.5f, 1.3f, 0f, 0.28f, 0.13f, 0.14f, head)
-            part(-1.3f, 0.85f, 0f, 0.5f, 0.12f, 0.12f, body)
-        }
-
-        Species.Fox -> {
-            legs(0.55f, 0.22f, 0.6f)
-            part(0f, 0.85f, 0f, 1f, 0.4f, 0.42f, body)
-            part(0.95f, 1.1f, 0f, 0.36f, 0.3f, 0.3f, head)
-            for (side in listOf(-0.14f, 0.14f)) part(0.9f, 1.45f, side, 0.08f, 0.17f, 0.08f, head)
-            part(-1.25f, 0.8f, 0f, 0.65f, 0.26f, 0.26f, body)
-        }
+        val indices = mesh.indices
+        for (i in indices.indices step 3) out.triangle(added[indices[i]], added[indices[i + 1]], added[indices[i + 2]])
     }
 }
 
-/** A faceted ellipsoid with radii [rx], [ry] (half its height) and [rz], for the other history's animals. */
-private fun ghostBody(out: MeshArrays, center: Point3, rx: Float, ry: Float, rz: Float, color: Rgba) {
-    val sides = 7
-    val bands = 4
-    fun point(band: Int, side: Int): Int {
-        val polar = PI * band / bands
-        val angle = PI * 2 * side / sides
-        val ring = sin(polar).toFloat()
-        val p = Point3(
-            center.x + cos(angle).toFloat() * ring * rx,
-            center.y - cos(polar).toFloat() * ry,
-            center.z + sin(angle).toFloat() * ring * rz,
-        )
-        return out.vertex(p, Point3(0f, 1f, 0f), color)
-    }
-    for (band in 0..<bands) {
-        for (side in 0..<sides) {
-            val a = point(band, side)
-            val b = point(band, (side + 1) % sides)
-            val c = point(band + 1, side)
-            val d = point(band + 1, (side + 1) % sides)
-            out.triangle(a, c, b)
-            out.triangle(b, c, d)
-        }
-    }
-}
+/** The ghost rig is drawn a little larger than its model units, as the old silhouettes were. */
+private const val GHOST_SCALE = 1.25f
+private const val GHOST_ALPHA = 0.62f
+private val GHOST_SKIPS = setOf(CritterRole.EyeLeft, CritterRole.EyeRight, CritterRole.Antlers, CritterRole.Spots)
 
 private fun Species.ghostTint() = when (this) {
     Species.Rabbit -> Rgba(1f, 0.96f, 0.84f)

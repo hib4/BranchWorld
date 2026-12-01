@@ -2,7 +2,6 @@ package id.branchworld.renderer.scene.life
 
 import de.fabmax.kool.math.MutableMat4f
 import de.fabmax.kool.math.Vec3f
-import de.fabmax.kool.modules.ksl.KslBlinnPhongShader
 import de.fabmax.kool.scene.InstanceLayouts
 import de.fabmax.kool.scene.Mesh
 import de.fabmax.kool.scene.MeshInstanceList
@@ -10,10 +9,14 @@ import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
 import id.branchworld.renderer.geometry.drawnAsSapling
+import id.branchworld.renderer.geometry.forageTuft
 import id.branchworld.renderer.geometry.forageTufts
 import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.geometry.sapling
 import id.branchworld.renderer.geometry.showsTufts
 import id.branchworld.renderer.geometry.wornGround
+import id.branchworld.renderer.scene.ClayShader
+import id.branchworld.renderer.scene.ClayShaders
 import id.branchworld.renderer.scene.addSurface
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.ecology.ForageKind
@@ -30,95 +33,25 @@ internal class ForageMeshes(
     springs: List<GroundPoint>,
     wildlife: Boolean,
     private val shaping: Boolean,
+    clay: ClayShaders,
 ) {
+    private val instanced = clay.make(instances = ClayShader.Instances.Matrix)
     private val meshes = ForageKind.entries.associateWith { kind ->
         scene.addColorMesh("$kind forage", instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
-            generate {
-                val grass = kind == ForageKind.Meadow
-                color = if (grass) Color(0.69f, 0.78f, 0.22f) else Color(0.51f, 0.67f, 0.25f)
-                cylinder {
-                    bottomRadius = if (grass) 0.030f else 0.05f
-                    topRadius = 0.01f
-                    height = if (grass) 0.17f else 0.11f
-                    origin.y = height / 2
-                    steps = 4
-                }
-                if (!grass && wildlife) {
-                    for (stem in 0..2) {
-                        val angle = stem * 2.4f
-                        val x = cos(angle) * 0.056f
-                        val z = sin(angle) * 0.056f
-                        val y = 0.070f + stem * 0.028f
-                        color = if (stem == 1) Color(0.33f, 0.48f, 0.24f) else Color(0.23f, 0.43f, 0.24f)
-                        icoSphere {
-                            radius = 0.045f
-                            center.set(x, y, z)
-                            steps = 0
-                        }
-                        color = Color(0.56f, 0.20f, 0.25f)
-                        icoSphere {
-                            radius = 0.014f
-                            center.set(x, y + 0.038f, z)
-                            steps = 0
-                        }
-                    }
-                }
-                color = if (grass) Color(0.42f, 0.60f, 0.16f) else Color(0.32f, 0.55f, 0.17f)
-                cylinder {
-                    bottomRadius = 0.024f
-                    topRadius = 0.008f
-                    height = if (grass) 0.11f else 0.17f
-                    origin.set(0.039f, height / 2, -0.021f)
-                    steps = 4
-                }
-            }
-            shader = KslBlinnPhongShader {
-                vertices { instancedModelMatrix() }
-                color { vertexColor() }
-            }
+            generate { addSurface(forageTuft(kind, wildlife)) }
+            shader = instanced
         }
     }
     private val saplings = scene.addColorMesh(
         "Planted saplings",
         instances = MeshInstanceList(InstanceLayouts.ModelMat),
     ) {
-        generate {
-            color = Color(0.45f, 0.28f, 0.13f)
-            cylinder {
-                radius = 0.023f
-                height = 0.20f
-                origin.y = 0.10f
-                steps = 5
-            }
-            color = Color(0.25f, 0.62f, 0.30f)
-            cylinder {
-                bottomRadius = 0.110f
-                topRadius = 0.009f
-                height = 0.23f
-                origin.y = 0.24f
-                steps = 5
-            }
-            color = Color(0.36f, 0.73f, 0.36f)
-            cylinder {
-                bottomRadius = 0.076f
-                height = 0.20f
-                topRadius = 0.004f
-                origin.y = 0.33f
-                steps = 5
-            }
-        }
-        shader = KslBlinnPhongShader {
-            vertices { instancedModelMatrix() }
-            color { vertexColor() }
-        }
+        generate { addSurface(sapling()) }
+        shader = instanced
     }
     private val worn = scene.addColorMesh("Worn ground", instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
         generate { addSurface(wornGround()) }
-        shader = KslBlinnPhongShader {
-            vertices { instancedModelMatrix() }
-            color { vertexColor() }
-            specularStrength(0.02f)
-        }
+        shader = instanced
     }
     private var previous: List<ForagePose>? = null
     private var previousTick: Long? = null
@@ -155,10 +88,7 @@ internal class ForageMeshes(
                         }
                     }
                 }
-                shader = KslBlinnPhongShader {
-                    color { vertexColor() }
-                    specularStrength(0.13f)
-                }
+                shader = clay.make(haze = false)
             }
         }
     }

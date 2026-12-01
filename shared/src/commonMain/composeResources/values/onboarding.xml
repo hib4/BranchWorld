@@ -2,6 +2,7 @@
     <!-- The first-world tour: a few short notes that teach the player's hand by doing, then leave -->
     <string name="tour_step">%1$d of %2$d</string>
     <string name="tour_skip">Skip tour</string>
+    <string name="tour_next">Next</string>
     <string name="tour_done_label">%1$s, done</string>
     <string name="tour_not_done_label">%1$s, not yet</string>
 
@@ -63,10 +64,12 @@
 
     <string name="tour_rewind_title">Rewind</string>
     <string name="tour_rewind_open">Every moment is kept. Open the Timeline.</string>
-    <string name="tour_rewind_drag">Drag the timeline back to before the wolf arrived.</string>
+    <string name="tour_rewind_drag">Drag the timeline back to an earlier moment.</string>
     <string name="tour_rewind_hint">Close What happened first if it covers the dock.</string>
 
     <string name="tour_branch_title">Another history</string>
+    <string name="tour_branch_open">Open the Timeline to go back and try another history.</string>
+    <string name="tour_branch_rewind">Drag the timeline back to a moment you’d like to change.</string>
     <string name="tour_branch_body">Set anything down here, or choose Start another history here, and a new history grows beside the first. Close the Timeline when you’ve seen enough.</string>
 
     <string name="tour_finale_title">The world is yours</string>

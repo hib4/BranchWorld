@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -35,6 +36,7 @@ import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.Species
+import id.branchworld.simulation.projection.CameraInput
 import id.branchworld.simulation.projection.WorldRenderSource
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -43,9 +45,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The first-world tour through ordinary mouse input on the real App: every step advances only because the player
- * really turned the camera, set animals down, picked one, planted, sped time, opened the record and rewound. The tour
- * itself never sets anything down. Its progress lives in the profile, so it survives closing the app.
+ * The first-world tour through ordinary mouse input on the real App. The player can do the activities or use Next.
+ * The tour never sets anything down, and its progress survives closing the app.
  */
 @OptIn(ExperimentalTestApi::class)
 class DesktopOnboardingUiTest {
@@ -293,6 +294,56 @@ class DesktopOnboardingUiTest {
     }
 
     @Test
+    fun nextWorksAtDesktopSize() = runDesktopComposeUiTest(width = 1280, height = 800) { readTourWithNext() }
+
+    @Test
+    fun nextWorksAtPhoneSize() = runDesktopComposeUiTest(width = 412, height = 915) { readTourWithNext() }
+
+    @Test
+    fun aPressOnNextCannotSkipAnAutomaticallyOpenedNote() = runDesktopComposeUiTest(width = 1280, height = 800) {
+        val source = createEmptyWorld(launch(MemoryStore()))
+        awaitText("A world of your own")
+        tap("Show me around")
+        awaitText("Look around")
+        onNodeWithText("Next").performMouseInput {
+            moveTo(center)
+            press(MouseButton.Primary)
+        }
+
+        source.pointer.travelled(CameraInput.Pointer, orbit = 1f, zoom = 0.3f, pan = 0.2f)
+        awaitText("Set down rabbits")
+        onNodeWithTag("viewport").performMouseInput { release(MouseButton.Primary) }
+        waitForIdle()
+        assertTrue(shows("Set down rabbits"), "Releasing Next must leave the automatically opened note on screen")
+    }
+
+    private fun ComposeUiTest.readTourWithNext() {
+        val store = MemoryStore()
+        val source = createEmptyWorld(launch(store))
+        awaitText("A world of your own")
+        assertTrue(!shows("Next"))
+        tap("Show me around")
+        awaitText("Look around")
+        tap("Pause")
+        val tick = source.poses.value.tick
+        for (step in 1..10) {
+            awaitText("$step of 10")
+            assertTrue(shows("Skip tour"))
+            if (step == 9) {
+                tap("Timeline")
+                awaitText("Drag the timeline back")
+            }
+            if (step == 10) awaitText("Another history")
+            tap("Next")
+        }
+        awaitText("The world is yours")
+        assertTrue(!shows("Next"))
+        waitUntil(timeoutMillis = 5_000) { store.profile.contains(""""status":"Completed"""") }
+        assertEquals(0L, source.poses.value.life?.placed)
+        assertEquals(tick, source.poses.value.tick)
+    }
+
+    @Test
     fun skippingIsRememberedAfterTheAppIsClosed() {
         val store = MemoryStore()
         runDesktopComposeUiTest(width = 1280, height = 800) {
@@ -301,8 +352,10 @@ class DesktopOnboardingUiTest {
             awaitText("A world of your own")
             tap("Show me around")
             awaitText("Look around")
+            tap("Next")
+            awaitText("Set down rabbits")
             tap("Skip tour")
-            waitUntil(timeoutMillis = 5_000) { !shows("Look around") }
+            waitUntil(timeoutMillis = 5_000) { !shows("Set down rabbits") }
             waitUntil(timeoutMillis = 5_000) { store.profile.contains(""""status":"Skipped"""") }
         }
         runDesktopComposeUiTest(width = 1280, height = 800) {
@@ -311,7 +364,7 @@ class DesktopOnboardingUiTest {
             tap("Continue")
             waitForIdle()
             mainClock.advanceTimeBy(1_000)
-            assertTrue(!shows("A world of your own") && !shows("Look around"))
+            assertTrue(!shows("A world of your own") && !shows("Set down rabbits"))
         }
     }
 

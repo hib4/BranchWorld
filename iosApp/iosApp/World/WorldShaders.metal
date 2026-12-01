@@ -1,6 +1,6 @@
 // BranchWorld's island shading for RealityKit on iOS, ported from the Kool renderer's shaders (renderer/koolMain) so
 // the world looks the same on every platform. Every material is unlit: these functions do the lighting themselves,
-// reading sun, fill, haze and wind from an 8×1 lighting texture that Kotlin updates when the weather changes
+// reading sun, fill, haze and wind from a 16×1 lighting texture that Kotlin updates when the weather changes
 // (renderer/iosMain stage/StageData.kt lightingTexels).
 
 #include <metal_stdlib>
@@ -25,6 +25,14 @@ struct Light {
     float3 haze;
     float motion;      // 0 while the player asks for reduced motion
     float3 meadowTint;
+    // The clay light (renderer/lighting ClayLight.kt).
+    float3 claySun;
+    float rimStrength;
+    float3 claySky;
+    float hazeAmount;
+    float3 clayGround;
+    float3 clayFill;
+    float3 clayRim;
 };
 
 float4 texel(texture2d<half> lighting, uint index) {
@@ -53,36 +61,45 @@ Light readLight(texture2d<half> lighting) {
     light.haze = g.xyz;
     light.motion = g.w;
     light.meadowTint = texel(lighting, 7).xyz * 1.1;
+    float4 h = texel(lighting, 8);
+    light.claySun = h.xyz * 2.0;
+    light.rimStrength = h.w;
+    float4 i = texel(lighting, 9);
+    light.claySky = i.xyz;
+    light.hazeAmount = i.w;
+    light.clayGround = texel(lighting, 10).xyz;
+    light.clayFill = texel(lighting, 11).xyz;
+    light.clayRim = texel(lighting, 12).xyz;
     return light;
 }
 
-// Kool's lit shaders: a dim uniform ambient (0.2 in sRGB), the sun and the fill as diffuse lights, and a Blinn-Phong
-// highlight from the sun. The result is linear; RealityKit converts it for the display as Kool does. [diffuse] matches
-// each Kool shader's brightness, measured against the web build on the same island and camera: Blinn-Phong surfaces
-// (land, markers, plants) BlinnDiffuse, physically based models (pines, animals) PbrDiffuse.
-constant float BlinnDiffuse = 0.82;
-constant float PbrDiffuse = 0.47;
+// The matte clay light every solid surface takes (Kool ClayShader, renderer/lighting ClayLight.kt): a sun that wraps
+// past the terminator, a sky-to-ground ambient, a cool fill and a faint warm rim, in display colours. A JVM test checks
+// these three constants against ClayLight.kt; change them together.
+constant float ClayWrap = 0.6;
+constant float ClayRimPower = 3.0;
+constant float ClayShoulder = 0.8;
 
-float3 shade(float3 base, float3 normal, float3 toEye, Light light, float specular, float diffuse) {
-    float3 color = base * 0.0331;
-    float3 toSun = -light.sunDirection;
-    color += base * light.sunColor * light.strength * diffuse * max(dot(normal, toSun), 0.0);
-    color += base * light.fillColor * light.fill * diffuse * max(dot(normal, -light.fillDirection), 0.0);
-    if (specular > 0.0) {
-        float3 half_vector = normalize(toSun + toEye);
-        color += light.sunColor * light.strength * specular * pow(max(dot(normal, half_vector), 0.0), 16.0);
-    }
-    return color;
+float3 clay(float3 base, float3 normal, float3 toEye, Light light) {
+    float up = normal.y * 0.5 + 0.5;
+    float wrap = clamp((dot(normal, -light.sunDirection) + ClayWrap) / (1.0 + ClayWrap), 0.0, 1.0);
+    float fill = max(dot(normal, -light.fillDirection), 0.0);
+    float3 lit = mix(light.clayGround, light.claySky, up) + light.claySun * wrap + light.clayFill * fill;
+    float edge = 1.0 - clamp(dot(normal, toEye), 0.0, 1.0);
+    float rim = pow(edge, ClayRimPower) * light.rimStrength;
+    return base * lit + light.clayRim * rim * (base * 0.5 + 0.5);
+}
+
+// The far land fades toward the sky, then bright values roll off softly instead of clipping (ClayLight.shoulder).
+float3 clayFinish(float3 color, float distance, Light light, bool haze) {
+    if (haze) color = mix(color, light.haze, smoothstep(9.0, 26.0, distance) * light.hazeAmount);
+    float3 knee = max(color - ClayShoulder, 0.0);
+    return color - knee + (1.0 - ClayShoulder) * (1.0 - exp(-knee / (1.0 - ClayShoulder)));
 }
 
 float viewDistance(realitykit::surface_parameters params) {
     float3 world = params.geometry().world_position();
     return length((params.uniforms().world_to_view() * float4(world, 1.0)).xyz);
-}
-
-// The land haze: distant ground and trees fade toward the sky's colour (Kool coastalHaze).
-float3 hazed(float3 base, float distance, Light light) {
-    return mix(base, light.mist.rgb, smoothstep(9.0, 26.0, distance) * light.mist.a);
 }
 
 // RealityKit works in Display P3; Kool's colours, like the web's, use sRGB primaries. Converting keeps a cyan sea cyan
@@ -102,60 +119,44 @@ float3 linearFromDisplay(float3 c) {
     return pow(max(c, 0.0), 2.2);
 }
 
-// The Cube Pets coats (Kool wildlifeCoat): the texel's brightness in the species' coat, so cream rabbits, charcoal
-// wolves, chestnut deer and golden foxes keep their shading. The paints are CreatureCoat.paint (renderer/geometry), lifted for
-// Kool's dim pet lighting; PbrDiffuse matches that brightness here. A JVM test checks these lines; change them together.
-float3 coat(float3 source, int variant) {
-    float light = dot(source, float3(0.35, 0.50, 0.15));
-    if (variant == 1) return float3(6.3638, 5.7771, 4.4446) * light;
-    if (variant == 2) return float3(0.4710, 0.5194, 0.6240) * light;
-    if (variant == 3) return float3(6.3538, 1.9092, 0.1635) * light;
-    if (variant == 4) return float3(1.5543, 0.5052, 0.2070) * light;
-    return source;
-}
-
 } // namespace
 
-/// Terrain: vertex colours, sun and fill, a faint highlight and the land haze.
+/// Clay-lit vertex colours with the land haze: terrain, animals, trees, stones and everything solid far from the eye.
+float3 claySurface(realitykit::surface_parameters params, float3 base, bool haze) {
+    Light light = readLight(params.textures().custom());
+    float3 normal = normalize(params.geometry().normal());
+    float3 lit = clay(base, normal, normalize(params.geometry().view_direction()), light);
+    return linearFromDisplay(clayFinish(lit, viewDistance(params), light, haze));
+}
+
+/// Terrain and other solid shapes: clay-lit vertex colours with the land haze.
 [[visible]]
 void landSurface(realitykit::surface_parameters params) {
-    Light light = readLight(params.textures().custom());
     float3 base = params.geometry().color().rgb * float3(params.material_constants().base_color_tint());
-    base = hazed(base, viewDistance(params), light);
-    float3 normal = normalize(params.geometry().normal());
-    emit(params, shade(base, normal, normalize(params.geometry().view_direction()), light, 0.035, BlinnDiffuse), 1.0);
+    emit(params, claySurface(params, base, true), 1.0);
 }
 
-/// Small shapes (markers, plants, burrows): lit vertex colours without haze.
+/// Small shapes near the eye (markers, rings): clay-lit vertex colours with their alpha and no haze.
 [[visible]]
 void plainSurface(realitykit::surface_parameters params) {
-    Light light = readLight(params.textures().custom());
     float4 paint = params.geometry().color();
-    float3 normal = normalize(params.geometry().normal());
-    emit(params, shade(paint.rgb, normal, normalize(params.geometry().view_direction()), light, 0.08, BlinnDiffuse), paint.a);
+    emit(params, claySurface(params, paint.rgb, false), paint.a);
 }
 
-/// glTF models: the base colour texture (or white) times the material colour, the animal's coat, light and haze.
+/// glTF models: the base colour texture (or white) times the material colour, clay-lit with the haze.
 [[visible]]
 void modelSurface(realitykit::surface_parameters params) {
-    Light light = readLight(params.textures().custom());
     constexpr sampler textureSampler(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
     float2 uv = params.geometry().uv0();
     float3 base = float3(params.textures().base_color().sample(textureSampler, uv).rgb);
     base *= float3(params.material_constants().base_color_tint());
-    base = coat(base, int(params.uniforms().custom_parameter().x + 0.5));
-    base = hazed(base, viewDistance(params), light);
-    float3 normal = normalize(params.geometry().normal());
-    emit(params, shade(base, normal, normalize(params.geometry().view_direction()), light, 0.0, PbrDiffuse), 1.0);
+    emit(params, claySurface(params, base, true), 1.0);
 }
 
-/// Baked pines: vertex colours, light and haze; the geometry modifier sways their crowns.
+/// Trees: clay-lit vertex colours with the haze; the geometry modifier sways their crowns.
 [[visible]]
 void foliageSurface(realitykit::surface_parameters params) {
-    Light light = readLight(params.textures().custom());
-    float3 base = hazed(params.geometry().color().rgb, viewDistance(params), light);
-    float3 normal = normalize(params.geometry().normal());
-    emit(params, shade(base, normal, normalize(params.geometry().view_direction()), light, 0.0, PbrDiffuse), 1.0);
+    emit(params, claySurface(params, params.geometry().color().rgb, true), 1.0);
 }
 
 /// The pines' crowns sway in the wind; vertex alpha is how far up the crown a vertex sits (Kool pineSway).
@@ -191,10 +192,20 @@ void seaSurface(realitykit::surface_parameters params) {
     float3 water = mix(lowLight, ground.rgb, sun);
     float3 color = mix(water, water * float3(0.78, 0.87, 0.96), overcast);
     float ripple = smoothstep(0.53, 0.96, line) * smoothstep(-0.16, 0.88, crossWave);
-    float foam = smoothstep(0.66, 0.84, shore) * (1.0 - smoothstep(0.95, 1.0, shore));
+    // A crisp white rim of foam where the water meets the shore, its lace edge rolling in and out.
+    float rim = smoothstep(0.80, 0.85, shore) * (1.0 - smoothstep(0.97, 1.0, shore));
     float wash = sin(shore * 38.0 - clock * 1.72 + swell * 0.89);
-    float reflection = (ripple * 0.031 + smoothstep(0.44, 0.98, wash) * foam * (0.065 + crossWave * 0.026)) * detail;
-    color += float3(0.64, 0.89, 0.85) * (brush + reflection);
+    float lace = smoothstep(-0.1, 0.3, wash) * 0.4 + 0.55;
+    float nearShore = 0.35 + 0.65 * smoothstep(0.3, 0.8, shore);
+    color += float3(0.85, 0.97, 1.0) * (brush + ripple * 0.03 * detail) * nearShore;
+    // Sparkles where wave crests cross, brighter in sunshine.
+    float sparkle = smoothstep(0.86, 0.97, line) * smoothstep(0.3, 0.95, crossWave) * detail;
+    color += float3(1.0) * sparkle * 0.2 * sun * nearShore;
+    color = mix(color, float3(0.97, 0.99, 1.0), rim * lace * (0.6 + 0.4 * sun));
+    // Grazing views catch a soft reflection of the sky.
+    float3 toWater = -normalize(params.geometry().view_direction());
+    float graze = 1.0 - abs(toWater.y);
+    color = mix(color, float3(0.82, 0.93, 0.98) * (0.55 + 0.45 * sun), graze * graze * graze * 0.3);
     float horizon = smoothstep(8.0, 28.0, distance);
     float3 eye = -normalize(params.geometry().view_direction());
     float sunPath = smoothstep(0.51, 0.91, dot(eye, float3(-0.64, -0.24, -0.71)));
@@ -228,11 +239,10 @@ void meadowSway(realitykit::geometry_parameters params) {
     params.geometry().set_world_position_offset(float3(bend, 0.0, bend * 0.54));
 }
 
-/// Blade colours under the meadow's light tint. Kool writes these straight to the display, so they are linearised.
+/// Grass blades and reeds, clay-lit with the haze (Kool's blade material).
 [[visible]]
 void meadowSurface(realitykit::surface_parameters params) {
-    Light light = readLight(params.textures().custom());
-    emit(params, linearFromDisplay(params.geometry().color().rgb * light.meadowTint), 1.0);
+    emit(params, claySurface(params, params.geometry().color().rgb, true), 1.0);
 }
 
 /// Rivers and lakes rise with the watershed's recharge (Kool InlandWater vertex stage).
@@ -265,27 +275,31 @@ void riverSurface(realitykit::surface_parameters params) {
     float flowRate = 1.35 - smoothstep(0.10, 0.72, kind);
     float longWave = sin(dot(p.xz, flow) * 15.0 - clock * flowRate * 2.6 + sin(p.x * 7.9 + p.z * 5.8 - clock * 0.77) * 1.58);
     float crossWave = sin(p.x * 26.0 - p.z * 19.0 + clock * 1.25);
-    float3 deep = mix(float3(0.12, 0.43, 0.45), float3(0.24, 0.42, 0.30), kind);
+    float3 deep = mix(float3(0.25, 0.62, 0.78), float3(0.36, 0.60, 0.55), kind);
     float lake = 1.0 - smoothstep(0.04, 0.38, abs(kind - 0.45));
-    deep = mix(deep, float3(0.12, 0.35, 0.47), lake * 0.72);
-    float3 shallow = mix(float3(0.45, 0.64, 0.48), float3(0.48, 0.55, 0.34), kind);
+    deep = mix(deep, float3(0.21, 0.53, 0.75), lake * 0.72);
+    float3 shallow = mix(float3(0.55, 0.86, 0.84), float3(0.60, 0.75, 0.56), kind);
     float3 base = mix(shallow, deep, smoothstep(0.006, 0.10, depth));
     float3 tint = mix(float3(0.53, 0.64, 0.83), float3(1.04, 1.01, 0.92), air.x);
     float sheen = smoothstep(0.37, 0.92, longWave) * smoothstep(-0.56, 0.96, crossWave);
     float wetEdge = smoothstep(0.006, 0.032, depth) * (1.0 - smoothstep(0.030, 0.070, depth));
     float reflection = sheen * 0.075 + wetEdge * 0.055 + longWave * 0.012;
     float3 water = base * tint * (1.0 - air.z * 0.15);
-    water += float3(0.70, 0.89, 0.82) * reflection;
+    water += float3(0.90, 0.98, 1.0) * reflection * 0.9;
     water += float3(0.99, 0.55, 0.32) * air.y * (sheen * 0.075 + 0.018);
     float coastDepth = clamp((bed * 32.0 + 18.0) / 18.0, 0.0, 1.0);
-    float3 coastBase = float3(0.081, 0.31, 0.39) + float3(0.26, 0.35, 0.19) * coastDepth;
+    // The sea's own shallows-to-deep colours (TerrainGeometry seaColor).
+    float3 open = mix(float3(0.19, 0.43, 0.67), float3(0.25, 0.59, 0.79), clamp(coastDepth / 0.6, 0.0, 1.0));
+    float3 near = mix(mix(float3(0.25, 0.59, 0.79), float3(0.37, 0.78, 0.84), clamp((coastDepth - 0.6) / 0.25, 0.0, 1.0)),
+                      float3(0.56, 0.90, 0.87), clamp((coastDepth - 0.85) / 0.15, 0.0, 1.0));
+    float3 coastBase = mix(open, near, smoothstep(0.59, 0.61, coastDepth));
     float3 coastLight = mix(float3(0.52, 0.60, 0.78), float3(1.0), air.x);
     float3 overcast = mix(float3(1.0), float3(0.78, 0.87, 0.96), air.z);
     float3 tidal = coastBase * coastLight * overcast;
     float shoreWave = sin(p.z * 18.0 + p.x * 8.3 + clock * 1.55 + sin(p.x * 5.7 - p.z * 2.1 + clock * 0.41) * 1.29);
     float seaCross = sin(p.x * 12.1 - p.z * 8.7 - clock * 0.89);
     float coastRipple = smoothstep(0.53, 0.96, shoreWave) * smoothstep(-0.16, 0.88, seaCross);
-    tidal += float3(0.64, 0.89, 0.85) * ((shoreWave + seaCross) * 0.008 + coastRipple * 0.031);
+    tidal += float3(0.85, 0.97, 1.0) * ((shoreWave + seaCross) * 0.008 + coastRipple * 0.05);
     float inland = smoothstep(0.018, 0.17, p.y);
     float horizon = smoothstep(8.0, 28.0, viewDistance(params));
     float3 color = mix(tidal, water, inland);

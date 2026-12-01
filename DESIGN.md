@@ -355,6 +355,16 @@ The one guide in the game, offered once on a new player's first world, skippable
 ### Island mini-map (signature)
 A painted map drawn from the island's real generated terrain, inlaid in a beech-edge frame with a sea inset; biomes shaded by height. It shows each island on New world and each world in My worlds.
 
+## World Art (the 3D island)
+
+**"The Handmade Miniature":** the island is a cosy, hand-shaped diorama the toy pieces rest on. Everything in it is soft and rounded, matte like painted clay, and lit by gentle daylight. It is our own style, built in shared Kotlin; no model, character or texture is copied from another game.
+
+- **Forms:** rounded and a little exaggerated. Smooth ellipsoids, hand-lumped blobs, turned (lathe) forms and rounded rods (`ShapeBuilder`); no hard facets or spiky low-poly cones. Trees are plump stacked-tier conifers and puffy round crowns (with the odd blossom or golden tree); stones are half-sunk pebbles with moss caps; flowers are five-petal pastel blooms; toadstools sit at tree roots and on damp ground.
+- **Animals:** each species is a small rig of rounded parts with a big head, small round limbs, glossy eyes with a catch-light and a clear silhouette: cream rabbits with pink inner ears and a cotton tail, golden foxes with white muzzle, socks and tail tip, charcoal wolves with a pale ruff and muzzle, chestnut deer with soft antlers (stags) and spots (fawns). They breathe, blink, flick their ears, sway their tails, trot or hop, gallop, lie down, curl up to sleep, sit up when alarmed and howl with their heads raised. Reduce Motion holds each pose still.
+- **Palette:** one table of named colours, `renderer/.../geometry/WorldPalette.kt`: lush meadow greens, warm soil and sand, clay banks, lilac-grey stones, aqua shallows and soft blue sea, pastel flowers. A colour is named by what it paints, never by its value.
+- **Light and material:** one matte clay light on every platform (`lighting/ClayLight.kt`, Kool `ClayShader`, Metal `clay()`): wrapped sunlight so shadow sides stay coloured, a sky-to-ground ambient, a cool fill and a faint warm rim; soft shade is baked into vertex colours toward each shape's base (`occluded`). Pastels never burn out (a soft shoulder replaces ACES). No shadow maps: soft blob shadows sit under animals, trees and stones.
+- **Water:** soft aqua shallows deepening to blue, a crisp white lace of foam at every shore, gentle sparkles and a light sky sheen at grazing angles.
+
 ## Do's and Don'ts
 
 ### Do:

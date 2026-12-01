@@ -13,6 +13,7 @@ import id.branchworld.simulation.core.FIRE_RULES_VERSION
 import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
 import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LIVING_CLIMATE_RULES_VERSION
 import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.core.RANGE_RULES_VERSION
 import id.branchworld.simulation.core.SHAPING_RULES_VERSION
@@ -48,6 +49,7 @@ data class RestoredTimeline(val terrain: TerrainMap, val timeline: Timeline, val
 
 object TimelineSaveCodec {
     const val MAX_BYTES = 16 * 1024 * 1024
+    private const val LIVING_CLIMATE_SCHEMA = 13
     private const val LIVING_LAND_SCHEMA = 12
     private const val LARGE_LIFE_SCHEMA = 11
     private const val LIFE_SCHEMA = 10
@@ -77,6 +79,7 @@ object TimelineSaveCodec {
         val rules = root.rulesVersion
         val worldgen = root.terrain.key.worldgenVersion
         val schema = when (rules) {
+            LIVING_CLIMATE_RULES_VERSION -> LIVING_CLIMATE_SCHEMA
             LIVING_LAND_RULES_VERSION -> LIVING_LAND_SCHEMA
             LARGE_LIFE_RULES_VERSION -> LARGE_LIFE_SCHEMA
             LIFE_RULES_VERSION -> LIFE_SCHEMA
@@ -107,7 +110,7 @@ object TimelineSaveCodec {
             }
 
             2, CIVILIZATION_SCHEMA, WATERSHED_SCHEMA, WILDLIFE_SCHEMA, SHAPING_SCHEMA, VILLAGE_SCHEMA, RANGE_SCHEMA,
-            FIRE_SCHEMA, LIFE_SCHEMA, LARGE_LIFE_SCHEMA, LIVING_LAND_SCHEMA,
+            FIRE_SCHEMA, LIFE_SCHEMA, LARGE_LIFE_SCHEMA, LIVING_LAND_SCHEMA, LIVING_CLIMATE_SCHEMA,
             -> Unit
 
             else -> throw IncompatibleSave()
@@ -149,6 +152,9 @@ object TimelineSaveCodec {
         LARGE_LIFE_SCHEMA -> worldgen == LARGE_WATERSHED_WORLDGEN_VERSION && rules == LARGE_LIFE_RULES_VERSION
 
         LIVING_LAND_SCHEMA -> worldgen == LARGE_WATERSHED_WORLDGEN_VERSION && rules == LIVING_LAND_RULES_VERSION
+
+        LIVING_CLIMATE_SCHEMA ->
+            worldgen == LARGE_WATERSHED_WORLDGEN_VERSION && rules == LIVING_CLIMATE_RULES_VERSION
 
         WILDLIFE_SCHEMA -> worldgen == WATERSHED_WORLDGEN_VERSION && rules == WILDLIFE_RULES_VERSION
 

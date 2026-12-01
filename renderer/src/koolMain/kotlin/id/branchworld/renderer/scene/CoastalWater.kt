@@ -10,63 +10,6 @@ import de.fabmax.kool.scene.vertexAttrib
 import de.fabmax.kool.util.Color
 import id.branchworld.renderer.camera.eye
 
-internal class MeadowWind : KslShader("Meadow wind") {
-    var time by uniform1f("uWindTime")
-    var amplitude by uniform1f("uWindAmplitude", 0.022f)
-    var tint by uniformColor("uMeadowTint", Color.WHITE)
-
-    init {
-        pipelineConfig = pipelineConfig.copy(cullMethod = CullMethod.NO_CULLING)
-        program.apply {
-            val color = interStageFloat3("bladeColor")
-            val clock = uniformFloat1("uWindTime")
-            val speed = uniformFloat1("uWindAmplitude")
-            val palette = uniformFloat4("uMeadowTint")
-            vertexStage {
-                main {
-                    val attributes = vertexAttrib(VertexLayouts.Color.color)
-                    val position = vertexAttrib(VertexLayouts.Position.position)
-                    val gust = sin(position.x * 2.96f.const + position.z * 3.81f.const + clock * 1.5f.const)
-                    val bend = attributes.a * speed * gust
-                    val leaning = position + float3Value(bend, 0f.const, bend * 0.54f.const)
-                    color.input set attributes.rgb
-                    outPosition set cameraData().viewProjMat * float4Value(leaning, 1f)
-                }
-            }
-            fragmentStage { main { colorOutput(color.output * palette.rgb, 1f.const) } }
-        }
-    }
-}
-
-internal fun KslProgram.coastalHaze() {
-    val air = uniformFloat4("uLandHaze")
-    val camera = cameraData()
-    fragmentStage {
-        main {
-            val position = getFloat3Port("worldPos").output
-            val material = getFloat4Port("materialColor")
-            val original = checkNotNull(material.input.input)
-            val depth = smoothStep(9f.const, 26f.const, distance(camera.position, position))
-            material.input(float4Value(mix(original.rgb, air.rgb, depth * air.a), original.a))
-        }
-    }
-}
-
-internal fun KslProgram.pineSway() {
-    val wind = uniformFloat2("uPineWind")
-    vertexStage {
-        main {
-            val port = getFloat3Port("worldPos")
-            val world = checkNotNull(port.input.input)
-            val localY = vertexAttrib(VertexLayouts.Position.position).y
-            val crown = smoothStep(0.17f.const, 1.29f.const, localY)
-            val shift = sin(world.x * 0.92f.const + world.z * 0.75f.const + wind.x * 1.53f.const) * crown * wind.y
-            val offset = float3Value(shift, 0f.const, shift * 0.38f.const)
-            port.input(world + offset)
-        }
-    }
-}
-
 /** Packs shore depth into the vertex alpha. The water itself is an opaque surface. */
 internal class CoastalWater : KslShader("Coastal water") {
     var time by uniform1f("uCoastTime")
@@ -120,15 +63,25 @@ internal class CoastalWater : KslShader("Coastal water") {
                             smoothStep(-0.16f.const, 0.88f.const, crossWave),
                         "ripple",
                     )
-                    val foam =
-                        smoothStep(0.66f.const, 0.84f.const, shore) *
-                            (1f.const - smoothStep(0.95f.const, 1f.const, shore))
+                    // A crisp white rim of foam where the water meets the shore, its lace edge rolling in and out.
+                    val rim =
+                        smoothStep(0.8f.const, 0.85f.const, shore) *
+                            (1f.const - smoothStep(0.97f.const, 1f.const, shore))
                     val wash = sin(shore * 38f.const - clock * 1.72f.const + swell * 0.89f.const)
-                    val reflection = (
-                        ripple * 0.031f.const + smoothStep(0.44f.const, 0.98f.const, wash) * foam *
-                            (0.065f.const + crossWave * 0.026f.const)
-                        ) * detail
-                    color += float3Value(0.64f, 0.89f, 0.85f) * (brush + reflection)
+                    val lace = float1Var(smoothStep(-0.1f.const, 0.3f.const, wash) * 0.4f.const + 0.55f.const, "lace")
+                    val nearShore =
+                        float1Var(0.35f.const + 0.65f.const * smoothStep(0.3f.const, 0.8f.const, shore), "nearShore")
+                    color += float3Value(0.85f, 0.97f, 1f) * (brush + ripple * 0.03f.const * detail) * nearShore
+                    // Sparkles where wave crests cross, brighter in sunshine.
+                    val sparkle = smoothStep(0.86f.const, 0.97f.const, line) *
+                        smoothStep(0.3f.const, 0.95f.const, crossWave) * detail
+                    color += float3Value(1f, 1f, 1f) * sparkle * 0.2f.const * light * nearShore
+                    color set mix(color, float3Value(0.97f, 0.99f, 1f), rim * lace * (0.6f.const + 0.4f.const * light))
+                    // Grazing views catch a soft reflection of the sky.
+                    val toWater = normalize(p - camera.position)
+                    val graze = float1Var(1f.const - abs(toWater.y), "graze")
+                    val sheen = graze * graze * graze * 0.3f.const
+                    color set mix(color, float3Value(0.82f, 0.93f, 0.98f) * (0.55f.const + 0.45f.const * light), sheen)
                     val horizon = float1Var(smoothStep(8f.const, 28f.const, distance), "horizon")
                     val eye = normalize(p - camera.position)
                     val sunPath = smoothStep(0.51f.const, 0.91f.const, dot(eye, float3Value(-0.64f, -0.24f, -0.71f)))

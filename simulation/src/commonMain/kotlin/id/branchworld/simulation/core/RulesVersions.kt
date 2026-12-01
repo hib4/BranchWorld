@@ -64,5 +64,13 @@ const val LARGE_LIFE_RULES_VERSION = 13
  */
 const val LIVING_LAND_RULES_VERSION = 14
 
+/**
+ * Rules v15, the gentler climate: the living land of v14 with rain about one day in two to one shower a day instead of
+ * half the time. Showers are shorter and fewer but soak in harder, so rivers and meadows hold about as much water. New
+ * worlds use it; earlier worlds keep their own weather. Marked like v14 by
+ * [id.branchworld.simulation.ecology.life.LifeState.rules].
+ */
+const val LIVING_CLIMATE_RULES_VERSION = 15
+
 /** World generator v3: the drainage island of v2, laid out on a 128-cell grid at twice the scale. */
 const val LARGE_WATERSHED_WORLDGEN_VERSION = 3

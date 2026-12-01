@@ -58,7 +58,7 @@ internal fun TerrainMap.facets(chunkX: Int, chunkZ: Int, size: Int = CHUNK_SIZE)
 }
 
 /**
- * The painted land, chunk by chunk: flat-shaded triangles whose corners blend the neighbouring biomes' colours with a
+ * The painted land, chunk by chunk: smoothly shaded triangles whose corners blend the neighbouring biomes' colours with a
  * slow drift and fine grain, so neighbouring cells melt into each other without a texture.
  */
 internal fun TerrainMap.terrainChunks(): List<TerrainChunk> = buildList {
@@ -81,7 +81,7 @@ internal fun TerrainMap.terrainChunks(): List<TerrainChunk> = buildList {
 }
 
 /**
- * Paints flat-shaded land [faces]: each corner blends the colours of the up-to-four land cells around it ([biomeAt]
+ * Paints smoothly shaded land [faces]: each corner blends the colours of the up-to-four land cells around it ([biomeAt]
  * names a cell's biome, or null beyond the land) with a slow drift and a fine grain.
  */
 internal fun paintLand(
@@ -92,49 +92,57 @@ internal fun paintLand(
 ): SurfaceMesh {
     val builder = MeshArrays(faces.size * 3)
     for (face in faces) {
-        val normal = face.normal()
-        // Steep faces show bare rock in warm strata; gentle ground keeps its biome's colour.
-        val bare = ((0.86f - normal.y) / 0.24f).coerceIn(0f, 1f)
         fun painted(p: Point3): Int {
             val drift = 0.5f + sin(p.x * 2.8f + p.z * 1.8f) * cos(p.z * 2.4f) * 0.5f
-            val detail = sin(p.x * 17f - p.z * 22f) * 0.025f
+            val detail = sin(p.x * 17f - p.z * 22f) * 0.018f
             val x = (p.x / CELL_SIZE).roundToInt()
             val z = (p.z / CELL_SIZE).roundToInt()
             var total = 0
+            var upland = 0
+            var beach = 0
             var source = face.biome.palette()
             for (neighborZ in z - 1..z) {
                 for (neighborX in x - 1..x) {
                     val biome = biomeAt(neighborX, neighborZ) ?: continue
                     if (biome == Biome.Water) continue
+                    if (biome == Biome.RockyUpland) upland++
+                    if (biome == Biome.Beach) beach++
                     val neighbor = biome.paint(landscape, drift)
                     source = source.mix(neighbor, 1f / ++total)
                 }
             }
-            if (face.biome == Biome.RockyUpland) {
-                // Heath: drifts of heather and cushions of moss break the open upland into patches.
+            val share = if (total == 0) 0f else 1f / total
+            if (upland > 0) {
+                // Upland meadows: soft drifts of heather and cushions of moss break the open ground into patches.
                 val patch =
                     sin(p.x * 1.9f + sin(p.z * 1.3f) * 2f) * cos(p.z * 1.7f - p.x * 0.6f) +
                         sin(p.x * 5.1f - p.z * 4.3f) * 0.18f
-                if (patch > 0.25f) source = source.mix(HEATHER, ((patch - 0.25f) * 1.5f).coerceAtMost(0.62f))
-                if (patch < -0.35f) source = source.mix(MOSS, ((-0.35f - patch) * 1.8f).coerceAtMost(0.7f))
+                val weight = upland * share
+                if (patch > 0.2f) source = source.mix(DRY_GRASS, ((patch - 0.2f) * 1.5f).coerceAtMost(0.55f) * weight)
+                if (patch > 0.75f) source = source.mix(HEATHER, ((patch - 0.75f) * 2f).coerceAtMost(0.4f) * weight)
+                if (patch < -0.35f) source = source.mix(MOSS, ((-0.35f - patch) * 1.8f).coerceAtMost(0.6f) * weight)
             }
-            if (bare > 0f && face.biome != Biome.Beach) {
-                val strata = 0.5f + sin(p.y * 46f + sin(p.x * 3.1f + p.z * 2.3f) * 1.7f) * 0.5f
-                source = source.mix(BARE_ROCK.mix(ROCK_STRATA, strata * 0.8f), bare * 0.9f)
-            }
-            // A soft normal from the neighbouring corners, leaning toward the facet so the land stays faceted but
-            // no longer bands into one-step terraces.
+            // A smooth normal from the neighbouring corners: every face meeting at a corner shades and paints it
+            // alike, so the land reads as one soft surface rather than facets.
             val slopeX = (heightOf(x + 1, z) - heightOf(x - 1, z)) * ELEVATION_SCALE / (2f * CELL_SIZE)
             val slopeZ = (heightOf(x, z + 1) - heightOf(x, z - 1)) * ELEVATION_SCALE / (2f * CELL_SIZE)
             val smooth = Point3(-slopeX, 1f, -slopeZ).norm()
-            // Cliffs take the smooth slope entirely, so a one-cell drop reads as one face, not a sawtooth of facets.
-            val lean = SMOOTH_SHADING + (1f - SMOOTH_SHADING) * bare
-            val shading = (smooth * lean + normal * (1f - lean)).norm()
-            // Painted light: hollows hold shade and crests catch it, so the relief reads even under a flat sky.
             val around = (heightOf(x - 1, z) + heightOf(x + 1, z) + heightOf(x, z - 1) + heightOf(x, z + 1)) / 4f
-            val hollow = ((around - heightOf(x, z)) * 0.045f).coerceIn(-0.10f, 0.20f)
-            val tone = 0.93f + (shading.y * 0.08f) + detail - hollow
-            return builder.vertex(p, shading, Rgba(source.r * tone, source.g * tone, source.b * tone))
+            // Steep banks show warm clay in soft bands; the lip of a bank keeps its grass, like turf over a cut.
+            val bare = ((0.84f - smooth.y) / 0.26f).coerceIn(0f, 1f) * (1f - beach * share)
+            val crest = ((heightOf(x, z) - around) * 0.7f).coerceIn(0f, 1f)
+            if (bare > 0f) {
+                val strata = 0.5f + sin(p.y * 40f + sin(p.x * 3.1f + p.z * 2.3f) * 1.7f) * 0.5f
+                val clay = CLIFF.mix(
+                    CLIFF_BAND,
+                    strata * 0.7f,
+                ).mix(CLIFF_LIGHT, ((strata - 0.8f) * 3f).coerceIn(0f, 1f))
+                source = source.mix(clay, bare * 0.95f * (1f - crest * 0.85f))
+            }
+            // Painted light: hollows hold a little shade and crests catch it, so the relief reads under a soft sky.
+            val hollow = ((around - heightOf(x, z)) * 0.03f).coerceIn(-0.06f, 0.14f)
+            val tone = 0.97f + detail - hollow
+            return builder.vertex(p, smooth, Rgba(source.r * tone, source.g * tone, source.b * tone))
         }
         val a = painted(face.a)
         val b = painted(face.b)
@@ -147,7 +155,15 @@ internal fun paintLand(
 /** Turquoise over the shallows to deep open water, by the sea floor's height in terrain steps. */
 private fun seaColor(floor: Float): Rgba {
     val shallows = ((floor + 18f) / 18f).coerceIn(0f, 1f)
-    return Rgba(0.081f + shallows * 0.26f, 0.31f + shallows * 0.35f, 0.39f + shallows * 0.19f, shallows)
+    val water = if (shallows < 0.6f) {
+        WorldPalette.DEEP_SEA.mix(WorldPalette.SEA, shallows / 0.6f)
+    } else {
+        WorldPalette.SEA.mix(WorldPalette.LAGOON, (shallows - 0.6f) / 0.25f).mix(
+            WorldPalette.SHALLOWS,
+            ((shallows - 0.85f) / 0.15f).coerceIn(0f, 1f),
+        )
+    }
+    return water.copy(a = shallows)
 }
 
 /**
@@ -267,44 +283,43 @@ internal class MeshArrays(expectedVertices: Int) {
         SurfaceMesh(positions.toFloatArray(), normals.toFloatArray(), colors.toFloatArray(), indices.toIntArray())
 }
 
-/** How far land shading leans from each facet toward the smooth slope between corners. */
-private const val SMOOTH_SHADING = 0.85f
-
 /** Heath patches on the open uplands. */
-private val HEATHER = Rgba(0.23f, 0.14f, 0.15f)
-private val MOSS = Rgba(0.15f, 0.25f, 0.09f)
+private val HEATHER = WorldPalette.HEATHER
+private val DRY_GRASS = Rgba(0.80f, 0.79f, 0.47f)
+private val MOSS = WorldPalette.MOSS
 
-/** Bare rock on steep faces, banded by height toward [ROCK_STRATA]. */
-private val BARE_ROCK = Rgba(0.13f, 0.12f, 0.11f)
-private val ROCK_STRATA = Rgba(0.24f, 0.20f, 0.16f)
+/** Warm clay on steep banks, banded by height. */
+private val CLIFF = WorldPalette.CLIFF
+private val CLIFF_BAND = WorldPalette.CLIFF_BAND
+private val CLIFF_LIGHT = WorldPalette.CLIFF_LIGHT
 
 private fun Biome.palette() = when (this) {
-    Biome.Water -> Rgba(0.12f, 0.46f, 0.53f)
-    Biome.Beach -> Rgba(0.76f, 0.64f, 0.41f)
-    Biome.Meadow -> Rgba(0.24f, 0.44f, 0.14f)
-    Biome.PineForest -> Rgba(0.19f, 0.34f, 0.21f)
-    Biome.RockyUpland -> Rgba(0.25f, 0.27f, 0.12f)
-    Biome.Wetland -> Rgba(0.33f, 0.42f, 0.24f)
+    Biome.Water -> WorldPalette.LAGOON
+    Biome.Beach -> WorldPalette.SAND
+    Biome.Meadow -> WorldPalette.MEADOW
+    Biome.PineForest -> WorldPalette.FOREST_FLOOR
+    Biome.RockyUpland -> WorldPalette.UPLAND
+    Biome.Wetland -> WorldPalette.MARSH
 }
 
 private fun Biome.accent() = when (this) {
-    Biome.Water -> Rgba(0.14f, 0.49f, 0.53f)
-    Biome.Beach -> Rgba(0.80f, 0.70f, 0.48f)
-    Biome.Meadow -> Rgba(0.47f, 0.55f, 0.19f)
-    Biome.PineForest -> Rgba(0.34f, 0.44f, 0.23f)
-    Biome.RockyUpland -> Rgba(0.40f, 0.30f, 0.15f)
-    Biome.Wetland -> Rgba(0.52f, 0.53f, 0.27f)
+    Biome.Water -> WorldPalette.SHALLOWS
+    Biome.Beach -> Rgba(1f, 0.92f, 0.74f)
+    Biome.Meadow -> WorldPalette.MEADOW_LIGHT
+    Biome.PineForest -> WorldPalette.MEADOW_DEEP
+    Biome.RockyUpland -> Rgba(0.75f, 0.77f, 0.47f)
+    Biome.Wetland -> Rgba(0.60f, 0.69f, 0.43f)
 }
 
 private fun Biome.paint(landscape: IslandLandscape?, drift: Float): Rgba = when {
     this == Biome.RockyUpland && landscape == IslandLandscape.Tarn ->
-        Rgba(0.24f, 0.27f, 0.21f).mix(Rgba(0.38f, 0.33f, 0.24f), drift * 0.7f)
+        WorldPalette.UPLAND.mix(WorldPalette.STONE_WARM, drift * 0.45f)
 
     this == Biome.Meadow && landscape == IslandLandscape.Marsh ->
-        Rgba(0.39f, 0.49f, 0.24f).mix(Rgba(0.65f, 0.61f, 0.32f), drift * 0.7f)
+        WorldPalette.MARSH.mix(Rgba(0.74f, 0.77f, 0.45f), drift * 0.6f)
 
     this == Biome.Meadow && landscape == IslandLandscape.Valley ->
-        Rgba(0.29f, 0.49f, 0.24f).mix(Rgba(0.53f, 0.63f, 0.26f), drift * 0.69f)
+        WorldPalette.MEADOW_DEEP.mix(WorldPalette.MEADOW_LIGHT, drift * 0.69f)
 
-    else -> palette().mix(accent(), drift * 0.64f)
+    else -> palette().mix(accent(), drift * 0.55f)
 }

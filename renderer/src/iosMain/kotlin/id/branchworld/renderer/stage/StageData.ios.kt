@@ -5,6 +5,8 @@ package id.branchworld.renderer.stage
 import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.Rgba
 import id.branchworld.renderer.lighting.CoastalLight
+import id.branchworld.renderer.lighting.FILL_DIRECTION
+import id.branchworld.renderer.lighting.clay
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
@@ -50,20 +52,12 @@ internal object StageShading {
     const val SMOKE = 10
 }
 
-/** Coats painted over the shared Cube Pets texture, as the Kool renderer does. */
-internal object Coat {
-    const val NONE = 0
-    const val RABBIT = 1
-    const val WOLF = 2
-    const val FOX = 3
-    const val DEER = 4
-}
-
 /**
- * The eight RGBA texels every shader reads its lighting from, so one small texture update relights the whole island.
+ * The sixteen RGBA texels every shader reads its lighting from, so one small texture update relights the whole island.
  * Layout: sun direction and strength; sun colour and fill strength; fill colour and watershed recharge; land mist and
- * its strength; fill
- * direction and meadow wind; water light (sun, twilight, rain) and canopy wind; sea haze and motion; meadow tint.
+ * its strength; fill direction and meadow wind; water light (sun, twilight, rain) and canopy wind; sea haze and
+ * motion; meadow tint; then the clay light ([ClayLight]): half the sun and the rim's strength; sky and the land haze's
+ * amount; ground bounce; fill; rim colour; and three spare texels.
  */
 internal fun lightingTexels(light: CoastalLight, reducedMotion: Boolean, recharge: Float): ByteArray {
     fun unit(v: Float) = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
@@ -116,15 +110,30 @@ internal fun lightingTexels(light: CoastalLight, reducedMotion: Boolean, recharg
         add(tint.g / 1.1f)
         add(tint.b / 1.1f)
         add(1f)
+        val clay = light.clay
+        add(clay.sun.r / 2f)
+        add(clay.sun.g / 2f)
+        add(clay.sun.b / 2f)
+        add(clay.rim.a)
+        add(clay.sky.r)
+        add(clay.sky.g)
+        add(clay.sky.b)
+        add(clay.haze.a)
+        add(clay.ground.r)
+        add(clay.ground.g)
+        add(clay.ground.b)
+        add(0f)
+        add(clay.fill.r)
+        add(clay.fill.g)
+        add(clay.fill.b)
+        add(0f)
+        add(clay.rim.r)
+        add(clay.rim.g)
+        add(clay.rim.b)
+        repeat(13) { add(0f) }
     }
     return ByteArray(values.size) { unit(values[it]) }
 }
-
-/** The fill light's fixed direction in the Kool scene. */
-private val FILL_DIRECTION = Point3(0.6f, -0.72f, 1f)
-
-/** The clear colour behind the world. */
-internal val BACKDROP = Rgba(0.18f, 0.41f, 0.47f)
 
 internal fun FloatArray.data(): NSData = if (isEmpty()) {
     NSData()

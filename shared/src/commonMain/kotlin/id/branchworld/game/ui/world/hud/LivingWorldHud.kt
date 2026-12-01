@@ -1,12 +1,9 @@
 package id.branchworld.game.ui.world.hud
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -63,9 +60,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
+private val CORNER_PEG_GAP = 2.dp
+
 /**
- * A living world's interface (rules v12): its name and census, the creature card, the hand's notes, and the dock with
- * time, the palette of things to set down, moments, timeline and menu.
+ * A living world's interface: its name and census, the creature card, the hand's notes, the bottom dock for time and
+ * placement, and the corner pegs for the camera and menus.
  */
 @Composable
 internal fun BoxScope.LivingWorldHud(
@@ -198,7 +197,7 @@ private fun JournalKeeper(
 /** The pieces of the one-row dock, side by side. */
 @Composable
 private fun DockRow(content: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         content()
     }
 }
@@ -290,10 +289,10 @@ private fun SelectedCreature(
     )
 }
 
-/** Watch, moments, timeline and the menu. */
+/** Watch, moments, timeline and the menu, stacked down the top corner beneath the platform's own HUD. */
 @Composable
-private fun DockPegs(session: IslandLoad.Ready, ui: WorldScreenState) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun CornerPegs(session: IslandLoad.Ready, ui: WorldScreenState) {
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(CORNER_PEG_GAP)) {
         PegButton(
             GameIcons.BINOCULARS,
             stringResource(
@@ -354,7 +353,10 @@ private fun BoxScope.LivingMoments(
     )
 }
 
-/** Time, the place palette and the pegs: one row when wide, two rows on a phone. */
+/**
+ * Time and the place palette: one row when wide; on a phone, play and every speed on one row and the palette on the
+ * next. Watch, moments, timeline and the menu stand in the top corner on every platform ([LivingTop]).
+ */
 @Composable
 private fun LivingDock(
     session: IslandLoad.Ready,
@@ -370,6 +372,7 @@ private fun LivingDock(
             playback.playing,
             playback.speed,
             enabled = timelineView?.seeking != true,
+            wide = layout.wide,
             onToggle = session.clock::togglePlaying,
             onSpeed = session.clock::setSpeed,
             cycle = cycle,
@@ -381,7 +384,6 @@ private fun LivingDock(
             if (it != PlaceTool.Inspect) updateProfile { p -> p.see("living-hand") }
         }
     }
-    val pegs = @Composable { DockPegs(session, ui) }
     if (layout.wide) {
         // One row, never wrapped: labelled pieces when they fit, then icons with the chosen tool still named,
         // then one speed block that steps through the speeds.
@@ -391,41 +393,37 @@ private fun LivingDock(
                     DockRow {
                         time(false)
                         palette(false, false)
-                        pegs()
                     }
                 },
                 {
                     DockRow {
                         time(false)
                         palette(true, false)
-                        pegs()
                     }
                 },
                 {
                     DockRow {
                         time(true)
                         palette(true, false)
-                        pegs()
                     }
                 },
             )
         }
     } else {
-        // A phone keeps the world in view: time and the menus on one row, the palette on the next.
+        // A phone keeps the world in view: play and all four speeds on one row, the palette on the next.
         Board(Modifier.fillMaxWidth(), padding = if (layout.tightDock) 4.dp else 6.dp, depth = 4.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    time(layout.tightDock)
-                    Spacer(Modifier.weight(1f))
-                    pegs()
-                }
+                time(false)
                 palette(true, true)
             }
         }
     }
 }
 
-/** The world's name board in the top corner, and the platform's own HUD opposite it. */
+/**
+ * The world's name board in the top corner, and opposite it a column: the platform's own HUD (the compass), then the
+ * watch, moments, timeline and menu pegs. The same on every platform and size.
+ */
 @Composable
 private fun BoxScope.LivingTop(
     session: IslandLoad.Ready,
@@ -446,10 +444,16 @@ private fun BoxScope.LivingTop(
             .tourAnchor(TourTarget.NameBoard),
         guided = guided,
     )
-    if (hud != null && (!layout.sidePanel || ui.panel == null)) {
-        Box(
+    val pegs = ui.panel == null
+    if ((hud != null && (!layout.sidePanel || ui.panel == null)) || pegs) {
+        Column(
             Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(12.dp))
                 .widthIn(max = if (wide) 265.dp else 124.dp),
-        ) { hud() }
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(CORNER_PEG_GAP),
+        ) {
+            hud?.invoke()
+            if (pegs) CornerPegs(session, ui)
+        }
     }
 }

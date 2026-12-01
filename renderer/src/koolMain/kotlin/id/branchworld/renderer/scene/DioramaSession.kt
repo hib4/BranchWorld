@@ -1,11 +1,8 @@
 package id.branchworld.renderer.scene
 
 import de.fabmax.kool.KoolContext
-import de.fabmax.kool.math.Vec2f
 import de.fabmax.kool.math.Vec4f
-import de.fabmax.kool.modules.ksl.KslPbrShader
 import de.fabmax.kool.pipeline.backend.stats.BackendStats
-import de.fabmax.kool.scene.Model
 import de.fabmax.kool.scene.Node
 import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.util.Time
@@ -32,7 +29,6 @@ import id.branchworld.renderer.scene.life.LivingEcho
 import id.branchworld.renderer.scene.life.LocalDetails
 import id.branchworld.renderer.scene.life.ThoughtSignMeshes
 import id.branchworld.renderer.scene.life.VillageModels
-import id.branchworld.renderer.scene.life.loadCreatureAssets
 import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.projection.ClimatePose
 import id.branchworld.simulation.projection.FirePose
@@ -74,7 +70,6 @@ internal class DioramaSession(
     private var previousOpening = false
     private val framing = FocusFraming()
     private var pines: PineForest? = null
-    private var propModels = emptyList<Model>()
     private var settlements: VillageModels? = null
     private var assetFrame = -1
     private var idleAfterFrame: Int? = null
@@ -141,9 +136,7 @@ internal class DioramaSession(
         parts.fineGrass.isVisible = output != null || pose.distance < 12.4f
         showLife(world, snapshot, request, time, Point3(eye.x, eye.y, eye.z), light)
         output?.update()
-        if (wildlife != null && wildlife.ready && settlements?.ready != false &&
-            modelsLoaded()
-        ) {
+        if (wildlife != null && wildlife.ready && settlements?.ready != false) {
             reportReady(world, mode)
         }
     }
@@ -205,30 +198,23 @@ internal class DioramaSession(
             recharge = (snapshot.climate?.watershed?.recharge ?: 64) / 255f
             localShower = shower ?: Vec4f.ZERO
         }
-        parts.wind.apply {
-            this.time = time
-            amplitude =
-                if (reducedMotion) {
-                    0f
-                } else if (light.storm || light.dryStorm) {
-                    0.077f
-                } else if (light.rain) {
-                    0.057f
-                } else {
-                    0.026f
-                }
+        val bladeWind = if (reducedMotion) {
+            0f
+        } else if (light.storm || light.dryStorm) {
+            0.077f
+        } else if (light.rain) {
+            0.057f
+        } else {
+            0.026f
         }
-        val canopyWind = Vec2f(
-            time,
-            if (reducedMotion) {
-                0f
-            } else if (light.rain || light.dryStorm) {
-                0.045f
-            } else {
-                0.019f
-            },
-        )
-        for (shader in parts.canopy) shader.uniform2f("uPineWind").set(canopyWind)
+        val crownWind = if (reducedMotion) {
+            0f
+        } else if (light.rain || light.dryStorm) {
+            0.045f
+        } else {
+            0.019f
+        }
+        parts.clay.wind(time, crownWind, bladeWind)
         parts.rain.apply {
             isVisible = light.rain && !reducedMotion
             if (isVisible) transform.setIdentity().translate(0f, -(time * if (light.storm) 5.6f else 3.6f) % 1.7f, 0f)
@@ -283,8 +269,6 @@ internal class DioramaSession(
         localDetails?.show(snapshot, light, time, request.reducedMotion)
     }
 
-    private fun modelsLoaded() = propModels.all { model -> model.textures.values.all { it.isLoaded } }
-
     /** Logs the first frame with every asset loaded, then reports the view ready and times each frame. */
     private fun reportReady(world: WorldRenderSource, mode: String) {
         if (assetFrame < 0) assetFrame = Time.frameCount
@@ -309,14 +293,26 @@ internal class DioramaSession(
         island = parts
         renderedWorld = world
         val opening = world.poses.value
-        forage = ForageMeshes(scene, world.terrain, opening.springs, opening.wildlife != null, opening.shaping != null)
+        pines = PineForest(scene, world.terrain, parts.clay)
+        forage = ForageMeshes(
+            scene,
+            world.terrain,
+            opening.springs,
+            opening.wildlife != null,
+            opening.shaping != null,
+            parts.clay,
+        )
         localDetails = LocalDetails(scene, world.terrain)
         livingEcho = LivingEcho(scene, world.terrain)
         herdTrail = HerdTrail(scene, world.terrain, world.herdRoute)
-        if (opening.shaping != null) shapingDetails = ShapingDetails(scene, world.terrain, compact = output == null)
-        if (opening.fire != null) fireDetails = FireDetails(scene, world.terrain, compact = output == null)
+        if (opening.shaping !=
+            null
+        ) {
+            shapingDetails = ShapingDetails(scene, world.terrain, compact = output == null, clay = parts.clay)
+        }
+        if (opening.fire != null) fireDetails = FireDetails(scene, world.terrain, compact = output == null, parts.clay)
         if (opening.life != null) {
-            lifeDetails = LifeDetails(scene, world.terrain)
+            lifeDetails = LifeDetails(scene, world.terrain, parts.clay)
             thoughtSigns = ThoughtSignMeshes(scene)
         }
         controller.status.value = ViewportStatus.Loading
@@ -358,7 +354,6 @@ internal class DioramaSession(
         localDetails = null
         lifeDetails = null
         thoughtSigns = null
-        propModels = emptyList()
         pines = null
         settlements = null
         assetFrame = -1
@@ -379,20 +374,12 @@ internal class DioramaSession(
     private suspend fun loadModels(target: IslandScene, world: WorldRenderSource) {
         val isCurrent = { island === target }
         try {
-            val forest = PineForest(target.scene, world.terrain, isCurrent).also { pines = it }
-            propModels = forest.plant()
-            target.useCanopy(
-                propModels.flatMap { model ->
-                    model.meshes.values.mapNotNull { it.shader as? KslPbrShader }
-                },
-            )
-            val assets = loadCreatureAssets(world.poses.value.wildlife != null, world.poses.value.life != null)
             val towns = if (world.poses.value.settlements != null) VillageModels.load(target.scene) else null
             if (!isCurrent() || !currentCoroutineContext().isActive) {
                 throw CancellationException("The island scene was replaced while loading wildlife")
             }
             settlements = towns
-            creatures = CreatureModels(target.scene, assets, world.terrain).also {
+            creatures = CreatureModels(target.scene, world.terrain, target.clay).also {
                 it.show(world.poses.value, controller.presentation.value.reducedMotion)
             }
         } catch (error: CancellationException) {

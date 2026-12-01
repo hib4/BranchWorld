@@ -2,8 +2,10 @@ package id.branchworld.simulation.ecology
 
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
-import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
+import id.branchworld.simulation.core.LIVING_CLIMATE_RULES_VERSION
 import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
+import id.branchworld.simulation.ecology.chronicle.WorldEventKind
+import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.ecology.life.HUNT_STAMINA
 import id.branchworld.simulation.ecology.life.LifeGround
 import id.branchworld.simulation.ecology.life.LifeLimits
@@ -50,7 +52,7 @@ class LivingLandSurvey {
         val words = request.readText().trim().split(" ")
         val ticks = words.getOrNull(0)?.toIntOrNull() ?: 24_000
         val extra = words.getOrNull(1)?.toIntOrNull() ?: 9
-        val rules = words.getOrNull(2)?.toIntOrNull() ?: LIVING_LAND_RULES_VERSION
+        val rules = words.getOrNull(2)?.toIntOrNull() ?: LIVING_CLIMATE_RULES_VERSION
         val seeds = ISLAND_SEEDS + List(extra) { 1_000L + it * 7_919L }
         val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceAtMost(8))
         val jobs = seeds.flatMap { seed ->
@@ -148,6 +150,7 @@ class LivingLandSurvey {
                     noteIdlePacks(state, it)
                 }
                 noteScarcity(state)
+                noteWeather(state)
                 before = state.creatures.associateBy { it.id }
                 val milestones = state.wildlife?.events.orEmpty().filter {
                     it.tick == state.tick && it.kind != WildlifeMilestone.NewRange &&
@@ -155,6 +158,18 @@ class LivingLandSurvey {
                 }
                 for (event in milestones) early.merge("${event.species.name}-${event.kind.name}", 1, Int::plus)
                 noteCounts(state)
+            }
+        }
+
+        /** Rain, the watershed's level and fires, to compare climates (E-C1). */
+        private fun noteWeather(state: EcologyState) {
+            val environment = state.environment ?: return
+            if (environment.weather == Weather.Rain) early.merge("Weather-rainTicks", 1, Int::plus)
+            if (state.tick % 100L == 0L) early.merge("Weather-recharge/100", environment.recharge ?: 0, Int::plus)
+            for (event in state.chronicle?.events.orEmpty()) {
+                if (event.tick != state.tick) continue
+                if (event.kind == WorldEventKind.FireStarted) early.merge("Fire-started", 1, Int::plus)
+                if (event.kind == WorldEventKind.Lightning) early.merge("Fire-lightning", 1, Int::plus)
             }
         }
 

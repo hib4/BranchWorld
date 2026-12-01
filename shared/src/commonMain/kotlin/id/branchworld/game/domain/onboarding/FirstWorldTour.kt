@@ -96,6 +96,8 @@ internal enum class TourLine {
     Moments,
     RewindOpen,
     RewindDrag,
+    BranchOpen,
+    BranchRewind,
     Branch,
 }
 
@@ -115,8 +117,8 @@ internal data class TourCue(
 
 /**
  * BranchWorld's first-world tour: welcome, look around, set down rabbits, meet one, see it decide for itself, plant
- * cover, bring a wolf and speed time, watch what follows, read what happened, rewind, and another history. Every step
- * ends on something that really happened in the world or the interface.
+ * cover, bring a wolf and speed time, watch what follows, read what happened, rewind, and another history. Players
+ * can try the activities or read each note and move on.
  */
 internal object FirstWorldTour {
     const val WELCOME = "welcome"
@@ -149,6 +151,7 @@ internal object FirstWorldTour {
     const val WATCH_OTHER_TICKS = 120L
 
     private const val SCALE = 1000f
+    private const val VISITED_PAST = "visitedPast"
 
     private fun Float.stored() = (this * SCALE).toLong()
 
@@ -229,11 +232,18 @@ internal object FirstWorldTour {
             WATCH,
             listOf(
                 TourPart("seen") { f, p ->
-                    f.frightenedRabbits > 0 || f.newestEncounter > p.base("encounter") || f.rabbits == 0 ||
-                        f.wolves == 0
+                    val rabbitsGone = p.base("rabbits", 1) > 0 && f.rabbits == 0
+                    val wolvesGone = p.base("wolves", 1) > 0 && f.wolves == 0
+                    f.frightenedRabbits > 0 || f.newestEncounter > p.base("encounter") || rabbitsGone || wolvesGone
                 },
             ),
-            measure = { mapOf("encounter" to it.newestEncounter) },
+            measure = {
+                mapOf(
+                    "encounter" to it.newestEncounter,
+                    "rabbits" to it.rabbits.toLong(),
+                    "wolves" to it.wolves.toLong(),
+                )
+            },
         ),
         TourStep(MOMENTS, listOf(TourPart("opened") { f, _ -> f.momentsOpen })),
         TourStep(
@@ -246,9 +256,19 @@ internal object FirstWorldTour {
         TourStep(
             BRANCH,
             listOf(
-                TourPart("chosen") { f, p -> f.branches > p.base("branches", 1) || !f.viewingPast || !f.timelineOpen },
+                TourPart(VISITED_PAST) { f, p ->
+                    val startedInPast = p.base(VISITED_PAST, 1) == 1L
+                    (f.viewingPast && f.timelineOpen) || startedInPast || f.branches > p.base("branches", 1)
+                },
+                TourPart("chosen") { f, p ->
+                    val leftHistory = p.marked(VISITED_PAST) && (!f.viewingPast || !f.timelineOpen)
+                    f.branches > p.base("branches", 1) || leftHistory
+                },
             ),
-            measure = { mapOf("branches" to it.branches.toLong()) },
+            measure = {
+                val visitedPast = if (it.viewingPast && it.timelineOpen) 1L else 0L
+                mapOf("branches" to it.branches.toLong(), VISITED_PAST to visitedPast)
+            },
         ),
     )
 
@@ -352,7 +372,11 @@ internal object FirstWorldTour {
                 TourCue(TourLine.RewindDrag, TourTarget.Scrubber, dim = false)
             }
 
-            BRANCH -> TourCue(TourLine.Branch, TourTarget.Fork, dim = false)
+            BRANCH -> when {
+                !facts.timelineOpen -> TourCue(TourLine.BranchOpen, TourTarget.Timeline, dim = true)
+                !facts.viewingPast -> TourCue(TourLine.BranchRewind, TourTarget.Scrubber)
+                else -> TourCue(TourLine.Branch, TourTarget.Fork)
+            }
 
             else -> null
         }
@@ -371,6 +395,10 @@ internal object FirstWorldTour {
     fun accept(progress: TourProgress, facts: WorldTourFacts) = machine.mark(progress, ACCEPTED, facts)
 
     fun skip(progress: TourProgress) = machine.skip(progress)
+
+    /** The welcome has its own choice. A stale click in another world leaves progress alone. */
+    fun next(progress: TourProgress, facts: WorldTourFacts): TourProgress =
+        if (progress.step == WELCOME || progress.slot != facts.slot) progress else machine.next(progress, facts)
 
     /**
      * Moves on with whatever the world now shows. A tour begun in another world follows the player into this one,

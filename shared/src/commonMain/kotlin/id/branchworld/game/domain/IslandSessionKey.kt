@@ -5,7 +5,7 @@ import id.branchworld.simulation.core.FIRE_RULES_VERSION
 import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
 import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.LIFE_RULES_VERSION
-import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
+import id.branchworld.simulation.core.LIVING_CLIMATE_RULES_VERSION
 import id.branchworld.simulation.core.RANGE_RULES_VERSION
 import id.branchworld.simulation.core.SHAPING_RULES_VERSION
 import id.branchworld.simulation.core.VILLAGE_RULES_VERSION
@@ -28,7 +28,7 @@ internal val LIVING_GALLERY = ISLAND_SEEDS.map { TerrainKey(it, LARGE_WATERSHED_
 internal data class IslandSessionKey(
     val terrain: TerrainKey,
     val rules: Int = when (terrain.worldgenVersion) {
-        LARGE_WATERSHED_WORLDGEN_VERSION -> LIVING_LAND_RULES_VERSION
+        LARGE_WATERSHED_WORLDGEN_VERSION -> LIVING_CLIMATE_RULES_VERSION
         WATERSHED_WORLDGEN_VERSION -> VILLAGE_RULES_VERSION
         else -> CIVILIZATION_RULES_VERSION
     },
@@ -78,7 +78,7 @@ internal data class IslandSessionKey(
 
         fun living(seed: Long, slot: String, start: WorldStart) = IslandSessionKey(
             TerrainKey(seed, LARGE_WATERSHED_WORLDGEN_VERSION),
-            LIVING_LAND_RULES_VERSION,
+            LIVING_CLIMATE_RULES_VERSION,
             worldSlot = slot,
             start = start,
         )

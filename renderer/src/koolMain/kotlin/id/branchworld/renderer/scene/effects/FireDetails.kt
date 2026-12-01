@@ -1,7 +1,6 @@
 package id.branchworld.renderer.scene.effects
 
 import de.fabmax.kool.math.Vec2f
-import de.fabmax.kool.modules.ksl.KslBlinnPhongShader
 import de.fabmax.kool.modules.ksl.KslShader
 import de.fabmax.kool.modules.ksl.blocks.cameraData
 import de.fabmax.kool.modules.ksl.lang.*
@@ -21,6 +20,9 @@ import id.branchworld.renderer.geometry.fireFront
 import id.branchworld.renderer.geometry.fireScars
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.geometry.lightningBolt
+import id.branchworld.renderer.geometry.smokePuffs
+import id.branchworld.renderer.geometry.stormClouds
+import id.branchworld.renderer.scene.ClayShaders
 import id.branchworld.renderer.scene.addSurface
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.scene.translucentSurface
@@ -36,7 +38,13 @@ import kotlin.math.sin
  * Presents rules-v11 fire from the authoritative projection: flames and smoke on burning tiles, ash and returning
  * grass on scars, stumps where pines fell, the gathering storm and its lightning. Nothing here feeds back.
  */
-internal class FireDetails(private val scene: Scene, private val terrain: TerrainMap, private val compact: Boolean) {
+internal class FireDetails(
+    private val scene: Scene,
+    private val terrain: TerrainMap,
+    private val compact: Boolean,
+    private val clay: ClayShaders,
+) {
+    private val solid by lazy { clay.make() }
     private val flameShader by lazy { FlameShader() }
     private val smokeShader by lazy { SmokeShader() }
     private val scarShader by lazy { ScarShader() }
@@ -125,74 +133,19 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
     /** Smoke puffs rise and lean downwind in a loop; each burning tile sends up a few. */
     private fun Scene.addSmoke(fire: FirePose) = addColorMesh("Smoke") {
         isFrustumChecked = false
-        generate {
-            for ((order, tile) in fire.burning.withIndex()) {
-                if (compact && order % 2 == 1) continue
-                val puffs = if (compact) 3 else 4
-                repeat(puffs) { index ->
-                    val seed = tile.tile * 19 + index * 23
-                    val wx = (tile.ground.x + 1f) * CELL_SIZE
-                    val wz = (tile.ground.z + 1f) * CELL_SIZE
-                    val base = terrain.heightAt(wx, wz).coerceAtLeast(0f) + 0.30f
-                    color = Color((seed % 89) / 89f, 0.6f + tile.intensity / 10f, 0f, 1f)
-                    icoSphere {
-                        radius = 0.11f + (seed % 4) * 0.03f
-                        steps = 1
-                        center.set(wx + (index % 2) * 0.05f, base, wz)
-                    }
-                }
-            }
-        }
+        generate { addSurface(terrain.smokePuffs(fire, compact)) }
         shader = smokeShader
     }
 
     private fun Scene.addStumps(props: Set<Int>, felledTiles: Set<Int>) = addColorMesh("Fallen pines") {
         generate { addSurface(terrain.fallenPines(props, felledTiles)) }
-        shader = KslBlinnPhongShader {
-            color { vertexColor() }
-            specularStrength(0.03f)
-        }
+        shader = solid
     }
 
     /** Heavy, rainless cloud gathering where the storm will strike. */
     private fun Scene.addStorm(points: List<GroundPoint>) = addColorMesh("Dry storm") {
-        generate {
-            val first = points.first().let { cellPosition(it.x, it.z, it.elevationTwice) }
-            val last = points.last().let { cellPosition(it.x, it.z, it.elevationTwice) }
-            val crest = maxOf(first.y, last.y, 0f) + 1.34f
-            val count = if (points.size == 1) {
-                7
-            } else if (compact) {
-                12
-            } else {
-                16
-            }
-            for (index in 0..<count) {
-                val blend = index.toFloat() / (count - 1)
-                val roll = sin(blend * PI).toFloat()
-                val x = first.x + (last.x - first.x) * blend + (blend - 0.5f) * 0.72f
-                val z = first.z + (last.z - first.z) * blend + sin(index * 2.42f) * 0.19f
-                val base = crest + sin(index * 1.91f) * 0.07f
-                color = Color(0.24f, 0.27f, 0.32f)
-                icoSphere {
-                    radius = 0.22f + roll * 0.07f
-                    steps = 1
-                    center.set(x, base, z + 0.11f)
-                }
-                if (index % 2 == 0) {
-                    color = Color(0.34f, 0.36f, 0.41f)
-                    icoSphere {
-                        radius = 0.25f + roll * 0.12f + (index % 5) * 0.012f
-                        steps = 1
-                        center.set(x - 0.07f, base + 0.15f, z - 0.08f)
-                    }
-                }
-            }
-        }
-        shader = KslBlinnPhongShader {
-            color { vertexColor() }
-            specularStrength(0.02f)
-        }
+        generate { addSurface(stormClouds(points, compact)) }
+        shader = solid
     }
 
     private fun Scene.addBolt(point: GroundPoint) = addColorMesh("Lightning") {

@@ -31,6 +31,7 @@ import de.fabmax.kool.KoolConfigJvm
 import de.fabmax.kool.createContext
 import de.fabmax.kool.platform.swing.SwingWindowSubsystem
 import id.branchworld.game.platform.AppServices
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.photo.PhotoMeta
 import id.branchworld.game.platform.photo.PhotoResult
 import id.branchworld.game.platform.storage.WorldSaveStore
@@ -84,6 +85,8 @@ class DesktopAtlasCapture {
             listOf("studio-art", "onboarding", "bigger-island", "living-sandbox-10", "living-worlds-09", "atlas-08")
         val request =
             phases.map { File(root, "build/verification/$it/capture.txt") }.firstOrNull { it.exists() } ?: return
+        // A capture is a development run: frame timings and draw counts go to the test's output.
+        DevLog.forced = true
         val (fixture, outName, size) = request.readText().trim().split(" ")
         val (width, height) = size.split("x").map { it.toInt() }
         val run = CaptureRun(File(request.parentFile, outName).also { it.mkdirs() }, FolderStore(File(fixture)))

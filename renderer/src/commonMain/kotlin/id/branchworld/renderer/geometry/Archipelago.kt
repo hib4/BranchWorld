@@ -118,24 +118,14 @@ internal class Archipelago(val islets: List<Islet>) {
                         // Stands of pines, close but not touching, as on the island's own woods.
                         val pattern = (cellX * 73 xor cellZ * 151) and 15
                         if (pattern > 4 || (cellX * 3 + cellZ) % 3 != 0) continue
-                        val variant = PINE_VARIANTS[
-                            ((cellX * 37 xor cellZ * 53) and 15).let {
-                                if (it < 7) {
-                                    0
-                                } else if (it < 12) {
-                                    1
-                                } else {
-                                    2
-                                }
-                            },
-                        ]
+                        val variant = treeVariantFor((cellX * 37 xor cellZ * 53) and 15, Biome.PineForest)
                         val px = (cellX + 0.5f) * CELL_SIZE
                         val pz = (cellZ + 0.5f) * CELL_SIZE
                         val variation = 0.82f + ((cellX * 17 + cellZ * 41) and 15) / 38f
-                        val scale = variant.height / variant.sourceHeight * variation
+                        val scale = variant.height * variation
                         add(
                             PinePlacement(
-                                variant, next--, cellX, cellZ, px, relief.surfaceAt(px, pz) + 0.05f * scale, pz,
+                                variant, next--, cellX, cellZ, px, relief.surfaceAt(px, pz), pz,
                                 ((cellX * 131 + cellZ * 71) and 359).toFloat(), scale,
                             ),
                         )
