@@ -19,7 +19,11 @@ internal class GltfModel(
 
     /** Every node's parent, or -1 for a root. */
     val parents: IntArray by lazy {
-        IntArray(nodes.size) { -1 }.also { parents -> nodes.forEachIndexed { index, node -> node.children.forEach { parents[it] = index } } }
+        IntArray(nodes.size) { -1 }.also { parents ->
+            for ((index, node) in nodes.withIndex()) {
+                for (child in node.children) parents[child] = index
+            }
+        }
     }
 }
 
@@ -34,9 +38,16 @@ internal class GltfNode(
 
 /** A node's local translation, rotation quaternion (x, y, z, w) and scale. */
 internal data class NodeTransform(
-    val tx: Float = 0f, val ty: Float = 0f, val tz: Float = 0f,
-    val rx: Float = 0f, val ry: Float = 0f, val rz: Float = 0f, val rw: Float = 1f,
-    val sx: Float = 1f, val sy: Float = 1f, val sz: Float = 1f,
+    val tx: Float = 0f,
+    val ty: Float = 0f,
+    val tz: Float = 0f,
+    val rx: Float = 0f,
+    val ry: Float = 0f,
+    val rz: Float = 0f,
+    val rw: Float = 1f,
+    val sx: Float = 1f,
+    val sy: Float = 1f,
+    val sz: Float = 1f,
 )
 
 internal class GltfMesh(val name: String?, val primitives: List<GltfPrimitive>)
@@ -68,7 +79,11 @@ internal class GltfMaterial(
 /** A texture image: a file next to the model ([uri]) or bytes embedded in a GLB ([bytes]). */
 internal class GltfImage(val uri: String?, val bytes: ByteArray?, val mimeType: String?)
 
-internal class GltfSkin(val joints: IntArray, /** Column-major 4×4 per joint. */ val inverseBindMatrices: FloatArray?)
+internal class GltfSkin(
+    val joints: IntArray,
+    /** Column-major 4×4 per joint. */
+    val inverseBindMatrices: FloatArray?,
+)
 
 internal enum class ChannelPath { Translation, Rotation, Scale }
 

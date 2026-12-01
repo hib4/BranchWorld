@@ -49,13 +49,16 @@ internal fun WorldPlacement.useHand(tool: PlaceTool, pick: WorldPick): HandResul
     val ground = pick.ground
     return when {
         tool == PlaceTool.Inspect -> HandResult.Inspect(pick.creatureId)
+
         tool == PlaceTool.Eraser -> when (val outcome = erase(pick)) {
             PlaceOutcome.Placed -> HandResult.Done(WorldSound.UiSelect)
             PlaceOutcome.ViewingPast -> HandResult.NeedsNewHistory(pick)
             is PlaceOutcome.Rejected -> if (pick.creatureId == null) HandResult.NothingToLift else HandResult.Ignored
             PlaceOutcome.Busy -> HandResult.Ignored
         }
+
         ground == null -> HandResult.Refused(if (pick.water) PlacementCheck.Water else PlacementCheck.Unreachable)
+
         else -> when (val outcome = place(tool, ground)) {
             PlaceOutcome.Placed -> HandResult.Done(if (tool.species != null) WorldSound.UiConfirm else WorldSound.Grove)
             PlaceOutcome.ViewingPast -> HandResult.NeedsNewHistory(pick)

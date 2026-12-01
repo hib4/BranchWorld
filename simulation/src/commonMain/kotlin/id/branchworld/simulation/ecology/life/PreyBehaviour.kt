@@ -16,9 +16,9 @@ internal class PreyBehaviour(private val ground: LifeGround) {
         val tick = step.tick
         val life = checkNotNull(animal.life)
         val sight = when (animal.species) {
-            Species.Rabbit -> RabbitSight
-            Species.Deer -> DeerSight
-            else -> FoxSight
+            Species.Rabbit -> RABBIT_SIGHT
+            Species.Deer -> DEER_SIGHT
+            else -> FOX_SIGHT
         }
         val scanning = animal.action != CreatureAction.Eating || (tick + animal.id) % 4L == 0L
         val danger = step.dangerTo.getValue(animal.species)
@@ -35,7 +35,9 @@ internal class PreyBehaviour(private val ground: LifeGround) {
             }
             if (range > alarming) continue
             val hunting = predator.action == CreatureAction.Chasing
-            val heard = range <= Hearing && predator.action != CreatureAction.Stalking && predator.action != CreatureAction.Sleeping
+            val heard =
+                range <= HEARING && predator.action != CreatureAction.Stalking &&
+                    predator.action != CreatureAction.Sleeping
             val visible = (scanning || hunting || range <= 3) && ground.sees(animal.cell, predator.cell, alarming)
             if (!heard && !visible) continue
             val score = octile(animal.cell, predator.cell)
@@ -46,18 +48,32 @@ internal class PreyBehaviour(private val ground: LifeGround) {
         }
         if (seen != null) {
             val fresh = life.threat == 0L
-            return animal.copy(life = life.copy(threat = seen.id, heard = false, alarmUntil = later(tick, AlarmTicks),
-                chaseFrom = if (fresh) tick else life.chaseFrom))
+            return animal.copy(
+                life = life.copy(
+                    threat = seen.id,
+                    heard = false,
+                    alarmUntil = later(tick, ALARM_TICKS),
+                    chaseFrom = if (fresh) tick else life.chaseFrom,
+                ),
+            )
         }
         // The threat it was already running from, if still close.
         val prior = step.byId[life.threat]
         if (prior != null && life.alarmUntil > tick && chebyshev(prior.cell, animal.cell) <= sight + 4) return animal
         // A neighbour's thump.
         if (animal.species == Species.Rabbit && life.threat == 0L) {
-            val thump = step.thumpers.firstOrNull { it.id != animal.id && chebyshev(it.cell, animal.cell) <= ThumpReach }
+            val thump = step.thumpers.firstOrNull {
+                it.id != animal.id && chebyshev(it.cell, animal.cell) <= THUMP_REACH
+            }
             if (thump != null) {
-                return animal.copy(life = life.copy(threat = checkNotNull(thump.life).threat, heard = true,
-                    alarmUntil = later(tick, HeardTicks), chaseFrom = tick))
+                return animal.copy(
+                    life = life.copy(
+                        threat = checkNotNull(thump.life).threat,
+                        heard = true,
+                        alarmUntil = later(tick, HEARD_TICKS),
+                        chaseFrom = tick,
+                    ),
+                )
             }
         }
         return null
@@ -68,32 +84,86 @@ internal class PreyBehaviour(private val ground: LifeGround) {
         val life = checkNotNull(animal.life)
         val threat = step.byId[life.threat]
         if (animal.species == Species.Rabbit && ground.shelter(animal)) {
-            return animal.copy(goal = Goal(Need.Hide, animal.cell), action = CreatureAction.Alert, life = life.copy(stride = 0))
+            return animal.copy(
+                goal = Goal(Need.Hide, animal.cell),
+                action = CreatureAction.Alert,
+                life = life.copy(stride = 0),
+            )
         }
         if (threat == null) {
             // A heard alarm for a predator nobody can place: stand up and look.
-            return animal.copy(goal = Goal(Need.Hide, animal.cell), action = CreatureAction.Alert, life = life.copy(stride = 0))
+            return animal.copy(
+                goal = Goal(Need.Hide, animal.cell),
+                action = CreatureAction.Alert,
+                life = life.copy(stride = 0),
+            )
         }
         val close = chebyshev(animal.cell, threat.cell)
         val refugeCell = if (animal.species == Species.Rabbit) bestRefuge(animal.cell, threat.cell, step) else null
         // Close pursuit: a rabbit jinks sideways and a hunter overshoots.
-        if (animal.species == Species.Rabbit && close <= 2 && lifeRoll(ground.seed, tick, animal.id, RollJink, 100) < 45) {
-            val away = sign((animal.cell.x - threat.cell.x).toDouble()).toInt() to sign((animal.cell.z - threat.cell.z).toDouble()).toInt()
-            val sides = listOf(GridCell(animal.cell.x - away.second, animal.cell.z + away.first),
-                GridCell(animal.cell.x + away.second, animal.cell.z - away.first))
-            val side = sides[lifeRoll(ground.seed, tick, animal.id, RollSide, 2)].takeIf { ground.navigation.canStep8(animal.cell, it) }
-            if (side != null) return ground.travel(animal, Goal(Need.Flee, side), CreatureAction.Fleeing, ground.sprint(animal), moving = true)
+        if (animal.species == Species.Rabbit && close <= 2 &&
+            lifeRoll(ground.seed, tick, animal.id, ROLL_JINK, 100) < 45
+        ) {
+            val away =
+                sign((animal.cell.x - threat.cell.x).toDouble()).toInt() to
+                    sign((animal.cell.z - threat.cell.z).toDouble()).toInt()
+            val sides = listOf(
+                GridCell(animal.cell.x - away.second, animal.cell.z + away.first),
+                GridCell(animal.cell.x + away.second, animal.cell.z - away.first),
+            )
+            val side = sides[lifeRoll(ground.seed, tick, animal.id, ROLL_SIDE, 2)].takeIf {
+                ground.navigation.canStep8(animal.cell, it)
+            }
+            if (side != null) {
+                return ground.travel(
+                    animal,
+                    Goal(Need.Flee, side),
+                    CreatureAction.Fleeing,
+                    ground.sprint(animal),
+                    moving = true,
+                )
+            }
         }
         if (life.heard && close > 6) {
             val goal = refugeCell ?: animal.cell
-            return if (goal == animal.cell) animal.copy(goal = Goal(Need.Hide, goal), action = CreatureAction.Alert, life = life.copy(stride = 0))
-            else ground.travel(animal, Goal(Need.Flee, goal), CreatureAction.Walking, animal.species.gait.walk, moving = true)
+            return if (goal == animal.cell) {
+                animal.copy(
+                    goal = Goal(Need.Hide, goal),
+                    action = CreatureAction.Alert,
+                    life = life.copy(stride = 0),
+                )
+            } else {
+                ground.travel(
+                    animal,
+                    Goal(Need.Flee, goal),
+                    CreatureAction.Walking,
+                    animal.species.gait.walk,
+                    moving = true,
+                )
+            }
         }
-        if (refugeCell != null) return ground.travel(animal, Goal(Need.Flee, refugeCell), CreatureAction.Fleeing, ground.sprint(animal), moving = true)
+        if (refugeCell != null) {
+            return ground.travel(
+                animal,
+                Goal(Need.Flee, refugeCell),
+                CreatureAction.Fleeing,
+                ground.sprint(animal),
+                moving = true,
+            )
+        }
         // Deer keep with the herd as they run; everything else simply puts distance between itself and the danger.
-        val away = ground.navigation.adjacent8(animal.cell).maxWithOrNull(compareBy<GridCell> { octile(it, threat.cell) }
-            .thenBy { -grid.cellId(it) }) ?: animal.cell
-        return ground.travel(animal, Goal(Need.Flee, away), CreatureAction.Fleeing, ground.sprint(animal), moving = true)
+        val away =
+            ground.navigation.adjacent8(animal.cell).maxWithOrNull(
+                compareBy<GridCell> { octile(it, threat.cell) }
+                    .thenBy { -grid.cellId(it) },
+            ) ?: animal.cell
+        return ground.travel(
+            animal,
+            Goal(Need.Flee, away),
+            CreatureAction.Fleeing,
+            ground.sprint(animal),
+            moving = true,
+        )
     }
 
     /** The warren or ground.cover a rabbit should run for: close to it and not toward the danger. */
@@ -102,19 +172,21 @@ internal class PreyBehaviour(private val ground: LifeGround) {
         var bestScore = Int.MAX_VALUE
         fun consider(cell: GridCell, bonus: Int) {
             val run = octile(from, cell)
-            if (run > RefugeReach * 10) return
+            if (run > REFUGE_REACH * 10) return
             // Never run past the predator to reach it.
             if (octile(threat, cell) < run - 10) return
             val score = run * 3 - minOf(octile(threat, cell), 120) - bonus
-            if (score < bestScore || score == bestScore && best != null && grid.cellId(cell) < grid.cellId(best!!)) {
+            if (score < bestScore || (score == bestScore && best != null && grid.cellId(cell) < grid.cellId(best!!))) {
                 best = cell
                 bestScore = score
             }
         }
         for (warren in step.warrens) consider(warren.cell, 30)
-        for (dz in -RefugeReach..RefugeReach) for (dx in -RefugeReach..RefugeReach) {
-            val cell = GridCell(from.x + dx, from.z + dz)
-            if (cell in ground.cover && cell in ground.reachable) consider(cell, 0)
+        for (dz in -REFUGE_REACH..REFUGE_REACH) {
+            for (dx in -REFUGE_REACH..REFUGE_REACH) {
+                val cell = GridCell(from.x + dx, from.z + dz)
+                if (cell in ground.cover && cell in ground.reachable) consider(cell, 0)
+            }
         }
         return best
     }

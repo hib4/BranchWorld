@@ -1,0 +1,25 @@
+name: Kotlin quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      # Kotlin coding conventions (ktlint) and static analysis (Detekt) for every module; see AGENTS.md 5.1.
+      - name: Kotlin conventions
+        run: ./gradlew lintKotlin --console=plain
+      - name: Shared rules and app logic tests
+        run: ./gradlew :simulation:jvmTest :shared:jvmTest --console=plain

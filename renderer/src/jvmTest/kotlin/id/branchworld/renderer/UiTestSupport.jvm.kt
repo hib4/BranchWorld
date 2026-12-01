@@ -6,7 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.projection.WorldRenderSource
 
 /** Taps a control by its visible label, or by its spoken label when a compact layout shows only its icon. */
@@ -57,4 +57,4 @@ internal fun ComposeUiTest.returnToTitle() {
 }
 
 /** The earlier stories run on the classic island (world generator 2); the title now shows a large living world. */
-internal fun WorldRenderSource?.isStoryIsland() = this?.terrain?.key?.worldgenVersion == WatershedWorldgenVersion
+internal fun WorldRenderSource?.isStoryIsland() = this?.terrain?.key?.worldgenVersion == WATERSHED_WORLDGEN_VERSION

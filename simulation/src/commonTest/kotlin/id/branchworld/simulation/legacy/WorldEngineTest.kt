@@ -17,17 +17,17 @@ import kotlin.test.assertTrue
 class WorldEngineTest {
     @Test
     fun sameSeedAndCommandsMatchGoldenCheckpoints() {
-        for ((seed, expected) in CheckpointHashes) {
+        for ((seed, expected) in CHECKPOINT_HASHES) {
             val first = WorldEngine(WorldState.start(seed))
             val second = WorldEngine(WorldState.start(seed))
-            FixtureCommands.forEach { assertTrue(first.submit(it)) }
-            FixtureCommands.reversed().forEach { assertTrue(second.submit(it)) }
+            FIXTURE_COMMANDS.forEach { assertTrue(first.submit(it)) }
+            FIXTURE_COMMANDS.reversed().forEach { assertTrue(second.submit(it)) }
 
-            for ((index, tick) in CheckpointTicks.withIndex()) {
+            for ((index, tick) in CHECKPOINT_TICKS.withIndex()) {
                 val state = first.runTo(tick)
                 assertEquals(expected[index], state.canonicalHash(), "seed=$seed tick=$tick")
                 assertContentEquals(state.canonicalBytes(), second.runTo(tick).canonicalBytes())
-                if (seed == 104729L) assertContentEquals(BaselineBytes[index].hexToByteArray(), state.canonicalBytes())
+                if (seed == 104729L) assertContentEquals(BASELINE_BYTES[index].hexToByteArray(), state.canonicalBytes())
             }
         }
     }
@@ -80,7 +80,7 @@ class WorldEngineTest {
     @Test
     fun canReplayFromSeedOrResumeFromCheckpoint() {
         val live = WorldEngine(WorldState.start(104729))
-        FixtureCommands.forEach { assertTrue(live.submit(it)) }
+        FIXTURE_COMMANDS.forEach { assertTrue(live.submit(it)) }
         val checkpoint = live.runTo(300)
         val expected = live.runTo(900).canonicalBytes()
         val replay = WorldEngine(WorldState.start(checkpoint.seed, checkpoint.rulesVersion))
@@ -117,19 +117,19 @@ class WorldEngineTest {
     private companion object {
         fun command(tick: Long, sequence: Long, cell: GridCell) = SetDestination(tick, sequence, 1, cell)
 
-        val FixtureCommands = listOf(
+        val FIXTURE_COMMANDS = listOf(
             command(1, 0, GridCell(-8, 12)),
             command(300, 0, GridCell(-8, 12)),
             command(300, 1, GridCell(7, 12)),
             command(601, 0, GridCell(-4, 19)),
         )
-        val CheckpointTicks = listOf(0L, 300L, 600L, 900L)
-        val CheckpointHashes = mapOf(
+        val CHECKPOINT_TICKS = listOf(0L, 300L, 600L, 900L)
+        val CHECKPOINT_HASHES = mapOf(
             104729L to listOf("6df797389697f555", "9376a03f63a5d26f", "7216d6696920a479", "c1d725be55250b5c"),
             271828L to listOf("c59ad9bf143e3945", "2f042bc72524d396", "865234d1fde6798e", "33bf615113be2058"),
             424242L to listOf("3b27ec20752bf17d", "ecc18fb57f12b999", "d746e501a1878017", "e12717e33bbca6cf"),
         )
-        val BaselineBytes = listOf(
+        val BASELINE_BYTES = listOf(
             "010000001999010000000000000000000000000019990100000000000100000000000000000000000a000000000000000a000000",
             "0100000019990100000000002c01000000000000652b27ec4950114e01000000000000000000000008000000070000000c000000",
             "0100000019990100000000005802000000000000c63997574d1a5a3a0100000000000000ffffffff0f000000ffffffff0a000000",

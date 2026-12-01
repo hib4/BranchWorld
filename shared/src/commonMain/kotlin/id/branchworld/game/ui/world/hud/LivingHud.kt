@@ -51,7 +51,7 @@ import id.branchworld.game.ui.world.inspector.wildlifeName
 import id.branchworld.game.ui.world.onboarding.tourAnchor
 import id.branchworld.game.ui.world.timeline.label
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.simulation.ecology.environment.DAY_LENGTH
 import id.branchworld.simulation.ecology.life.PlacementCheck
 import id.branchworld.simulation.ecology.life.Sex
 import id.branchworld.simulation.projection.CreaturePose
@@ -72,14 +72,14 @@ import org.jetbrains.compose.resources.stringResource
 // ----- in the world -----
 
 internal val PlaceTool.icon: ImageVector get() = when (this) {
-    PlaceTool.Inspect -> GameIcons.Eye
-    PlaceTool.Rabbit -> GameIcons.Rabbit
-    PlaceTool.Wolf -> GameIcons.Wolf
-    PlaceTool.Deer -> GameIcons.Deer
-    PlaceTool.Fox -> GameIcons.Fox
-    PlaceTool.Tree -> GameIcons.Pine
-    PlaceTool.Meadow -> GameIcons.Grass
-    PlaceTool.Eraser -> GameIcons.Lift
+    PlaceTool.Inspect -> GameIcons.EYE
+    PlaceTool.Rabbit -> GameIcons.RABBIT
+    PlaceTool.Wolf -> GameIcons.WOLF
+    PlaceTool.Deer -> GameIcons.DEER
+    PlaceTool.Fox -> GameIcons.FOX
+    PlaceTool.Tree -> GameIcons.PINE
+    PlaceTool.Meadow -> GameIcons.GRASS
+    PlaceTool.Eraser -> GameIcons.LIFT
 }
 
 internal val PlaceTool.label: StringResource get() = when (this) {
@@ -94,34 +94,64 @@ internal val PlaceTool.label: StringResource get() = when (this) {
 }
 
 internal val Species.icon: ImageVector get() = when (this) {
-    Species.Rabbit -> GameIcons.Rabbit
-    Species.Wolf -> GameIcons.Wolf
-    Species.Deer -> GameIcons.Deer
-    Species.Fox -> GameIcons.Fox
+    Species.Rabbit -> GameIcons.RABBIT
+    Species.Wolf -> GameIcons.WOLF
+    Species.Deer -> GameIcons.DEER
+    Species.Fox -> GameIcons.FOX
 }
 
 /** The world's name, the time of day and who lives here, as small painted pegs. */
 @Composable
-internal fun LivingTopBoard(title: String, pose: WorldRenderProjection?, wide: Boolean, modifier: Modifier = Modifier, guided: Boolean = false) {
+internal fun LivingTopBoard(
+    title: String,
+    pose: WorldRenderProjection?,
+    wide: Boolean,
+    modifier: Modifier = Modifier,
+    guided: Boolean = false,
+) {
     Board(modifier.widthIn(max = 360.dp), padding = 12.dp, gap = 6.dp) {
-        Text(title, Modifier.semantics { heading() },
-            style = if (wide) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(
+            title,
+            Modifier.semantics { heading() },
+            style = if (wide) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+        )
         val census = pose?.life?.census.orEmpty()
-        pose?.let { Text(dayLabel(it.tick, it.climate?.dayPhase), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft) }
+        pose?.let {
+            Text(
+                dayLabel(it.tick, it.climate?.dayPhase),
+                style = MaterialTheme.typography.bodySmall,
+                color = Wood.WALNUT_SOFT,
+            )
+        }
         if (census.values.all { it == 0 }) {
             // While the tour is guiding the player, it alone says what to do next.
-            if (!guided) Text(stringResource(Res.string.hud_empty_world), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+            if (!guided) {
+                Text(
+                    stringResource(Res.string.hud_empty_world),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Wood.WALNUT_SOFT,
+                )
+            }
         } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 for (species in Species.entries) {
                     val count = census[species] ?: 0
                     if (count == 0) continue
                     val label = stringResource(Res.string.hud_census_chip, species.plural(), count)
-                    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Wood.BeechLight).padding(horizontal = 8.dp, vertical = 3.dp)
-                        .semantics(mergeDescendants = true) { contentDescription = label },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(species.icon, null, Modifier.size(16.dp), tint = Wood.Walnut)
-                        Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = Wood.Walnut)
+                    Row(
+                        Modifier.clip(
+                            RoundedCornerShape(12.dp),
+                        ).background(Wood.BEECH_LIGHT).padding(horizontal = 8.dp, vertical = 3.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = label },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(species.icon, null, Modifier.size(16.dp), tint = Wood.WALNUT)
+                        Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = Wood.WALNUT)
                     }
                 }
             }
@@ -131,28 +161,64 @@ internal fun LivingTopBoard(title: String, pose: WorldRenderProjection?, wide: B
 
 /** Play, pause and how fast time runs. */
 @Composable
-internal fun TimeControls(playing: Boolean, speed: WorldSpeed, enabled: Boolean, onToggle: () -> Unit, onSpeed: (WorldSpeed) -> Unit,
+internal fun TimeControls(
+    playing: Boolean,
+    speed: WorldSpeed,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onSpeed: (WorldSpeed) -> Unit,
     /** Narrow screens: one block that steps through the speeds instead of four. */
-    cycle: Boolean = false) {
+    cycle: Boolean = false,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        PegButton(if (playing) GameIcons.Pause else GameIcons.Play,
-            stringResource(if (playing) Res.string.pause_world else Res.string.play_world), onToggle, enabled,
-            Modifier.tourAnchor(TourTarget.Play))
+        PegButton(
+            if (playing) GameIcons.PAUSE else GameIcons.PLAY,
+            stringResource(if (playing) Res.string.pause_world else Res.string.play_world),
+            onToggle,
+            Modifier.tourAnchor(TourTarget.Play),
+            enabled = enabled,
+        )
         if (cycle) {
             val label = stringResource(speed.label)
             val spoken = stringResource(Res.string.hud_speed_cycle, label)
             val next = WorldSpeed.entries[(speed.ordinal + 1) % WorldSpeed.entries.size]
-            Block(label, { onSpeed(next) }, Modifier.tourAnchor(TourTarget.Speed).semantics { contentDescription = spoken },
-                paint = if (speed == WorldSpeed.Normal) Wood.BeechLight else Wood.Woad, size = BlockSize.Compact, enabled = enabled)
+            Block(
+                label,
+                { onSpeed(next) },
+                Modifier.tourAnchor(TourTarget.Speed).semantics {
+                    contentDescription =
+                        spoken
+                },
+                paint = if (speed == WorldSpeed.Normal) {
+                    Wood.BEECH_LIGHT
+                } else {
+                    Wood.WOAD
+                },
+                size = BlockSize.Compact,
+                enabled = enabled,
+            )
             return@Row
         }
-        Row(Modifier.selectableGroup().tourAnchor(TourTarget.Speed), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.selectableGroup().tourAnchor(TourTarget.Speed),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             for (option in WorldSpeed.entries) {
                 val label = stringResource(option.label)
                 val speedLabel = stringResource(Res.string.hud_speed_option, label)
-                Block(label, { onSpeed(option) }, Modifier.semantics { contentDescription = speedLabel },
-                    paint = if (option == speed) Wood.Woad else Wood.BeechLight, size = BlockSize.Compact, selected = option == speed,
-                    enabled = enabled)
+                Block(
+                    label,
+                    { onSpeed(option) },
+                    Modifier.semantics { contentDescription = speedLabel },
+                    paint = if (option == speed) {
+                        Wood.WOAD
+                    } else {
+                        Wood.BEECH_LIGHT
+                    },
+                    size = BlockSize.Compact,
+                    selected = option == speed,
+                    enabled = enabled,
+                )
             }
         }
     }
@@ -168,27 +234,50 @@ private val WorldSpeed.label get() = when (this) {
 /** The player's hand: wooden pegs for every animal, plant and the lifting hand. One is always chosen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlacePalette(tool: PlaceTool, compact: Boolean, oneRow: Boolean = false,
+internal fun PlacePalette(
+    tool: PlaceTool,
+    compact: Boolean,
+    oneRow: Boolean = false,
     /** With [compact], the chosen piece still shows its name, so the player sees what a tap will set down. */
-    labelChosen: Boolean = false, onTool: (PlaceTool) -> Unit) {
+    labelChosen: Boolean = false,
+    onTool: (PlaceTool) -> Unit,
+) {
     // On a phone the palette is one row that scrolls sideways when the screen is narrower than the pieces.
     val pieces = @Composable {
         for (option in PlaceTool.entries) {
             val chosen = option == tool
             val anchor = option.tourTarget?.let { Modifier.tourAnchor(it) } ?: Modifier
-            Block(stringResource(option.label), { onTool(option) }, anchor, icon = option.icon, iconOnly = compact && !(labelChosen && chosen),
+            Block(
+                stringResource(option.label),
+                { onTool(option) },
+                anchor,
+                icon = option.icon,
+                iconOnly =
+                compact && !(labelChosen && chosen),
                 paint = when {
-                    !chosen -> Wood.BeechLight
-                    option == PlaceTool.Eraser -> Wood.Madder
-                    option == PlaceTool.Inspect -> Wood.Woad
-                    else -> Wood.Leaf
-                }, size = BlockSize.Compact, selected = chosen)
+                    !chosen -> Wood.BEECH_LIGHT
+                    option == PlaceTool.Eraser -> Wood.MADDER
+                    option == PlaceTool.Inspect -> Wood.WOAD
+                    else -> Wood.LEAF
+                },
+                size = BlockSize.Compact,
+                selected = chosen,
+            )
         }
     }
     if (oneRow) {
-        Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { pieces() }
+        Row(
+            Modifier.selectableGroup().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            pieces()
+        }
     } else {
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             pieces()
         }
     }
@@ -216,14 +305,26 @@ internal fun ToolHint(tool: PlaceTool): String = when {
 @Composable
 internal fun placementMessage(check: PlacementCheck, tool: PlaceTool): String = when (check) {
     PlacementCheck.Ok -> ""
+
     PlacementCheck.Water -> stringResource(Res.string.place_water)
+
     PlacementCheck.Unreachable -> stringResource(Res.string.place_unreachable)
+
     PlacementCheck.Unsuitable -> stringResource(Res.string.place_unsuitable)
+
     PlacementCheck.Occupied -> stringResource(Res.string.place_occupied)
+
     PlacementCheck.Burning -> stringResource(Res.string.place_burning)
-    PlacementCheck.SpeciesFull -> stringResource(Res.string.place_species_full, tool.species?.plural()?.lowercase().orEmpty())
+
+    PlacementCheck.SpeciesFull -> stringResource(
+        Res.string.place_species_full,
+        tool.species?.plural()?.lowercase().orEmpty(),
+    )
+
     PlacementCheck.IslandFull -> stringResource(Res.string.place_island_full)
+
     PlacementCheck.PlantsFull -> stringResource(Res.string.place_plants_full)
+
     PlacementCheck.NotLiving -> stringResource(Res.string.place_not_living)
 }
 
@@ -231,7 +332,13 @@ internal fun placementMessage(check: PlacementCheck, tool: PlaceTool): String = 
 @Composable
 internal fun HandNote(text: String, modifier: Modifier = Modifier) {
     Board(modifier.widthIn(max = 360.dp), padding = 10.dp) {
-        Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text,
+            Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -239,11 +346,34 @@ internal fun HandNote(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun PastEditPrompt(day: Int, onBranch: () -> Unit, onNow: () -> Unit, modifier: Modifier = Modifier) {
     Board(modifier.widthIn(max = 400.dp), padding = 14.dp) {
-        Text(stringResource(Res.string.past_title, day), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Text(stringResource(Res.string.past_detail), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+        Text(
+            stringResource(Res.string.past_title, day),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics {
+                heading()
+            },
+        )
+        Text(
+            stringResource(Res.string.past_detail),
+            style = MaterialTheme.typography.bodySmall,
+            color = Wood.WALNUT_SOFT,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Block(stringResource(Res.string.past_branch), onBranch, Modifier.weight(1f), paint = Wood.Woad, icon = GameIcons.Branches, size = BlockSize.Small)
-            Block(stringResource(Res.string.past_now), onNow, Modifier.weight(1f), paint = Wood.BeechLight, size = BlockSize.Small)
+            Block(
+                stringResource(Res.string.past_branch),
+                onBranch,
+                Modifier.weight(1f),
+                paint = Wood.WOAD,
+                icon = GameIcons.BRANCHES,
+                size = BlockSize.Small,
+            )
+            Block(
+                stringResource(Res.string.past_now),
+                onNow,
+                Modifier.weight(1f),
+                paint = Wood.BEECH_LIGHT,
+                size = BlockSize.Small,
+            )
         }
     }
 }
@@ -264,21 +394,42 @@ internal fun CreatureCard(
     val life = creature.life
     Board(modifier.widthIn(max = 340.dp), padding = 12.dp, gap = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(creature.species.icon, null, Modifier.size(26.dp), tint = Wood.Walnut)
+            Icon(creature.species.icon, null, Modifier.size(26.dp), tint = Wood.WALNUT)
             Column(Modifier.weight(1f)) {
-                Text(wildlifeName(creature.id), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Text(
+                    wildlifeName(creature.id),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics {
+                        heading()
+                    },
+                )
                 if (life != null) {
-                    val days = ((tick - life.bornAt) / DayLength).toInt()
-                    Text(stringResource(Res.string.card_identity, creature.species.label(),
-                        stringResource(if (life.sex == Sex.Female) Res.string.sex_female else Res.string.sex_male),
-                        if (days == 0 && !life.placed) stringResource(Res.string.card_age_young) else stringResource(Res.string.card_age_days, days)),
-                        style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+                    val days = ((tick - life.bornAt) / DAY_LENGTH).toInt()
+                    Text(
+                        stringResource(
+                            Res.string.card_identity,
+                            creature.species.label(),
+                            stringResource(if (life.sex == Sex.Female) Res.string.sex_female else Res.string.sex_male),
+                            if (days == 0 && !life.placed) {
+                                stringResource(Res.string.card_age_young)
+                            } else {
+                                stringResource(Res.string.card_age_days, days)
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Wood.WALNUT_SOFT,
+                    )
                 }
             }
-            PegButton(GameIcons.Close, stringResource(Res.string.card_close), onClose)
+            PegButton(GameIcons.CLOSE, stringResource(Res.string.card_close), onClose)
         }
-        creature.thought?.let { Text(thoughtLine(it), style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        creature.thought?.let {
+            Text(
+                thoughtLine(it),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         if (life != null) {
             Meter(stringResource(Res.string.card_food), life.food)
             Meter(stringResource(Res.string.card_water), life.water)
@@ -286,19 +437,41 @@ internal fun CreatureCard(
             Meter(stringResource(Res.string.card_stamina), life.stamina)
             val facts = buildList {
                 add(stringResource(if (life.placed) Res.string.card_placed else Res.string.card_born))
-                if (creature.species == Species.Wolf) add(if (life.packId != 0) stringResource(Res.string.card_pack, packSize) else stringResource(Res.string.card_alone))
+                if (creature.species == Species.Wolf) {
+                    add(
+                        if (life.packId != 0) {
+                            stringResource(Res.string.card_pack, packSize)
+                        } else {
+                            stringResource(Res.string.card_alone)
+                        },
+                    )
+                }
                 if (life.kills > 0) add(stringResource(Res.string.card_kills, life.kills))
                 if (life.litters > 0) add(stringResource(Res.string.card_litters, life.litters))
                 if (life.carrying) add(stringResource(Res.string.card_carrying))
             }
-            Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+            Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Wood.WALNUT_SOFT)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Block(stringResource(if (following) Res.string.card_following else Res.string.card_follow), onFollow,
+            Block(
+                stringResource(if (following) Res.string.card_following else Res.string.card_follow),
+                onFollow,
                 Modifier.weight(1f).tourAnchor(TourTarget.Follow),
-                paint = if (following) Wood.Woad else Wood.BeechLight, icon = GameIcons.Eye, size = BlockSize.Small, checked = following)
-            if (canRemove) Block(stringResource(Res.string.card_remove), onRemove, Modifier.weight(1f), paint = Wood.BeechLight,
-                icon = GameIcons.Lift, size = BlockSize.Small)
+                paint = if (following) Wood.WOAD else Wood.BEECH_LIGHT,
+                icon = GameIcons.EYE,
+                size = BlockSize.Small,
+                checked = following,
+            )
+            if (canRemove) {
+                Block(
+                    stringResource(Res.string.card_remove),
+                    onRemove,
+                    Modifier.weight(1f),
+                    paint = Wood.BEECH_LIGHT,
+                    icon = GameIcons.LIFT,
+                    size = BlockSize.Small,
+                )
+            }
         }
     }
 }
@@ -307,15 +480,22 @@ internal fun CreatureCard(
 private fun Meter(label: String, value: Int) {
     val fraction = (value / 1000f).coerceIn(0f, 1f)
     val paint = when {
-        fraction < 0.2f -> Wood.Madder
-        fraction < 0.45f -> Wood.Weld
-        else -> Wood.Leaf
+        fraction < 0.2f -> Wood.MADDER
+        fraction < 0.45f -> Wood.WELD
+        else -> Wood.LEAF
     }
     val spoken = stringResource(Res.string.hud_meter, label, (fraction * 100).toInt())
-    Row(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = Wood.WalnutSoft)
-        Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Wood.BeechEdge.copy(alpha = 0.45f))) {
+    Row(
+        Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = Wood.WALNUT_SOFT)
+        Box(
+            Modifier.weight(
+                1f,
+            ).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Wood.BEECH_EDGE.copy(alpha = 0.45f)),
+        ) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).clip(RoundedCornerShape(5.dp)).background(paint))
         }
     }
@@ -327,31 +507,75 @@ internal fun thoughtLine(thought: CreatureThought): String {
     val other = thought.subjectId?.let(::wildlifeName)
     return when (thought.kind) {
         ThoughtKind.Arriving -> stringResource(Res.string.thought_arriving)
+
         ThoughtKind.Grazing -> stringResource(Res.string.thought_grazing)
+
         ThoughtKind.Browsing -> stringResource(Res.string.thought_browsing)
+
         ThoughtKind.Drinking -> stringResource(Res.string.thought_drinking)
+
         ThoughtKind.Resting -> stringResource(Res.string.thought_resting)
+
         ThoughtKind.Sleeping -> stringResource(Res.string.thought_sleeping)
+
         ThoughtKind.Wandering -> stringResource(Res.string.thought_wandering)
+
         ThoughtKind.Watchful -> stringResource(Res.string.thought_watchful)
-        ThoughtKind.Alarmed -> if (other != null) stringResource(Res.string.thought_alarmed_by, other) else stringResource(Res.string.thought_alarmed)
-        ThoughtKind.Fleeing -> if (other != null) stringResource(Res.string.thought_fleeing_from, other) else stringResource(Res.string.thought_fleeing)
-        ThoughtKind.Hiding -> if (other != null) stringResource(Res.string.thought_hiding_from, other) else stringResource(Res.string.thought_hiding)
+
+        ThoughtKind.Alarmed -> if (other != null) {
+            stringResource(Res.string.thought_alarmed_by, other)
+        } else {
+            stringResource(Res.string.thought_alarmed)
+        }
+
+        ThoughtKind.Fleeing -> if (other != null) {
+            stringResource(Res.string.thought_fleeing_from, other)
+        } else {
+            stringResource(Res.string.thought_fleeing)
+        }
+
+        ThoughtKind.Hiding -> if (other != null) {
+            stringResource(Res.string.thought_hiding_from, other)
+        } else {
+            stringResource(Res.string.thought_hiding)
+        }
+
         ThoughtKind.FleeingFire -> stringResource(Res.string.thought_fleeing_fire)
-        ThoughtKind.Stalking -> stringResource(if (thought.withPack) Res.string.thought_stalking_pack else Res.string.thought_stalking, other.orEmpty())
-        ThoughtKind.Chasing -> stringResource(if (thought.withPack) Res.string.thought_chasing_pack else Res.string.thought_chasing, other.orEmpty())
+
+        ThoughtKind.Stalking -> stringResource(
+            if (thought.withPack) Res.string.thought_stalking_pack else Res.string.thought_stalking,
+            other.orEmpty(),
+        )
+
+        ThoughtKind.Chasing -> stringResource(
+            if (thought.withPack) Res.string.thought_chasing_pack else Res.string.thought_chasing,
+            other.orEmpty(),
+        )
+
         ThoughtKind.Hunting -> stringResource(Res.string.thought_hunting)
+
         ThoughtKind.Feeding -> stringResource(Res.string.thought_feeding)
+
         ThoughtKind.LookingForMate -> stringResource(Res.string.thought_mate)
+
         ThoughtKind.Courting -> stringResource(Res.string.thought_courting)
+
         ThoughtKind.Digging -> stringResource(Res.string.thought_digging)
+
         ThoughtKind.Howling -> stringResource(Res.string.thought_howling)
+
         ThoughtKind.Patrolling -> stringResource(Res.string.thought_patrolling)
+
         ThoughtKind.Regrouping -> stringResource(Res.string.thought_regrouping)
+
         ThoughtKind.ReturningToDen -> stringResource(Res.string.thought_den)
+
         ThoughtKind.SeekingCompany -> stringResource(Res.string.thought_company)
+
         ThoughtKind.Thirsty -> stringResource(Res.string.thought_thirsty)
+
         ThoughtKind.Hungry -> stringResource(Res.string.thought_hungry)
+
         ThoughtKind.Starving -> stringResource(Res.string.thought_starving)
     }
 }

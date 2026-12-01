@@ -24,7 +24,12 @@ class GhostFigureTest {
         val wolf = shape(Species.Wolf)
         val fox = shape(Species.Fox)
         // Rabbits stand on their bodies; the others on four legs.
-        assertTrue(rabbit.parts == 4 && deer.parts == 7 && wolf.parts == 8 && fox.parts == 9, "parts ${listOf(rabbit, deer, wolf, fox).map { it.parts }}")
+        assertTrue(
+            rabbit.parts == 4 && deer.parts == 7 && wolf.parts == 8 && fox.parts == 9,
+            "parts ${listOf(rabbit, deer, wolf, fox).map {
+                it.parts
+            }}",
+        )
         // The deer stands tallest for its size; wolf and fox are long and low with a tail behind.
         assertTrue(deer.height > wolf.height && deer.height > fox.height, "deer is tallest")
         assertTrue(wolf.length > wolf.height && fox.length > fox.height, "wolf and fox are long and low")

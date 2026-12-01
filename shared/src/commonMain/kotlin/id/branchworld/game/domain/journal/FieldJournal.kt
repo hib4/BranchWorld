@@ -27,7 +27,8 @@ internal enum class Discovery(val id: String) {
     Crash("crash"),
     Vanished("vanished"),
     Fire("fire"),
-    Regrowth("regrowth");
+    Regrowth("regrowth"),
+    ;
 
     companion object {
         fun of(id: String) = entries.firstOrNull { it.id == id }
@@ -40,7 +41,7 @@ internal enum class Discovery(val id: String) {
  */
 internal object FieldJournal {
     /** Journals keep at most this many entries, the first found. */
-    const val MaxEntries = 200
+    const val MAX_ENTRIES = 200
 
     fun discoveries(events: List<WorldEvent>, largestPack: Int, tick: Long): List<Pair<Discovery, Long>> = buildList {
         for (event in events) {
@@ -50,7 +51,9 @@ internal object FieldJournal {
                     Species.Deer -> Discovery.DeerCaught
                     else -> null
                 }
+
                 WorldEventKind.PackFormed -> Discovery.PackFormed
+
                 WorldEventKind.FirstLitter -> when (speciesOf(event.detail)) {
                     Species.Rabbit -> Discovery.RabbitLitter
                     Species.Deer -> Discovery.DeerLitter
@@ -58,12 +61,19 @@ internal object FieldJournal {
                     Species.Wolf -> Discovery.WolfLitter
                     null -> null
                 }
+
                 WorldEventKind.Escaped -> Discovery.Escape
+
                 WorldEventKind.Boom -> Discovery.Boom
+
                 WorldEventKind.Crash -> Discovery.Crash
+
                 WorldEventKind.Vanished -> Discovery.Vanished
+
                 WorldEventKind.FireStarted -> Discovery.Fire
+
                 WorldEventKind.MeadowReturned, WorldEventKind.YoungWood -> Discovery.Regrowth
+
                 else -> null
             }
             if (found != null) add(found to event.tick)
@@ -72,11 +82,16 @@ internal object FieldJournal {
     }
 
     /** [journal] with the discoveries it does not hold yet, each at its first moment. */
-    fun record(journal: List<JournalEntry>, found: List<Pair<Discovery, Long>>, slot: String, branchId: Int): List<JournalEntry> {
+    fun record(
+        journal: List<JournalEntry>,
+        found: List<Pair<Discovery, Long>>,
+        slot: String,
+        branchId: Int,
+    ): List<JournalEntry> {
         val known = journal.mapTo(HashSet()) { it.discovery }
         val added = found.filter { (discovery, _) -> known.add(discovery.id) }
             .map { (discovery, tick) -> JournalEntry(discovery.id, slot, branchId, tick) }
-        return if (added.isEmpty()) journal else (journal + added).take(MaxEntries)
+        return if (added.isEmpty()) journal else (journal + added).take(MAX_ENTRIES)
     }
 
     private fun speciesOf(code: Int) = Species.entries.firstOrNull { it.canonicalId == code }

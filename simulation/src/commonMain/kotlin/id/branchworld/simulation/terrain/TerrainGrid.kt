@@ -1,7 +1,7 @@
 package id.branchworld.simulation.terrain
 
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
 
 /**
  * The square of cells one island occupies, centred on the origin. Cells run over [min]..[max] and corners over
@@ -15,8 +15,8 @@ class TerrainGrid private constructor(val size: Int) {
     val area = size * size
 
     /** Regions: always 4×4, so each covers a quarter of the island's width. */
-    val regionSize = size / RegionsAcross
-    val regionCount = RegionsAcross * RegionsAcross
+    val regionSize = size / REGIONS_ACROSS
+    val regionCount = REGIONS_ACROSS * REGIONS_ACROSS
 
     /** Fire moves over 2×2-cell tiles. */
     val tilesAcross = size / 2
@@ -29,10 +29,10 @@ class TerrainGrid private constructor(val size: Int) {
     fun cell(index: Int) = GridCell(min + index % size, min + index / size)
     fun cornerIndex(x: Int, z: Int) = (z - min) * (size + 1) + x - min
 
-    fun region(cell: GridCell): Int = (cell.z - min) / regionSize * RegionsAcross + (cell.x - min) / regionSize
+    fun region(cell: GridCell): Int = (cell.z - min) / regionSize * REGIONS_ACROSS + (cell.x - min) / regionSize
     fun regionCenter(region: Int): GridCell = GridCell(
-        min + region % RegionsAcross * regionSize + regionSize / 2,
-        min + region / RegionsAcross * regionSize + regionSize / 2,
+        min + region % REGIONS_ACROSS * regionSize + regionSize / 2,
+        min + region / REGIONS_ACROSS * regionSize + regionSize / 2,
     )
 
     fun tileOf(x: Int, z: Int) = (z - min) / 2 * tilesAcross + (x - min) / 2
@@ -44,20 +44,24 @@ class TerrainGrid private constructor(val size: Int) {
     override fun toString() = "TerrainGrid($size)"
 
     companion object {
-        const val RegionsAcross = 4
+        const val REGIONS_ACROSS = 4
 
         /** The 64-cell square of world generators 1 and 2. */
-        val Classic = TerrainGrid(64)
+        val CLASSIC = TerrainGrid(64)
 
         /** The 128-cell square of world generator 3: twice as wide and long. */
-        val Large = TerrainGrid(128)
+        val LARGE = TerrainGrid(128)
 
         /** The grid a world generator lays its island on. */
-        fun of(worldgenVersion: Int): TerrainGrid = if (worldgenVersion >= LargeWatershedWorldgenVersion) Large else Classic
+        fun of(worldgenVersion: Int): TerrainGrid = if (worldgenVersion >= LARGE_WATERSHED_WORLDGEN_VERSION) {
+            LARGE
+        } else {
+            CLASSIC
+        }
 
         internal fun ofSize(size: Int): TerrainGrid = when (size) {
-            Classic.size -> Classic
-            Large.size -> Large
+            CLASSIC.size -> CLASSIC
+            LARGE.size -> LARGE
             else -> throw IllegalArgumentException("Unsupported grid size $size")
         }
     }

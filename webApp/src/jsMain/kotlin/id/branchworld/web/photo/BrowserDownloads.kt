@@ -16,6 +16,7 @@ internal object BrowserDownloads : PhotoSaver {
     override suspend fun save(png: ByteArray, photo: PhotoMeta): PhotoResult =
         if (download(png, photo.fileName())) PhotoResult.Saved("your downloads") else PhotoResult.CouldNotSave
 
+    @Suppress("TooGenericExceptionCaught") // Browser APIs throw any JavaScript error; the photo is reported unsaved.
     private fun download(png: ByteArray, fileName: String): Boolean = try {
         val bytes = png.unsafeCast<Int8Array>()
         val url = URL.createObjectURL(Blob(arrayOf(bytes), BlobPropertyBag(type = "image/png")))

@@ -60,6 +60,6 @@ class MainActivity : ComponentActivity() {
 
 @Preview
 @Composable
-fun AppAndroidPreview() {
-    App()
+private fun AppAndroidPreview() {
+    App(AppServices())
 }

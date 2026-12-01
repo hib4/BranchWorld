@@ -45,6 +45,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
     private val musicFade = Runnable(::updateMusic)
 
     @Synchronized
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     override fun play(sound: WorldSound) {
         if (!foreground) return
         try {
@@ -72,6 +73,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
     }
 
     @Synchronized
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     override fun playMusic(track: MusicTrack?, ended: () -> Unit) {
         piece?.let(::leave)
         piece = null
@@ -120,7 +122,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
         foreground = false
         handler.removeCallbacks(fade)
         handler.removeCallbacks(musicFade)
-        (leaving + listOfNotNull(piece)).forEach { it.player.release() }
+        for (sound in leaving + listOfNotNull(piece)) sound.player.release()
         leaving.clear()
         piece = null
         releaseFocus()
@@ -152,6 +154,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     private fun prepareLoops() {
         try {
             val player = pool ?: createPool().also { pool = it }
@@ -210,14 +213,19 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
                 if (loop.stream == 0) {
                     loop.stream = player.play(loop.sample, loop.volume, loop.volume, 0, -1, 1f)
                     if (loop.stream != 0 && DevLog.verbose) Log.i("BranchWorldSound", "Ambience ${layer.name} started")
-                } else player.setVolume(loop.stream, loop.volume, loop.volume)
+                } else {
+                    player.setVolume(loop.stream, loop.volume, loop.volume)
+                }
             } else if (loop.stream != 0) {
                 player.stop(loop.stream)
                 loop.stream = 0
             }
         }
-        if (moving) handler.postDelayed(fade, AmbienceGlide.StepMillis)
-        else if (mix == WorldAmbience.Silent && piece == null && leaving.isEmpty()) releaseFocus()
+        if (moving) {
+            handler.postDelayed(fade, AmbienceGlide.STEP_MILLIS)
+        } else if (mix == WorldAmbience.Silent && piece == null && leaving.isEmpty()) {
+            releaseFocus()
+        }
     }
 
     private fun leave(gone: Piece) {
@@ -242,22 +250,27 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
         if (!foreground) return
         val now = SystemClock.uptimeMillis()
         piece?.let {
-            it.volume = MusicGlide.ramp(0f, MusicGlide.Volume, now - it.startedAt, MusicGlide.FadeInMillis)
+            it.volume = MusicGlide.ramp(0f, MusicGlide.VOLUME, now - it.startedAt, MusicGlide.FADE_IN_MILLIS)
             it.player.setVolume(it.volume * focusGain, it.volume * focusGain)
         }
         val iterator = leaving.iterator()
         while (iterator.hasNext()) {
             val gone = iterator.next()
-            gone.volume = MusicGlide.ramp(gone.leftFrom, 0f, now - gone.leftAt, MusicGlide.FadeOutMillis)
+            gone.volume = MusicGlide.ramp(gone.leftFrom, 0f, now - gone.leftAt, MusicGlide.FADE_OUT_MILLIS)
             if (gone.volume == 0f) {
                 gone.player.release()
                 iterator.remove()
                 if (DevLog.verbose) Log.i("BranchWorldSound", "Music ${gone.track.name} faded")
-            } else gone.player.setVolume(gone.volume * focusGain, gone.volume * focusGain)
+            } else {
+                gone.player.setVolume(gone.volume * focusGain, gone.volume * focusGain)
+            }
         }
-        val moving = leaving.isNotEmpty() || piece?.let { it.volume < MusicGlide.Volume } == true
-        if (moving) handler.postDelayed(musicFade, AmbienceGlide.StepMillis)
-        else if (piece == null && mix == WorldAmbience.Silent) releaseFocus()
+        val moving = leaving.isNotEmpty() || piece?.let { it.volume < MusicGlide.VOLUME } == true
+        if (moving) {
+            handler.postDelayed(musicFade, AmbienceGlide.STEP_MILLIS)
+        } else if (piece == null && mix == WorldAmbience.Silent) {
+            releaseFocus()
+        }
     }
 
     private class Piece(val track: MusicTrack, val player: MediaPlayer, val ended: () -> Unit) {
@@ -271,7 +284,14 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
 
     private fun play(player: SoundPool, sample: Int) {
         if (player.play(sample, 1f, 1f, 1, 0, 1f) != 0) {
-            if (DevLog.verbose) Log.i("BranchWorldSound", "Played ${samples.entries.firstOrNull { it.value == sample }?.key?.name}")
+            if (DevLog.verbose) {
+                Log.i(
+                    "BranchWorldSound",
+                    "Played ${samples.entries.firstOrNull {
+                        it.value == sample
+                    }?.key?.name}",
+                )
+            }
         }
     }
 }

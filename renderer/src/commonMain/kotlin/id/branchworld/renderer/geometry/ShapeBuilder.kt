@@ -18,14 +18,23 @@ internal class ShapeBuilder {
     var color = Rgba(1f, 1f, 1f)
 
     fun vertex(p: Point3, n: Point3): Int {
-        positions += p.x; positions += p.y; positions += p.z
-        normals += n.x; normals += n.y; normals += n.z
-        colors += color.r; colors += color.g; colors += color.b; colors += color.a
+        positions += p.x
+        positions += p.y
+        positions += p.z
+        normals += n.x
+        normals += n.y
+        normals += n.z
+        colors += color.r
+        colors += color.g
+        colors += color.b
+        colors += color.a
         return count++
     }
 
     fun triangle(a: Int, b: Int, c: Int) {
-        indices += a; indices += b; indices += c
+        indices += a
+        indices += b
+        indices += c
     }
 
     /** Both windings, for thin shapes seen from either side. */
@@ -47,7 +56,7 @@ internal class ShapeBuilder {
             vertex(Point3(origin.x + c * bottomRadius, bottom, origin.z + s * bottomRadius), normal) to
                 vertex(Point3(origin.x + c * topRadius, top, origin.z + s * topRadius), normal)
         }
-        for (i in 0 until steps) {
+        for (i in 0..<steps) {
             val (b0, t0) = ring[i]
             val (b1, t1) = ring[i + 1]
             triangle(b0, t0, b1)
@@ -61,8 +70,12 @@ internal class ShapeBuilder {
                 val angle = (i * 2.0 * PI / steps).toFloat()
                 vertex(Point3(origin.x + cos(angle) * radius, y, origin.z + sin(angle) * radius), normal)
             }
-            for (i in 0 until steps) {
-                if (up > 0f) triangle(centre, rim[(i + 1) % steps], rim[i]) else triangle(centre, rim[i], rim[(i + 1) % steps])
+            for (i in 0..<steps) {
+                if (up > 0f) {
+                    triangle(centre, rim[(i + 1) % steps], rim[i])
+                } else {
+                    triangle(centre, rim[i], rim[(i + 1) % steps])
+                }
             }
         }
     }
@@ -80,7 +93,11 @@ internal class ShapeBuilder {
         }
         for ((a, b, c) in faces) {
             val normal = ((b - a) cross (c - a)).norm()
-            triangle(vertex(center + a * radius, normal), vertex(center + b * radius, normal), vertex(center + c * radius, normal))
+            triangle(
+                vertex(center + a * radius, normal),
+                vertex(center + b * radius, normal),
+                vertex(center + c * radius, normal),
+            )
         }
     }
 
@@ -105,7 +122,8 @@ internal class ShapeBuilder {
         val up = Point3(0f, 1f, 0f)
         val points = List(segments) { index ->
             val angle = (index * 2.0 * PI / segments).toFloat()
-            vertex(Point3(cos(angle) * outer, y, sin(angle) * outer), up) to vertex(Point3(cos(angle) * inner, y, sin(angle) * inner), up)
+            vertex(Point3(cos(angle) * outer, y, sin(angle) * outer), up) to
+                vertex(Point3(cos(angle) * inner, y, sin(angle) * inner), up)
         }
         for (index in points.indices) {
             val (o, i) = points[index]
@@ -117,7 +135,8 @@ internal class ShapeBuilder {
 
     val isEmpty get() = indices.isEmpty()
 
-    fun build() = SurfaceMesh(positions.toFloatArray(), normals.toFloatArray(), colors.toFloatArray(), indices.toIntArray())
+    fun build() =
+        SurfaceMesh(positions.toFloatArray(), normals.toFloatArray(), colors.toFloatArray(), indices.toIntArray())
 
     private companion object {
         fun icosahedron(): List<Triple<Point3, Point3, Point3>> {
@@ -128,7 +147,8 @@ internal class ShapeBuilder {
                 Point3(t, 0f, -1f), Point3(t, 0f, 1f), Point3(-t, 0f, -1f), Point3(-t, 0f, 1f),
             ).map { it.norm() }
             val f = listOf(
-                0 to 11 to 5, 0 to 5 to 1, 0 to 1 to 7, 0 to 7 to 10, 0 to 10 to 11, 1 to 5 to 9, 5 to 11 to 4, 11 to 10 to 2,
+                0 to 11 to 5, 0 to 5 to 1, 0 to 1 to 7, 0 to 7 to 10, 0 to 10 to 11, 1 to 5 to 9, 5 to 11 to 4,
+                11 to 10 to 2,
                 10 to 7 to 6, 7 to 1 to 8, 3 to 9 to 4, 3 to 4 to 2, 3 to 2 to 6, 3 to 6 to 8, 3 to 8 to 9, 4 to 9 to 5,
                 2 to 4 to 11, 6 to 2 to 10, 8 to 6 to 7, 9 to 8 to 1,
             )

@@ -28,7 +28,7 @@ internal class AndroidWorldPhotos(private val activity: Activity) : PhotoSaver {
         val filename = photo.fileName(UUID.randomUUID().toString())
         if (Build.VERSION.SDK_INT >= 29) {
             publish(png, filename)
-            PhotoResult.Saved(Album)
+            PhotoResult.Saved(ALBUM)
         } else {
             val path = saveInAppPictures(png, filename)
             PhotoResult.Saved(activity.getString(R.string.photo_app_pictures)) { share(path) }
@@ -39,12 +39,17 @@ internal class AndroidWorldPhotos(private val activity: Activity) : PhotoSaver {
     private fun publish(png: ByteArray, filename: String) {
         val resolver = activity.contentResolver
         val images = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val entry = checkNotNull(resolver.insert(images, ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-            put(MediaStore.Images.Media.MIME_TYPE, MimeType)
-            put(MediaStore.Images.Media.RELATIVE_PATH, Album)
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }))
+        val entry = checkNotNull(
+            resolver.insert(
+                images,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                    put(MediaStore.Images.Media.MIME_TYPE, MIME_TYPE)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, ALBUM)
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                },
+            ),
+        )
         var published = false
         try {
             checkNotNull(resolver.openOutputStream(entry, "w")).use { it.write(png) }
@@ -64,12 +69,13 @@ internal class AndroidWorldPhotos(private val activity: Activity) : PhotoSaver {
         val path = File(album, filename)
         val file = AtomicFile(path)
         val stream = file.startWrite()
+        var written = false
         try {
             stream.write(png)
             file.finishWrite(stream)
-        } catch (error: Exception) {
-            file.failWrite(stream)
-            throw error
+            written = true
+        } finally {
+            if (!written) file.failWrite(stream)
         }
         check(path.isFile && path.length() == png.size.toLong())
         return path
@@ -78,7 +84,7 @@ internal class AndroidWorldPhotos(private val activity: Activity) : PhotoSaver {
     private fun share(path: File): Boolean = runCatching {
         val photo = FileProvider.getUriForFile(activity, "${activity.packageName}.photos", path)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = MimeType
+            type = MIME_TYPE
             putExtra(Intent.EXTRA_STREAM, photo)
             clipData = ClipData.newUri(activity.contentResolver, path.name, photo)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -87,7 +93,7 @@ internal class AndroidWorldPhotos(private val activity: Activity) : PhotoSaver {
     }.isSuccess
 
     private companion object {
-        const val Album = "Pictures/BranchWorld"
-        const val MimeType = "image/png"
+        const val ALBUM = "Pictures/BranchWorld"
+        const val MIME_TYPE = "image/png"
     }
 }

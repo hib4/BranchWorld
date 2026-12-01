@@ -34,50 +34,54 @@ import org.jetbrains.compose.resources.Font
  * Bare wood is available but quiet; paint marks the chosen or primary piece.
  */
 internal object Wood {
-    val Beech = Color(0xFFE9CDA2)
-    val BeechLight = Color(0xFFF6E2C2)
-    val PaleInk = Color(0xFFFFFAF2)
-    val BeechEdge = Color(0xFFC99F6B)
-    val BeechGrain = Color(0x22704A22)
-    val Walnut = Color(0xFF2B1D12)
-    val WalnutSoft = Color(0xFF5B4330)
-    val Weld = Color(0xFFE2B13C)
-    val Madder = Color(0xFFB5462F)
-    val Woad = Color(0xFF2F5D8A)
-    val Leaf = Color(0xFF4E7B3A)
-    val Umber = Color(0xFF7A5A3C)
-    val Shadow = Color(0x59201208)
+    val BEECH = Color(0xFFE9CDA2)
+    val BEECH_LIGHT = Color(0xFFF6E2C2)
+    val PALE_INK = Color(0xFFFFFAF2)
+    val BEECH_EDGE = Color(0xFFC99F6B)
+    val BEECH_GRAIN = Color(0x22704A22)
+    val WALNUT = Color(0xFF2B1D12)
+    val WALNUT_SOFT = Color(0xFF5B4330)
+    val WELD = Color(0xFFE2B13C)
+    val MADDER = Color(0xFFB5462F)
+    val WOAD = Color(0xFF2F5D8A)
+    val LEAF = Color(0xFF4E7B3A)
+    val UMBER = Color(0xFF7A5A3C)
+    val SHADOW = Color(0x59201208)
 
     /** The text a paint carries: walnut on weld, beech light on the darker dyes. */
     fun inkOn(paint: Color): Color = when (paint) {
-        Beech, BeechLight, Weld -> Walnut
-        Leaf, Madder -> PaleInk
-        else -> BeechLight
+        BEECH, BEECH_LIGHT, WELD -> WALNUT
+        LEAF, MADDER -> PALE_INK
+        else -> BEECH_LIGHT
     }
 
     /** The darker band under a piece's face: the block's own thickness. */
     fun edgeOf(paint: Color): Color = when (paint) {
-        Beech, BeechLight -> BeechEdge
-        Weld -> Color(0xFFB08423)
-        Madder -> Color(0xFF7E2C1C)
-        Woad -> Color(0xFF1C3C5C)
-        Leaf -> Color(0xFF30521F)
-        Umber -> Color(0xFF4F3824)
+        BEECH, BEECH_LIGHT -> BEECH_EDGE
+        WELD -> Color(0xFFB08423)
+        MADDER -> Color(0xFF7E2C1C)
+        WOAD -> Color(0xFF1C3C5C)
+        LEAF -> Color(0xFF30521F)
+        UMBER -> Color(0xFF4F3824)
         else -> Color(paint.red * 0.62f, paint.green * 0.62f, paint.blue * 0.62f, paint.alpha)
     }
 }
 
 /** One paint per chapter, used wherever that chapter appears. */
 internal fun chapterPaint(chapter: Chapter?, sandbox: Boolean = false): Color = when {
-    chapter == Chapter.FadingGrove -> Wood.Weld
-    chapter == Chapter.LastCrossing -> Wood.Woad
-    chapter == Chapter.EmberSeason -> Wood.Madder
-    sandbox -> Wood.Leaf
-    else -> Wood.Umber
+    chapter == Chapter.FadingGrove -> Wood.WELD
+    chapter == Chapter.LastCrossing -> Wood.WOAD
+    chapter == Chapter.EmberSeason -> Wood.MADDER
+    sandbox -> Wood.LEAF
+    else -> Wood.UMBER
 }
 
 /** Presentation preferences every component can read. */
-internal data class UiPreferences(val sounds: Boolean = true, val reducedMotion: Boolean = false, val play: (WorldSound) -> Unit = {}) {
+internal data class UiPreferences(
+    val sounds: Boolean = true,
+    val reducedMotion: Boolean = false,
+    val play: (WorldSound) -> Unit = {},
+) {
     fun click(sound: WorldSound = WorldSound.UiSelect) {
         if (sounds) play(sound)
     }
@@ -111,8 +115,13 @@ internal fun GameTheme(textScale: Int, preferences: UiPreferences, content: @Com
         Font(Res.font.nunito_bold, FontWeight.Bold),
         Font(Res.font.nunito_extrabold, FontWeight.ExtraBold),
     )
-    fun stamped(size: Int, line: Int, weight: FontWeight = FontWeight.SemiBold) =
-        TextStyle(fontFamily = stamp, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = 0.em)
+    fun stamped(size: Int, line: Int, weight: FontWeight = FontWeight.SemiBold) = TextStyle(
+        fontFamily = stamp,
+        fontWeight = weight,
+        fontSize = size.sp,
+        lineHeight = line.sp,
+        letterSpacing = 0.em,
+    )
     fun reading(size: Int, line: Int, weight: FontWeight = FontWeight.Medium) =
         TextStyle(fontFamily = body, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
     val typography = Typography(
@@ -133,22 +142,27 @@ internal fun GameTheme(textScale: Int, preferences: UiPreferences, content: @Com
         labelSmall = stamped(13, 16, FontWeight.Medium),
     )
     val colors = lightColorScheme(
-        primary = Wood.Woad, onPrimary = Wood.BeechLight,
-        primaryContainer = Wood.Weld, onPrimaryContainer = Wood.Walnut,
-        secondary = Wood.Madder, onSecondary = Wood.PaleInk,
-        secondaryContainer = Color(0xFFF1DCB5), onSecondaryContainer = Wood.Walnut,
-        tertiary = Wood.Leaf, onTertiary = Wood.PaleInk,
-        background = Wood.Beech, onBackground = Wood.Walnut,
-        surface = Wood.Beech, onSurface = Wood.Walnut,
-        surfaceVariant = Color(0xFFE0BF8D), onSurfaceVariant = Wood.WalnutSoft,
-        surfaceContainerLowest = Wood.BeechLight, surfaceContainerLow = Color(0xFFF0D9B3),
-        surfaceContainer = Wood.Beech, surfaceContainerHigh = Color(0xFFE3C493), surfaceContainerHighest = Color(0xFFDDB985),
+        primary = Wood.WOAD, onPrimary = Wood.BEECH_LIGHT,
+        primaryContainer = Wood.WELD, onPrimaryContainer = Wood.WALNUT,
+        secondary = Wood.MADDER, onSecondary = Wood.PALE_INK,
+        secondaryContainer = Color(0xFFF1DCB5), onSecondaryContainer = Wood.WALNUT,
+        tertiary = Wood.LEAF, onTertiary = Wood.PALE_INK,
+        background = Wood.BEECH, onBackground = Wood.WALNUT,
+        surface = Wood.BEECH, onSurface = Wood.WALNUT,
+        surfaceVariant = Color(0xFFE0BF8D), onSurfaceVariant = Wood.WALNUT_SOFT,
+        surfaceContainerLowest = Wood.BEECH_LIGHT, surfaceContainerLow = Color(0xFFF0D9B3),
+        surfaceContainer = Wood.BEECH,
+        surfaceContainerHigh = Color(0xFFE3C493),
+        surfaceContainerHighest = Color(0xFFDDB985),
         outline = Color(0xFF9C7448), outlineVariant = Color(0xFFCBA676),
-        error = Wood.Madder, onError = Wood.PaleInk,
+        error = Wood.MADDER, onError = Wood.PALE_INK,
     )
     val shapes = Shapes(
-        extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(14.dp),
-        large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(24.dp),
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(14.dp),
+        large = RoundedCornerShape(18.dp),
+        extraLarge = RoundedCornerShape(24.dp),
     )
     val density = LocalDensity.current
     CompositionLocalProvider(

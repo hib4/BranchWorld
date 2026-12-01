@@ -45,7 +45,10 @@ internal fun Scene.addLandscapeDetails(terrain: TerrainMap, wind: MeadowWind): M
                 }
             }
         }
-        shader = KslBlinnPhongShader { color { vertexColor() }; specularStrength(0.02f) }
+        shader = KslBlinnPhongShader {
+            color { vertexColor() }
+            specularStrength(0.02f)
+        }
     }
     addColorMesh("Canopy shade") {
         generate { addSurface(terrain.canopyShade()) }

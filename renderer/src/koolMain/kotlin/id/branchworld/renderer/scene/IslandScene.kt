@@ -13,7 +13,7 @@ import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
 import id.branchworld.game.platform.DevLog
-import id.branchworld.renderer.camera.ViewFovYDegrees
+import id.branchworld.renderer.camera.VIEW_FOV_Y_DEGREES
 import id.branchworld.renderer.lighting.CoastalLight
 import id.branchworld.renderer.lighting.coastalLight
 import id.branchworld.simulation.terrain.TerrainMap
@@ -43,7 +43,7 @@ internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
     val scene = Scene("Island ${terrain.key.seed}").apply {
         mainRenderPass.clearColor = ClearColorFill(Color(0.18f, 0.41f, 0.47f))
         camera.setClipRange(0.1f, 90f)
-        (camera as? PerspectiveCamera)?.fovY = ViewFovYDegrees.deg
+        (camera as? PerspectiveCamera)?.fovY = VIEW_FOV_Y_DEGREES.deg
         lighting.singleDirectionalLight { setup(Vec3f(-0.55f, -1.4f, -0.9f)) }
         lighting.addDirectionalLight { setup(Vec3f(0.6f, -0.72f, 1f)) }
         onRelease { DevLog.info { "BranchWorldRenderer sceneReleased" } }
@@ -63,7 +63,9 @@ internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
     /** Lights the island for [next]: sun and fill, water and meadow tint, and the haze over the land. */
     fun show(next: CoastalLight) {
         light = next
-        (scene.lighting.lights[0] as Light.Directional).setup(next.direction.kool()).setColor(next.lightColor.kool(), next.strength)
+        (scene.lighting.lights[0] as Light.Directional).setup(
+            next.direction.kool(),
+        ).setColor(next.lightColor.kool(), next.strength)
         scene.lighting.lights[1].setColor(next.fillColor.kool(), next.fill)
         water.apply {
             haze = next.haze.kool()

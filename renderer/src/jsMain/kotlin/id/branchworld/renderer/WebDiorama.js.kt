@@ -20,7 +20,6 @@ import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderSource
-import kotlin.coroutines.resume
 import kotlinx.browser.document
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -29,13 +28,14 @@ import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int8Array
 import org.w3c.dom.HTMLCanvasElement
 import org.w3c.files.Blob
+import kotlin.coroutines.resume
 
 /**
  * The browser viewport. Kool draws into a page-level `<canvas>` that sits beneath the transparent
  * Compose canvas, so every HUD element stays on top while the world fills the window. Pointer and key
  * input arrive through Compose and drive the same [PreviewController] as Desktop.
  */
-class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport {
+class WebDiorama(private val canvasId: String = DEFAULT_CANVAS_ID) : WorldViewport {
     private val controller = PreviewController()
     private var canvas: HTMLCanvasElement? = null
     private var started = false
@@ -46,10 +46,12 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
         LaunchedEffect(Unit) { start() }
         Box(modifier.onSizeChanged { controller.resize(it.width, it.height) }) {
             if (world != null) {
-                Box(Modifier.matchParentSize().pointerCameraInput(controller).semantics {
-                    contentDescription = "Island camera. Drag to turn, two fingers or Shift-drag to pan, " +
-                        "scroll or pinch to zoom. Arrow keys orbit, Shift and arrow keys pan, plus and minus zoom, Home resets the view."
-                })
+                Box(
+                    Modifier.matchParentSize().pointerCameraInput(controller).semantics {
+                        contentDescription = "Island camera. Drag to turn, two fingers or Shift-drag to pan, " +
+                            "scroll or pinch to zoom. Arrow keys orbit, Shift and arrow keys pan, plus and minus zoom, Home resets the view."
+                    },
+                )
             }
         }
     }
@@ -59,7 +61,9 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
     @Composable
     override fun Hud() = PreviewHud(controller)
 
-    fun foreground(visible: Boolean) { controller.foreground.value = visible }
+    fun foreground(visible: Boolean) {
+        controller.foreground.value = visible
+    }
 
     /** A PNG of the current frame, or null while the island is still loading. */
     override suspend fun capturePng(): ByteArray? {
@@ -71,6 +75,7 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
         return blob.bytes()
     }
 
+    @Suppress("TooGenericExceptionCaught") // A 3D start-up failure is shown to the player, never a crash.
     private fun start() {
         if (started) return
         started = true
@@ -81,7 +86,7 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
         }
         // Kool asks the canvas for "webgl2" again and receives this same context. Creating it here first
         // keeps the drawing buffer for photos and lets an unsupported browser show a message instead of an alert.
-        val gl = target.getContext("webgl2", WebGlOptions)
+        val gl = target.getContext("webgl2", webGlOptions)
         if (gl == null) {
             controller.status.value = ViewportStatus.Failed(ViewportMessage.BrowserUnsupported)
             return
@@ -89,14 +94,16 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
         canvas = target
         MainScope().launch {
             try {
-                val context = createContext(KoolConfigJs(
-                    canvasName = canvasId,
-                    renderBackend = RenderBackendGl,
-                    useWebGlFallback = false,
-                    isGlobalKeyEventGrabbing = false,
-                    numSamples = 4,
-                    deviceScaleLimit = 2.0,
-                ))
+                val context = createContext(
+                    KoolConfigJs(
+                        canvasName = canvasId,
+                        renderBackend = RenderBackendGl,
+                        useWebGlFallback = false,
+                        isGlobalKeyEventGrabbing = false,
+                        numSamples = 4,
+                        deviceScaleLimit = 2.0,
+                    ),
+                )
                 DioramaSession(context, controller)
                 context.run()
             } catch (error: Throwable) {
@@ -107,9 +114,12 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
     }
 
     companion object {
-        const val DefaultCanvasId = "branchworld-kool"
+        const val DEFAULT_CANVAS_ID = "branchworld-kool"
 
-        private val WebGlOptions: dynamic = js("({ antialias: true, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' })")
+        private val webGlOptions: dynamic =
+            js(
+                "({ antialias: true, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' })",
+            )
     }
 }
 

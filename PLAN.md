@@ -288,6 +288,8 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 ### Current State
 
+**Kotlin conventions refactor (2026-12-01, owner request, complete, branch `kotlin-conventions`, not committed):** all Kotlin follows the official coding conventions, enforced by `./gradlew lintKotlin` (ktlint 1.8 `intellij_idea` style at 120 columns with Compose rules 0.6.10, and Detekt 2.0.0-alpha.7). It reports zero findings and uses no baseline. CI runs the same check (`quality.yml`, and before deploy in `web.yml`). Player-visible behaviour, saves and replay hashes are unchanged. See Latest Handoff → Kotlin conventions.
+
 **Active phase:** 10 — Living Sandbox: Create, Populate, Observe. Built and verified on Desktop and Android; awaiting human acceptance. Not committed. See Latest Handoff.
 
 **Web (2026-11-23, player request):** BranchWorld also runs in the browser (`webApp`, Kotlin/JS + Kool WebGL 2), verified in Chrome on an Apple M4 at desktop and phone sizes, with `.github/workflows/web.yml` written to publish it to GitHub Pages. This pulls the Phase 14 "evaluate Web" item forward; it does not change Phase 10's scope or acceptance. Committed as `5a90d4a`. See Latest Handoff → Web.
@@ -462,6 +464,28 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | H-1 Two histories | Wild world, play ~1 day, start another history, set down 3 wolves, play, compare (`studio-art/compare-1..4`) | Before living on, the range was one tick and the first history had no future. After: the first history lived on by itself to day 2, and the graph and sentence read "Rabbits: 18 in First history, 13 in History 2" at day 2 night. Ghosts show the rabbits that live only in the other history | KEEP. Ghost shapes are simple glowing ellipsoids; consider silhouettes per species |
 
 ### Latest Handoff
+
+**Kotlin conventions (2026-12-01)**
+
+```text
+ACTIVE PHASE / STATUS: 10 unchanged (awaiting acceptance); conventions refactor COMPLETE, not committed (branch kotlin-conventions)
+PLAYER-VISIBLE CHANGE: none intended; captures and tests confirm it
+VISUAL EVIDENCE: build/verification/conventions/head/ (clean HEAD) vs after/ (refactor), desktop GPU captures 1440x900, bigger-island fixture.
+  HUD zones identical; differences are animal and water positions within the run-to-run noise of two HEAD runs.
+  iOS: title menu on the iPhone 18 Pro simulator after the entry-point rename.
+CODE CHANGED: .editorconfig, config/detekt/detekt.yml, root build.gradle.kts (lintKotlin), libs.versions.toml, quality.yml, web.yml,
+  iosApp ContentView.swift (MainViewController_iosKt.mainViewController), AGENTS.md 5.1; every module reformatted;
+  503 constants renamed to SCREAMING_SNAKE_CASE; until -> ..<; platform suffixes (.kool.kt, .skiko.kt, .ios.kt, .js.kt, .android.kt, .jvm.kt);
+  long rule functions split (LifeTick, FireTick, SiteWork, StepInputs, EchoComparison, ...); Compose screens split into scoped composables.
+BUILDS & TESTS: PASS ./gradlew lintKotlin (0 ktlint, 0 Detekt); PASS :simulation:jvmTest/jsNodeTest :shared:jvmTest/jsNodeTest/testAndroidHostTest
+  :renderer:jvmTest/jsNodeTest :desktopApp:test (460 tests, same counts as baseline-counts.txt); PASS :androidApp:assembleDebug,
+  :webApp:jsBrowserDistribution, :iosKit:linkDebugFrameworkIosSimulatorArm64, xcodebuild iosApp (simulator); NOT RUN connectedDebugAndroidTest.
+SIMULATION / SAVE / BRANCH: all pinned replay hashes, terrain digests and save-shape fixtures pass on JVM and JS
+PERFORMANCE: NOT MEASURED (index loops kept in per-frame paths; no allocation added to hot loops)
+DECISIONS: Kotlin conventions win over the Compose PascalCase constant style (owner's choice); suppressions only as listed in AGENTS.md 5.1
+KNOWN GAPS: LocalClipboardManager deprecation kept (needs a ClipEntry per platform); Android device tests not run on the AVD
+NEXT ACTION: review the diff (git diff --cached --stat), commit on kotlin-conventions, then continue Phase 10 acceptance
+```
 
 #### Finishing pass (owner request, 2026-12-01)
 

@@ -9,7 +9,7 @@ import id.branchworld.simulation.projection.ThoughtKind
  */
 internal object WatchDirector {
     /** Seconds the camera stays with a subject that is still doing something, before it looks for a better one. */
-    const val HoldSeconds = 12f
+    const val HOLD_SECONDS = 12f
 
     /** How much is worth watching in what [pose] is doing; 0 when nothing is. */
     fun interest(pose: CreaturePose): Int {
@@ -31,12 +31,12 @@ internal object WatchDirector {
 
     /**
      * The animal to watch next: [current] while it is still there, still doing something and held less than
-     * [HoldSeconds]; otherwise the most interesting animal (lowest id on a tie), or [current] if nothing beats it.
+     * [HOLD_SECONDS]; otherwise the most interesting animal (lowest id on a tie), or [current] if nothing beats it.
      */
     fun choose(creatures: List<CreaturePose>, current: Long?, heldSeconds: Float): Long? {
         val now = creatures.firstOrNull { it.id == current }
         val nowInterest = now?.let(::interest) ?: 0
-        if (now != null && nowInterest > 0 && heldSeconds < HoldSeconds) return current
+        if (now != null && nowInterest > 0 && heldSeconds < HOLD_SECONDS) return current
         val best = creatures.asSequence().filter { interest(it) > 0 }
             .maxWithOrNull(compareBy<CreaturePose> { interest(it) }.thenByDescending { it.id }) ?: return now?.id
         return if (now != null && nowInterest >= interest(best)) current else best.id

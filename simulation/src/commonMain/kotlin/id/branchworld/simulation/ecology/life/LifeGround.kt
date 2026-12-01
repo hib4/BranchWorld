@@ -1,7 +1,7 @@
 package id.branchworld.simulation.ecology.life
 
-import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.ecology.Creature
 import id.branchworld.simulation.ecology.CreatureAction
 import id.branchworld.simulation.ecology.ForageKind
@@ -22,8 +22,9 @@ import kotlin.math.abs
 internal class LifeGround(val island: IslandEcology, rules: Int) {
     val grid = island.grid
     val limits = LifeLimits.of(grid, rules)
+
     /** Rules v14: food sets litters and grazed-out ground wears. */
-    val land = rules >= LivingLandRulesVersion
+    val land = rules >= LIVING_LAND_RULES_VERSION
     val terrain = island.terrain
     val navigation = island.navigation
     val reachable = island.reachable.toHashSet()
@@ -40,6 +41,7 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
             field = value
             nearCover = around(value)
         }
+
     /** Cover cells and their four neighbours: where a rabbit grazes within a dash of hiding. Kept with [cover]. */
     var nearCover: Set<GridCell> = around(naturalCover)
         private set
@@ -75,10 +77,12 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
     private fun around(cells: Set<GridCell>): Set<GridCell> {
         val near = HashSet<GridCell>(cells.size * 2)
         for (cell in cells) {
-            for (dz in -1..1) for (dx in -1..1) {
-                val candidate = GridCell(cell.x + dx, cell.z + dz)
-                if (candidate in near || !grid.contains(candidate.x, candidate.z)) continue
-                if (candidate in cells || navigation.adjacent(candidate).any(cells::contains)) near += candidate
+            for (dz in -1..1) {
+                for (dx in -1..1) {
+                    val candidate = GridCell(cell.x + dx, cell.z + dz)
+                    if (candidate in near || !grid.contains(candidate.x, candidate.z)) continue
+                    if (candidate in cells || navigation.adjacent(candidate).any(cells::contains)) near += candidate
+                }
             }
         }
         return near
@@ -88,7 +92,8 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
     fun refuge(animal: Creature) = animal.species == Species.Rabbit && animal.cell in warrenCells
 
     /** Where a rabbit can stop running: its warren or a thicket. */
-    fun shelter(animal: Creature) = animal.species == Species.Rabbit && (animal.cell in warrenCells || animal.cell in cover)
+    fun shelter(animal: Creature) =
+        animal.species == Species.Rabbit && (animal.cell in warrenCells || animal.cell in cover)
 
     /** Whether something at [from] can see [to]: in range, not hidden deep in cover, and no thicket or ridge between. */
     fun sees(from: GridCell, to: GridCell, sight: Int): Boolean {
@@ -107,13 +112,19 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
         var thicket = 0
         while (true) {
             val doubled = 2 * error
-            if (doubled >= dz) { error += dz; x += sx }
-            if (doubled <= dx) { error += dx; z += sz }
+            if (doubled >= dz) {
+                error += dz
+                x += sx
+            }
+            if (doubled <= dx) {
+                error += dx
+                z += sz
+            }
             if (x == to.x && z == to.z) return true
             val cell = GridCell(x, z)
             if (cell in cover && ++thicket >= 2) return false
             val ground = terrain.cellAt(x, z) ?: return false
-            if (ground.elevationTwice > ends + RidgeTwice) return false
+            if (ground.elevationTwice > ends + RIDGE_TWICE) return false
         }
     }
 
@@ -126,7 +137,7 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
 
     fun sprint(animal: Creature): Int {
         val gait = animal.species.gait
-        return if (checkNotNull(animal.life).stamina > SprintFloor) gait.sprint else gait.walk
+        return if (checkNotNull(animal.life).stamina > SPRINT_FLOOR) gait.sprint else gait.walk
     }
 
     /**
@@ -139,13 +150,30 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
         if (goal.cell == animal.cell) return animal.copy(goal = goal, action = action, life = life.copy(stride = 0))
         val next = if (moving) steer(animal.cell, goal.cell) else follow(animal.cell, goal.cell)
         if (next == animal.cell) return animal.copy(goal = goal, action = action, life = life.copy(stride = 0))
-        val cost = if (next.x != animal.cell.x && next.z != animal.cell.z) DiagonalStride else OrthogonalStride
-        val stride = minOf(life.stride + speed, DiagonalStride)
-        if (stride < cost) return animal.copy(goal = goal, action = action, heading = headingOf(animal.cell, next),
-            life = life.copy(stride = stride))
-        return animal.copy(cell = next, goal = goal, action = action, heading = headingOf(animal.cell, next),
-            energy = (animal.energy - if (action == CreatureAction.Chasing || action == CreatureAction.Fleeing) 2 else 0).coerceAtLeast(0),
-            life = life.copy(stride = stride - cost))
+        val cost = if (next.x != animal.cell.x && next.z != animal.cell.z) DIAGONAL_STRIDE else ORTHOGONAL_STRIDE
+        val stride = minOf(life.stride + speed, DIAGONAL_STRIDE)
+        if (stride < cost) {
+            return animal.copy(
+                goal = goal,
+                action = action,
+                heading = headingOf(animal.cell, next),
+                life = life.copy(stride = stride),
+            )
+        }
+        return animal.copy(
+            cell = next,
+            goal = goal,
+            action = action,
+            heading = headingOf(animal.cell, next),
+            energy = (
+                animal.energy - if (action == CreatureAction.Chasing || action == CreatureAction.Fleeing) {
+                    2
+                } else {
+                    0
+                }
+                ).coerceAtLeast(0),
+            life = life.copy(stride = stride - cost),
+        )
     }
 
     fun follow(from: GridCell, target: GridCell): GridCell {
@@ -179,9 +207,9 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
             fields[target] = it
             return it
         }
-        if (fieldBuilds >= FieldBudget) return null
+        if (fieldBuilds >= FIELD_BUDGET) return null
         fieldBuilds++
-        if (fields.size >= CachedFields) fields.remove(fields.keys.first())
+        if (fields.size >= CACHED_FIELDS) fields.remove(fields.keys.first())
         return navigation.octileDistancesTo(target).also { fields[target] = it }
     }
 }

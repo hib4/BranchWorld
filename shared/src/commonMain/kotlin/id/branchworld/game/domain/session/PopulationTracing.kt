@@ -15,7 +15,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** How many animals lived through one history, from its first tick to its head, sampled on shared ticks. */
-internal data class PopulationTrace(val branchId: Int, val through: Long, val samples: List<PopulationSample>, val complete: Boolean)
+internal data class PopulationTrace(
+    val branchId: Int,
+    val through: Long,
+    val samples: List<PopulationSample>,
+    val complete: Boolean,
+)
 
 /**
  * Population over time for each history. Counts come from replaying the history with the same rules as play, off the
@@ -36,6 +41,7 @@ internal class PopulationTracer(private val session: WorldSessionCore) : Populat
     private val counted = mutableMapOf<Pair<Int, Long>, List<PopulationSample>>()
     private val busy = Mutex()
 
+    @Suppress("TooGenericExceptionCaught") // A failed background job is reported; cancellation is rethrown first.
     override suspend fun tracePopulation(branchId: Int) = busy.withLock {
         val stretches = session.timeline.populationStretches(branchId)
         if (stretches.isEmpty()) return@withLock
@@ -52,10 +58,12 @@ internal class PopulationTracer(private val session: WorldSessionCore) : Populat
                 val request = session.timeline.seek(stretch.branchId, knownThrough) ?: return@withLock
                 val opening = if (index == 0 && known.isEmpty() && request.start.tick == stretch.from) {
                     listOf(request.start.populationSample()).also { collected += it }
-                } else emptyList()
+                } else {
+                    emptyList()
+                }
                 val before = collected.toList()
                 val fresh = withContext(Dispatchers.Default) {
-                    request.samplePopulation(stretch.through, SampleEvery) { partial ->
+                    request.samplePopulation(stretch.through, SAMPLE_EVERY) { partial ->
                         publish(PopulationTrace(branchId, partial.last().tick, before + partial, complete = false))
                     }
                 }
@@ -74,6 +82,6 @@ internal class PopulationTracer(private val session: WorldSessionCore) : Populat
 
     companion object {
         /** Twelve samples an in-game day. */
-        const val SampleEvery = 100L
+        const val SAMPLE_EVERY = 100L
     }
 }

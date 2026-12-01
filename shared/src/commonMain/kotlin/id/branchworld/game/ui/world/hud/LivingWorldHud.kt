@@ -52,7 +52,8 @@ import id.branchworld.game.ui.world.WorldSoundState
 import id.branchworld.game.ui.world.comparison.ComparisonOverlay
 import id.branchworld.game.ui.world.onboarding.tourAnchor
 import id.branchworld.game.ui.world.worldTitle
-import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.simulation.ecology.environment.DAY_LENGTH
+import id.branchworld.simulation.projection.CreaturePose
 import id.branchworld.simulation.projection.PlaceTool
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldPick
@@ -86,23 +87,9 @@ internal fun BoxScope.LivingWorldHud(
     val wide = layout.wide
     // While the first-world tour runs, its notes alone say what to try next.
     val guided = profile?.onboarding?.active == true
-    if (comparison == null && ui.overlay == null) {
-        LivingTopBoard(worldTitle(session.key, profile), pose, wide,
-            Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(spacing.edge(12.dp))
-                .tourAnchor(TourTarget.NameBoard), guided = guided)
-        if (hud != null && (!layout.sidePanel || ui.panel == null)) {
-            Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(12.dp))
-                .widthIn(max = if (wide) 265.dp else 124.dp)) { hud() }
-        }
-    }
+    if (comparison == null && ui.overlay == null) LivingTop(session, pose, ui, layout, profile, guided, hud)
     if (comparison == null && ui.overlay == null && !guided && timelineView != null) {
-        val clock by session.clock.playback.collectAsStateWithLifecycle()
-        MomentCard(session.clock.state.chronicle?.events.orEmpty(), timelineView.branchId,
-            live = timelineView.tick == timelineView.active.head && !timelineView.seeking,
-            fast = clock.speed.multiplier >= 4, terrain = session.world.terrain, onWatch = ui::requestFocus,
-            // On a phone the name board fills the top corner, so the card sits beneath it.
-            modifier = if (wide) Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 12.dp)
-            else Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(start = 12.dp, end = 12.dp, top = 132.dp))
+        LivingMoments(session, timelineView, ui, wide)
     }
     WatchCamera(session, pose, ui, active = comparison == null && ui.overlay == null)
     if (timelineView != null) JournalKeeper(session, pose, timelineView, updateProfile)
@@ -110,93 +97,32 @@ internal fun BoxScope.LivingWorldHud(
     val card = selected?.let { id -> pose?.creatures?.firstOrNull { it.id == id } }
     val tool = ui.tool
     if (comparison == null && ui.overlay == null && ui.panel == null) {
-        Column(Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(spacing.edge(10.dp)).tourAnchor(TourTarget.Dock),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ui.pastPick?.let {
-                PastEditPrompt(((pose?.tick ?: 0) / DayLength + 1).toInt(), onBranch = {
-                    val name = messages.experiment((timelineView?.branches?.size ?: 1))
-                    ui.pastPick = null
-                    if (session.fork(name)) {
-                        sound.play(WorldSound.Fork)
-                        if (tool == PlaceTool.Eraser) session.erase(it) else it.ground?.let { ground -> session.place(tool, ground) }
-                    }
-                }, onNow = {
-                    ui.pastPick = null
-                    operations.launch { session.switchBranch(session.timelineView.value.branchId) }
-                })
-            }
-            if (card != null) {
-                val following = (ui.focus as? WorldCamera.Focus.Creature)?.id == card.id
-                CreatureCard(card, checkNotNull(pose).tick, pose.life?.packs?.firstOrNull { it.id == card.life?.packId }?.members?.size ?: 1,
-                    following, canRemove = timelineView?.editsAllowed == true,
-                    onFollow = { if (following) ui.focus = null else ui.requestFocus(WorldCamera.Focus.Creature(card.id)) },
-                    onRemove = {
-                        when (session.erase(WorldPick(card.ground, creatureId = card.id))) {
-                            PlaceOutcome.ViewingPast -> ui.pastPick = WorldPick(card.ground, creatureId = card.id)
-                            else -> ui.selectedId = null
-                        }
-                    },
-                    onClose = { ui.selectedId = null; ui.focus = null })
-            }
+        Column(
+            Modifier.align(
+                Alignment.BottomStart,
+            ).safeDrawingPadding().padding(spacing.edge(10.dp)).tourAnchor(TourTarget.Dock),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ui.pastPick?.let { PastEdit(it, session, ui, pose, timelineView, sound, messages, operations) }
+            if (card != null) SelectedCreature(card, checkNotNull(pose), session, ui, timelineView)
             if (ui.watching) HandNote(stringResource(Res.string.watch_note))
-            val note = ui.handNote ?: if (!guided && pose?.life?.census?.values?.sum() == 0 && profile?.seen("living-hand") != true)
-                ToolHint(tool) else null
-            note?.let { HandNote(it) }
-            val playback by session.clock.playback.collectAsStateWithLifecycle()
-            val time = @Composable { cycle: Boolean ->
-                TimeControls(playback.playing, playback.speed, enabled = timelineView?.seeking != true,
-                    onToggle = session.clock::togglePlaying, onSpeed = session.clock::setSpeed, cycle = cycle)
-            }
-            val palette = @Composable { compact: Boolean, oneRow: Boolean ->
-                PlacePalette(tool, compact = compact, oneRow = oneRow, labelChosen = compact && !oneRow) {
-                    ui.tool = it
-                    if (it != PlaceTool.Inspect) updateProfile { p -> p.see("living-hand") }
-                }
-            }
-            val pegs = @Composable {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PegButton(GameIcons.Binoculars, stringResource(if (ui.watching) Res.string.watch_stop else Res.string.watch_start), {
-                        ui.watching = !ui.watching
-                        if (!ui.watching) ui.focus = null
-                    })
-                    PegButton(GameIcons.Book, stringResource(Res.string.moments_title), { ui.showPanel(WorldPanel.Moments) },
-                        modifier = Modifier.tourAnchor(TourTarget.Moments))
-                    PegButton(GameIcons.Branches, stringResource(Res.string.open_timeline), { ui.showPanel(WorldPanel.Timeline) },
-                        modifier = Modifier.tourAnchor(TourTarget.Timeline))
-                    PegButton(GameIcons.Menu, stringResource(Res.string.world_menu), {
-                        session.clock.pause()
-                        ui.overlay = WorldOverlay.Pause
-                    })
-                }
-            }
-            if (wide) {
-                // One row, never wrapped: labelled pieces when they fit, then icons with the chosen tool still named,
-                // then one speed block that steps through the speeds.
-                Board(padding = 6.dp, depth = 4.dp) {
-                    FirstThatFits(
-                        { DockRow { time(false); palette(false, false); pegs() } },
-                        { DockRow { time(false); palette(true, false); pegs() } },
-                        { DockRow { time(true); palette(true, false); pegs() } },
-                    )
-                }
-            } else {
-                // A phone keeps the world in view: time and the menus on one row, the palette on the next.
-                Board(Modifier.fillMaxWidth(), padding = if (layout.tightDock) 4.dp else 6.dp, depth = 4.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            time(layout.tightDock)
-                            Spacer(Modifier.weight(1f))
-                            pegs()
-                        }
-                        palette(true, true)
+            val note =
+                ui.handNote
+                    ?: if (!guided && pose?.life?.census?.values?.sum() == 0 && profile?.seen("living-hand") != true) {
+                        ToolHint(tool)
+                    } else {
+                        null
                     }
-                }
-            }
+            note?.let { HandNote(it) }
+            LivingDock(session, ui, timelineView, layout, updateProfile)
         }
     }
     if (comparison != null) {
-        ComparisonOverlay(comparison, Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)),
-            diagnostics = diagnostics)
+        ComparisonOverlay(
+            comparison,
+            Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)),
+            diagnostics = diagnostics,
+        )
     }
 }
 
@@ -205,7 +131,12 @@ internal fun BoxScope.LivingWorldHud(
  * it happen. Moving the camera by hand hands it back to the player. Presentation only.
  */
 @Composable
-private fun WatchCamera(session: IslandLoad.Ready, pose: WorldRenderProjection?, ui: WorldScreenState, active: Boolean) {
+private fun WatchCamera(
+    session: IslandLoad.Ready,
+    pose: WorldRenderProjection?,
+    ui: WorldScreenState,
+    active: Boolean,
+) {
     val travel by session.world.pointer.travel.collectAsStateWithLifecycle()
     val latest by rememberUpdatedState(pose)
     // The player's own camera move ends watching; the first value is where things stood when it began.
@@ -239,8 +170,13 @@ private fun WatchCamera(session: IslandLoad.Ready, pose: WorldRenderProjection?,
  * world opened, never while looking into the past or comparing histories. Each discovery is kept once per player.
  */
 @Composable
-private fun JournalKeeper(session: IslandLoad.Ready, pose: WorldRenderProjection?, view: TimelineView,
-    updateProfile: ((PlayerProfile) -> PlayerProfile) -> Unit) {
+private fun JournalKeeper(
+    session: IslandLoad.Ready,
+    pose: WorldRenderProjection?,
+    view: TimelineView,
+    updateProfile: ((PlayerProfile) -> PlayerProfile) -> Unit,
+) {
+    val currentUpdateProfile by rememberUpdatedState(updateProfile)
     val events = session.clock.state.chronicle?.events.orEmpty()
     var seen by remember(view.branchId) { mutableIntStateOf(events.maxOfOrNull { it.id } ?: 0) }
     val live = view.tick == view.active.head && !view.seeking
@@ -252,7 +188,7 @@ private fun JournalKeeper(session: IslandLoad.Ready, pose: WorldRenderProjection
         val found = FieldJournal.discoveries(fresh, largestPack, view.tick)
         if (found.isEmpty()) return@LaunchedEffect
         val slot = session.key.slot
-        updateProfile { profile ->
+        currentUpdateProfile { profile ->
             val journal = FieldJournal.record(profile.journal, found, slot, view.branchId)
             if (journal === profile.journal) profile else profile.copy(journal = journal)
         }
@@ -262,7 +198,9 @@ private fun JournalKeeper(session: IslandLoad.Ready, pose: WorldRenderProjection
 /** The pieces of the one-row dock, side by side. */
 @Composable
 private fun DockRow(content: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        content()
+    }
 }
 
 /**
@@ -276,7 +214,9 @@ private fun FirstThatFits(vararg options: @Composable () -> Unit) {
         var chosen = options.lastIndex
         for (index in options.indices) {
             if (index == options.lastIndex) break
-            val width = subcompose("measure-$index", options[index]).maxOfOrNull { it.maxIntrinsicWidth(constraints.maxHeight) } ?: 0
+            val width =
+                subcompose("measure-$index", options[index]).maxOfOrNull { it.maxIntrinsicWidth(constraints.maxHeight) }
+                    ?: 0
             if (width <= constraints.maxWidth) {
                 chosen = index
                 break
@@ -286,5 +226,230 @@ private fun FirstThatFits(vararg options: @Composable () -> Unit) {
         val width = placeables.maxOfOrNull { it.width } ?: 0
         val height = placeables.maxOfOrNull { it.height } ?: 0
         layout(width, height) { placeables.forEach { it.place(0, 0) } }
+    }
+}
+
+/** The player changed something in the past: start another history from here, or return to the present. */
+@Composable
+private fun PastEdit(
+    pick: WorldPick,
+    session: IslandLoad.Ready,
+    ui: WorldScreenState,
+    pose: WorldRenderProjection?,
+    timelineView: TimelineView?,
+    sound: WorldSoundState,
+    messages: HandMessages,
+    operations: CoroutineScope,
+) {
+    val tool = ui.tool
+    PastEditPrompt(((pose?.tick ?: 0) / DAY_LENGTH + 1).toInt(), onBranch = {
+        val name = messages.experiment((timelineView?.branches?.size ?: 1))
+        ui.pastPick = null
+        if (session.fork(name)) {
+            sound.play(WorldSound.Fork)
+            if (tool == PlaceTool.Eraser) {
+                session.erase(pick)
+            } else {
+                pick.ground?.let { ground -> session.place(tool, ground) }
+            }
+        }
+    }, onNow = {
+        ui.pastPick = null
+        operations.launch { session.switchBranch(session.timelineView.value.branchId) }
+    })
+}
+
+@Composable
+private fun SelectedCreature(
+    card: CreaturePose,
+    pose: WorldRenderProjection,
+    session: IslandLoad.Ready,
+    ui: WorldScreenState,
+    timelineView: TimelineView?,
+) {
+    val following = (ui.focus as? WorldCamera.Focus.Creature)?.id == card.id
+    CreatureCard(
+        card,
+        checkNotNull(pose).tick,
+        pose.life?.packs?.firstOrNull { it.id == card.life?.packId }?.members?.size ?: 1,
+        following,
+        canRemove = timelineView?.editsAllowed == true,
+        onFollow = {
+            if (following) ui.focus = null else ui.requestFocus(WorldCamera.Focus.Creature(card.id))
+        },
+        onRemove = {
+            when (session.erase(WorldPick(card.ground, creatureId = card.id))) {
+                PlaceOutcome.ViewingPast -> ui.pastPick = WorldPick(card.ground, creatureId = card.id)
+                else -> ui.selectedId = null
+            }
+        },
+        onClose = {
+            ui.selectedId = null
+            ui.focus = null
+        },
+    )
+}
+
+/** Watch, moments, timeline and the menu. */
+@Composable
+private fun DockPegs(session: IslandLoad.Ready, ui: WorldScreenState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        PegButton(
+            GameIcons.BINOCULARS,
+            stringResource(
+                if (ui.watching) Res.string.watch_stop else Res.string.watch_start,
+            ),
+            {
+                ui.watching = !ui.watching
+                if (!ui.watching) ui.focus = null
+            },
+        )
+        PegButton(
+            GameIcons.BOOK,
+            stringResource(Res.string.moments_title),
+            {
+                ui.showPanel(WorldPanel.Moments)
+            },
+            modifier = Modifier.tourAnchor(TourTarget.Moments),
+        )
+        PegButton(
+            GameIcons.BRANCHES,
+            stringResource(Res.string.open_timeline),
+            {
+                ui.showPanel(WorldPanel.Timeline)
+            },
+            modifier = Modifier.tourAnchor(TourTarget.Timeline),
+        )
+        PegButton(GameIcons.MENU, stringResource(Res.string.world_menu), {
+            session.clock.pause()
+            ui.overlay = WorldOverlay.Pause
+        })
+    }
+}
+
+/** The latest notable moment, offered as a card with a way to go and watch it. */
+@Composable
+private fun BoxScope.LivingMoments(
+    session: IslandLoad.Ready,
+    timelineView: TimelineView,
+    ui: WorldScreenState,
+    wide: Boolean,
+) {
+    val clock by session.clock.playback.collectAsStateWithLifecycle()
+    MomentCard(
+        session.clock.state.chronicle?.events.orEmpty(),
+        timelineView.branchId,
+        live = timelineView.tick == timelineView.active.head && !timelineView.seeking,
+        fast = clock.speed.multiplier >= 4,
+        terrain = session.world.terrain,
+        onWatch = ui::requestFocus,
+        // On a phone the name board fills the top corner, so the card sits beneath it.
+        modifier = if (wide) {
+            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 12.dp)
+        } else {
+            Modifier.align(
+                Alignment.TopStart,
+            ).safeDrawingPadding().padding(start = 12.dp, end = 12.dp, top = 132.dp)
+        },
+    )
+}
+
+/** Time, the place palette and the pegs: one row when wide, two rows on a phone. */
+@Composable
+private fun LivingDock(
+    session: IslandLoad.Ready,
+    ui: WorldScreenState,
+    timelineView: TimelineView?,
+    layout: ShellLayout,
+    updateProfile: ((PlayerProfile) -> PlayerProfile) -> Unit,
+) {
+    val tool = ui.tool
+    val playback by session.clock.playback.collectAsStateWithLifecycle()
+    val time = @Composable { cycle: Boolean ->
+        TimeControls(
+            playback.playing,
+            playback.speed,
+            enabled = timelineView?.seeking != true,
+            onToggle = session.clock::togglePlaying,
+            onSpeed = session.clock::setSpeed,
+            cycle = cycle,
+        )
+    }
+    val palette = @Composable { compact: Boolean, oneRow: Boolean ->
+        PlacePalette(tool, compact = compact, oneRow = oneRow, labelChosen = compact && !oneRow) {
+            ui.tool = it
+            if (it != PlaceTool.Inspect) updateProfile { p -> p.see("living-hand") }
+        }
+    }
+    val pegs = @Composable { DockPegs(session, ui) }
+    if (layout.wide) {
+        // One row, never wrapped: labelled pieces when they fit, then icons with the chosen tool still named,
+        // then one speed block that steps through the speeds.
+        Board(padding = 6.dp, depth = 4.dp) {
+            FirstThatFits(
+                {
+                    DockRow {
+                        time(false)
+                        palette(false, false)
+                        pegs()
+                    }
+                },
+                {
+                    DockRow {
+                        time(false)
+                        palette(true, false)
+                        pegs()
+                    }
+                },
+                {
+                    DockRow {
+                        time(true)
+                        palette(true, false)
+                        pegs()
+                    }
+                },
+            )
+        }
+    } else {
+        // A phone keeps the world in view: time and the menus on one row, the palette on the next.
+        Board(Modifier.fillMaxWidth(), padding = if (layout.tightDock) 4.dp else 6.dp, depth = 4.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    time(layout.tightDock)
+                    Spacer(Modifier.weight(1f))
+                    pegs()
+                }
+                palette(true, true)
+            }
+        }
+    }
+}
+
+/** The world's name board in the top corner, and the platform's own HUD opposite it. */
+@Composable
+private fun BoxScope.LivingTop(
+    session: IslandLoad.Ready,
+    pose: WorldRenderProjection?,
+    ui: WorldScreenState,
+    layout: ShellLayout,
+    profile: PlayerProfile?,
+    guided: Boolean,
+    hud: (@Composable () -> Unit)?,
+) {
+    val spacing = LocalSpacing.current
+    val wide = layout.wide
+    LivingTopBoard(
+        worldTitle(session.key, profile),
+        pose,
+        wide,
+        Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(spacing.edge(12.dp))
+            .tourAnchor(TourTarget.NameBoard),
+        guided = guided,
+    )
+    if (hud != null && (!layout.sidePanel || ui.panel == null)) {
+        Box(
+            Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(12.dp))
+                .widthIn(max = if (wide) 265.dp else 124.dp),
+        ) { hud() }
     }
 }

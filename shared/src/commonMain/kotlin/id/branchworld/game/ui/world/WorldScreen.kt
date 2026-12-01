@@ -55,19 +55,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** What an open world can ask of the shell around it. */
-internal interface WorldActions {
-    /** Leaves for the title, keeping the world. */
-    fun leave()
-
-    /** Leaves for another home screen. */
-    fun leaveTo(screen: HomeScreen)
-    fun enter(key: IslandSessionKey, start: Boolean)
-    fun retry()
-    fun autosave()
-    fun updateProfile(change: (PlayerProfile) -> PlayerProfile)
-}
-
 /** Everything an open world draws over its 3D view. */
 @Composable
 internal fun BoxScope.WorldScreen(
@@ -100,123 +87,225 @@ internal fun BoxScope.WorldScreen(
     val story = Story.of(session?.chapter)
 
     if (session != null && ui.overlay == WorldOverlay.Photo) {
-        PhotoControls(
-            onLeave = { ui.overlay = null },
-            onSave = photos?.let { saver ->
-                {
-                    if (!ui.savingPhoto) {
-                        val moment = PhotoMeta(session.key.terrain.seed, pose?.tick ?: session.clock.state.tick)
-                        ui.savingPhoto = true
-                        ui.photoResult = null
-                        photoScope.launch {
-                            try {
-                                val png = viewport?.capturePng()
-                                ui.photoResult = if (png == null) PhotoResult.ViewNotReady else saver.save(png, moment)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                ui.photoResult = PhotoResult.CouldNotSave
-                            } finally {
-                                ui.savingPhoto = false
-                            }
-                        }
-                    }
-                }
-            },
-            saving = ui.savingPhoto,
-            result = ui.photoResult,
-            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(12.dp)),
-        )
+        PhotoMode(session, ui, pose, viewport, photos, photoScope)
     } else if (session != null && session.key.living) {
-        LivingWorldHud(session, pose, comparison, timelineView, ui, layout, profile, diagnostics, sound, messages, hud,
-            operations, actions::updateProfile)
+        LivingWorldHud(
+            session, pose, comparison, timelineView, ui, layout, profile, diagnostics, sound, messages, hud,
+            operations, actions::updateProfile,
+        )
     } else if (session != null) {
-        val title = Story.of(islandKey)?.let { stringResource(it.title) } ?: stringResource(islandTitle(islandKey.terrain))
-        ChapterWorldHud(session, title, story, pose, comparison, timelineView, ui, layout, profile, diagnostics,
-            comparisonDetailsOpen, hud, actions::updateProfile)
+        val title =
+            Story.of(islandKey)?.let { stringResource(it.title) } ?: stringResource(islandTitle(islandKey.terrain))
+        ChapterWorldHud(
+            session, title, story, pose, comparison, timelineView, ui, layout, profile, diagnostics,
+            comparisonDetailsOpen, hud, actions::updateProfile,
+        )
     }
-    if (session == null) {
-        Board(Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp))) {
-            Text(stringResource(if (failed) Res.string.island_generation_failed else Res.string.island_generating))
-            if (failed) TextButton(onClick = actions::retry) {
-                Text(stringResource(Res.string.retry_island), color = Wood.Woad)
-            }
-        }
-    }
+    if (session == null) IslandLoading(failed, actions::retry)
 
     if (ui.overlay == null && ui.closed == null) {
-        WorldPanelHost(session, comparison, ui, layout, settings, worldSounds = sound.sounds != null, seed = islandKey.terrain.seed,
+        WorldPanelHost(
+            session, comparison, ui, layout, settings,
+            worldSounds = sound.sounds != null, seed = islandKey.terrain.seed,
             comparisonDetailsOpen, onComparisonDetails,
             bookmarks = profile?.bookmarks.orEmpty().filter { it.slot == islandKey.slot },
-            sound = sound, operations = operations, updateProfile = actions::updateProfile)
+            sound = sound, operations = operations, updateProfile = actions::updateProfile,
+        )
     }
 
     // The first-world tour sits over the HUD and any open panel, so it can light a piece inside either.
     val anchors = LocalTourAnchors.current
-    if (session != null && session.key.living && profile != null && anchors != null && ui.closed == null) {
-        FirstWorldTourHost(session, pose, ui, timelineView, comparison, layout, profile, anchors, actions::updateProfile)
-    }
-
-    if (session != null && ui.overlay == WorldOverlay.Pause) {
-        Scrim(Modifier.matchParentSize())
-        val tick = pose?.tick ?: session.clock.state.tick
-        val view = timelineView
-        val marked = view != null && profile?.bookmarks?.any {
-            it.slot == islandKey.slot && it.branchId == view.branchId && it.tick == tick
-        } == true
-        val living = session.key.living
-        PauseMenu(
-            paint = chapterPaint(session.chapter, session.key.sandbox),
-            saved = when {
-                !keepsWorlds -> stringResource(Res.string.autosave_off)
-                autosavedAt != null -> stringResource(Res.string.autosave_done, dayOf(autosavedAt))
-                else -> stringResource(Res.string.autosave_waiting)
-            },
-            marked = marked,
-            diagnostics = diagnostics,
-            onResume = { ui.overlay = null },
-            onTimeline = { ui.overlay = null; ui.showPanel(WorldPanel.Timeline) },
-            onMark = {
-                if (view != null) actions.updateProfile { it.mark(Bookmark(islandKey.slot, view.branchId, tick, view.active.name)) }
-            },
-            onPhoto = {
-                ui.photoResult = null
-                ui.overlay = WorldOverlay.Photo
-                ui.showPanel(null)
-            },
-            onSettings = { ui.overlay = null; ui.showPanel(WorldPanel.Settings) },
-            onAtlas = { actions.leaveTo(if (living) HomeScreen.Worlds else HomeScreen.Atlas) },
-            atlasLabel = stringResource(if (living) Res.string.menu_my_worlds else Res.string.menu_atlas),
-            onTitle = actions::leave,
-            onDiagnostics = { ui.overlay = null; ui.showPanel(WorldPanel.Diagnostics) },
-            modifier = Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)).heightIn(max = layout.height - 32.dp),
-        )
-        if (storage != null) {
-            Board(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(spacing.edge(12.dp)), padding = 8.dp) {
-                SaveMessage(storage, diagnostics)
-            }
+    if (session != null && profile != null && anchors != null) {
+        if (session.key.living && ui.closed == null) {
+            FirstWorldTourHost(
+                session, pose, ui, timelineView, comparison, layout, profile, anchors, actions::updateProfile,
+            )
         }
     }
 
+    if (session != null && ui.overlay == WorldOverlay.Pause) {
+        WorldPause(
+            session, ui, pose, timelineView, profile, islandKey, keepsWorlds, autosavedAt, storage, layout, actions,
+        )
+    }
+
+    ChapterEnding(session, story, islandKey, ui, timelineView, layout, actions)
+}
+
+@Composable
+private fun BoxScope.PhotoMode(
+    session: IslandLoad.Ready,
+    ui: WorldScreenState,
+    pose: WorldRenderProjection?,
+    viewport: WorldViewport?,
+    photos: PhotoSaver?,
+    photoScope: CoroutineScope,
+) {
+    val spacing = LocalSpacing.current
+    PhotoControls(
+        onLeave = { ui.overlay = null },
+        onSave = photos?.let { saver ->
+            {
+                if (!ui.savingPhoto) {
+                    val moment = PhotoMeta(session.key.terrain.seed, pose?.tick ?: session.clock.state.tick)
+                    ui.savingPhoto = true
+                    ui.photoResult = null
+                    photoScope.launch {
+                        try {
+                            val png = viewport?.capturePng()
+                            ui.photoResult = if (png == null) PhotoResult.ViewNotReady else saver.save(png, moment)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            ui.photoResult = PhotoResult.CouldNotSave
+                        } finally {
+                            ui.savingPhoto = false
+                        }
+                    }
+                }
+            }
+        },
+        saving = ui.savingPhoto,
+        result = ui.photoResult,
+        modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(12.dp)),
+    )
+}
+
+@Composable
+private fun BoxScope.IslandLoading(failed: Boolean, onRetry: () -> Unit) {
+    val spacing = LocalSpacing.current
+    Board(Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp))) {
+        Text(stringResource(if (failed) Res.string.island_generation_failed else Res.string.island_generating))
+        if (failed) {
+            TextButton(onClick = onRetry) {
+                Text(stringResource(Res.string.retry_island), color = Wood.WOAD)
+            }
+        }
+    }
+}
+
+/** The pause menu over the dimmed world, with the save status beside it. */
+@Composable
+private fun BoxScope.WorldPause(
+    session: IslandLoad.Ready,
+    ui: WorldScreenState,
+    pose: WorldRenderProjection?,
+    timelineView: TimelineView?,
+    profile: PlayerProfile?,
+    islandKey: IslandSessionKey,
+    keepsWorlds: Boolean,
+    autosavedAt: Long?,
+    storage: SaveStatus?,
+    layout: ShellLayout,
+    actions: WorldActions,
+) {
+    val spacing = LocalSpacing.current
+    val diagnostics = (profile?.settings ?: GameSettings()).tickTools
+    Scrim(Modifier.matchParentSize())
+    val tick = pose?.tick ?: session.clock.state.tick
+    val view = timelineView
+    val marked = view != null && profile?.bookmarks?.any {
+        it.slot == islandKey.slot && it.branchId == view.branchId && it.tick == tick
+    } == true
+    val living = session.key.living
+    PauseMenu(
+        paint = chapterPaint(session.chapter, session.key.sandbox),
+        saved = when {
+            !keepsWorlds -> stringResource(Res.string.autosave_off)
+            autosavedAt != null -> stringResource(Res.string.autosave_done, dayOf(autosavedAt))
+            else -> stringResource(Res.string.autosave_waiting)
+        },
+        marked = marked,
+        diagnostics = diagnostics,
+        onResume = { ui.overlay = null },
+        onTimeline = {
+            ui.overlay = null
+            ui.showPanel(WorldPanel.Timeline)
+        },
+        onMark = {
+            if (view != null) {
+                actions.updateProfile {
+                    it.mark(Bookmark(islandKey.slot, view.branchId, tick, view.active.name))
+                }
+            }
+        },
+        onPhoto = {
+            ui.photoResult = null
+            ui.overlay = WorldOverlay.Photo
+            ui.showPanel(null)
+        },
+        onSettings = {
+            ui.overlay = null
+            ui.showPanel(WorldPanel.Settings)
+        },
+        onAtlas = { actions.leaveTo(if (living) HomeScreen.Worlds else HomeScreen.Atlas) },
+        atlasLabel = stringResource(if (living) Res.string.menu_my_worlds else Res.string.menu_atlas),
+        onTitle = actions::leave,
+        onDiagnostics = {
+            ui.overlay = null
+            ui.showPanel(WorldPanel.Diagnostics)
+        },
+        modifier = Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)).heightIn(
+            max =
+            layout.height - 32.dp,
+        ),
+    )
+    if (storage != null) {
+        Board(
+            Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(spacing.edge(12.dp)),
+            padding = 8.dp,
+        ) {
+            SaveMessage(storage, diagnostics)
+        }
+    }
+}
+
+/** Closing a chapter: choose the history to keep, then a note on how it ended and what comes next. */
+@Composable
+private fun BoxScope.ChapterEnding(
+    session: IslandLoad.Ready?,
+    story: Story?,
+    islandKey: IslandSessionKey,
+    ui: WorldScreenState,
+    timelineView: TimelineView?,
+    layout: ShellLayout,
+    actions: WorldActions,
+) {
+    val spacing = LocalSpacing.current
     if (session != null && story != null && !islandKey.isShared && ui.overlay == WorldOverlay.Closing) {
         Scrim(Modifier.matchParentSize())
         val outcomes = remember(session, timelineView) { session.outcomes() }
-        ChapterClosing(story, outcomes, timelineView?.branchId ?: 1, onChoose = { outcome ->
-            actions.updateProfile { it.record(outcome.record(story, islandKey.slot)) }
-            actions.autosave()
-            ui.overlay = null
-            ui.closed = story to outcome.branch.name
-        }, onCancel = { ui.overlay = null },
-            modifier = Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)).widthIn(max = 560.dp)
-                .heightIn(max = layout.height - 32.dp))
+        ChapterClosing(
+            story,
+            outcomes,
+            timelineView?.branchId ?: 1,
+            onChoose = { outcome ->
+                actions.updateProfile { it.record(outcome.record(story, islandKey.slot)) }
+                actions.autosave()
+                ui.overlay = null
+                ui.closed = story to outcome.branch.name
+            },
+            onCancel = { ui.overlay = null },
+            modifier = Modifier.align(
+                Alignment.Center,
+            ).safeDrawingPadding().padding(spacing.edge(16.dp)).widthIn(max = 560.dp)
+                .heightIn(max = layout.height - 32.dp),
+        )
     }
     ui.closed?.let { (closedStory, name) ->
         Scrim(Modifier.matchParentSize())
-        ChapterClosed(closedStory, name, onNext = closedStory.next?.let { next -> {
-            ui.closed = null
-            actions.leave()
-            actions.enter(next.key, start = true)
-        } }, onStay = { ui.closed = null },
-            modifier = Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)))
+        ChapterClosed(
+            closedStory,
+            name,
+            onNext = closedStory.next?.let { next ->
+                {
+                    ui.closed = null
+                    actions.leave()
+                    actions.enter(next.key, start = true)
+                }
+            },
+            onStay = { ui.closed = null },
+            modifier = Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)),
+        )
     }
 }

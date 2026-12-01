@@ -27,13 +27,24 @@ class DesktopVillageUiTest {
     @Test
     fun hollowmereAsksAndTheKeeperAnswers() = runDesktopComposeUiTest(width = 1280, height = 800) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         var camera = WorldCamera()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport(present = { camera = it }) { _, world -> SideEffect { viewport = world } }))
+                App(
+                    AppServices(
+                        viewport = worldViewport(present = { camera = it }) { _, world ->
+                            SideEffect {
+                                viewport =
+                                    world
+                            }
+                        },
+                    ),
+                )
             }
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
@@ -43,7 +54,9 @@ class DesktopVillageUiTest {
         waitUntil(timeoutMillis = 20_000) { world.poses.value.tick == 240L }
         tap("Play")
         // The village raises its petition from its own thirst and the clock holds for the Keeper.
-        waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Hollowmere asks for guidance").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 30_000) {
+            onAllNodesWithText("Hollowmere asks for guidance").fetchSemanticsNodes().isNotEmpty()
+        }
         val asked = world.poses.value.tick
         assertEquals(420L, asked)
         onNodeWithText("Hollowmere is waiting for an answer").assertExists()
@@ -71,7 +84,9 @@ class DesktopVillageUiTest {
     @Test
     fun shortLandscapeKeepsThePetitionCompact() = runDesktopComposeUiTest(width = 850, height = 390) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         setContent {
@@ -85,13 +100,19 @@ class DesktopVillageUiTest {
         val world = checkNotNull(viewport)
         waitUntil(timeoutMillis = 20_000) { world.poses.value.tick == 240L }
         tap("Play")
-        waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Hollowmere asks for guidance").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 30_000) {
+            onAllNodesWithText("Hollowmere asks for guidance").fetchSemanticsNodes().isNotEmpty()
+        }
         // Reasons stay one tap away so the card leaves the valley visible.
         onNodeWithText("Endorse · Dig a well").assertExists()
-        onAllNodesWithText("The banks are failing and families are hauling water. How should the village face the drought?")
+        onAllNodesWithText(
+            "The banks are failing and families are hauling water. How should the village face the drought?",
+        )
             .fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
         onNodeWithText("What each plan means").performClick()
-        onNodeWithText("The banks are failing and families are hauling water. How should the village face the drought?").assertExists()
+        onNodeWithText(
+            "The banks are failing and families are hauling water. How should the village face the drought?",
+        ).assertExists()
         val card = onNodeWithText("Hollowmere asks for guidance").fetchSemanticsNode().boundsInRoot
         assertTrue(card.top >= 0f)
     }

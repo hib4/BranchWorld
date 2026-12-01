@@ -2,7 +2,9 @@ package id.branchworld.game.ui.world
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,7 +41,10 @@ import org.jetbrains.compose.resources.stringResource
 internal fun WorldControls(clock: WorldClock<*>, playbackEnabled: Boolean, editsEnabled: Boolean) {
     val playback by clock.playback.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Button(onClick = clock::togglePlaying, enabled = playbackEnabled) {
                 Text(stringResource(if (playback.playing) Res.string.pause_world else Res.string.play_world))
             }
@@ -62,19 +67,27 @@ internal fun WorldControls(clock: WorldClock<*>, playbackEnabled: Boolean, edits
 }
 
 @Composable
-private fun WorldTick(clock: WorldClock<*>) {
+private fun FlowRowScope.WorldTick(clock: WorldClock<*>) {
     val pose by clock.render.collectAsStateWithLifecycle()
     Text(stringResource(Res.string.world_tick, pose.tick.toString()), style = MaterialTheme.typography.labelLarge)
     pose.climate?.let { climate ->
         val time = stringResource(if (climate.isDaylight) Res.string.daylight else Res.string.night)
-        val weather = stringResource(if (climate.weather == Weather.Rain) Res.string.rainy_weather else Res.string.dry_weather)
-        Text(stringResource(Res.string.world_climate, climate.day.toString(), time, weather),
-            style = MaterialTheme.typography.labelLarge)
+        val weather = stringResource(
+            if (climate.weather == Weather.Rain) {
+                Res.string.rainy_weather
+            } else {
+                Res.string.dry_weather
+            },
+        )
+        Text(
+            stringResource(Res.string.world_climate, climate.day.toString(), time, weather),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
 @Composable
-private fun WildlifeControls(clock: WorldClock<*>, editsEnabled: Boolean) {
+private fun ColumnScope.WildlifeControls(clock: WorldClock<*>, editsEnabled: Boolean) {
     val world by clock.render.collectAsStateWithLifecycle()
     val canSteer = editsEnabled && world.leadRabbit != null
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,7 +103,10 @@ private fun WildlifeControls(clock: WorldClock<*>, editsEnabled: Boolean) {
             val style = MaterialTheme.typography.labelLarge
             Text(stringResource(Res.string.ecology_animals, ecology.rabbits, ecology.deer), style = style)
             Text(stringResource(Res.string.ecology_forage, ecology.forage), style = style)
-            Text(stringResource(Res.string.ecology_turnover, ecology.births.toString(), ecology.deaths.toString()), style = style)
+            Text(
+                stringResource(Res.string.ecology_turnover, ecology.births.toString(), ecology.deaths.toString()),
+                style = style,
+            )
         }
     }
 }

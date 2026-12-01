@@ -8,7 +8,12 @@ import kotlin.math.abs
 data class TerrainKey(val seed: Long, val worldgenVersion: Int = 1)
 
 enum class Biome(internal val id: Int) {
-    Water(0), Beach(1), Meadow(2), PineForest(3), RockyUpland(4), Wetland(5),
+    Water(0),
+    Beach(1),
+    Meadow(2),
+    PineForest(3),
+    RockyUpland(4),
+    Wetland(5),
 }
 
 enum class PropKind(internal val id: Int) { Pine(1), Rock(2) }
@@ -24,13 +29,7 @@ data class TerrainCell(
     val walkable: Boolean,
 )
 
-data class TerrainProp(
-    val kind: PropKind,
-    val x: Int,
-    val z: Int,
-    val scalePercent: Int,
-    val yawDegrees: Int,
-)
+data class TerrainProp(val kind: PropKind, val x: Int, val z: Int, val scalePercent: Int, val yawDegrees: Int)
 
 /** Coordinates address cells in [grid.min, grid.max] or corners in [grid.min, grid.maxCorner]. */
 class TerrainMap internal constructor(
@@ -61,7 +60,7 @@ class TerrainMap internal constructor(
         val from = cellAt(x, z) ?: return false
         val to = cellAt(toX, toZ) ?: return false
         return abs(x - toX) + abs(z - toZ) == 1 && from.walkable && to.walkable &&
-            abs(from.elevationTwice - to.elevationTwice) <= MaxEdgeRiseTwice
+            abs(from.elevationTwice - to.elevationTwice) <= MAX_EDGE_RISE_TWICE
     }
 
     private fun digestTerrain(): ULong = Fnv64().apply {
@@ -90,8 +89,8 @@ class TerrainMap internal constructor(
     }.value
 
     companion object {
-        const val MinElevation = -24
-        const val MaxElevation = 42
-        private const val MaxEdgeRiseTwice = 12
+        const val MIN_ELEVATION = -24
+        const val MAX_ELEVATION = 42
+        private const val MAX_EDGE_RISE_TWICE = 12
     }
 }

@@ -16,17 +16,26 @@ internal class HandMessages(
     private val checks: Map<Pair<PlacementCheck, PlaceTool>, String>,
     private val experimentFormat: (Int) -> String,
 ) {
-    fun of(check: PlacementCheck, tool: PlaceTool) = checks[check to tool] ?: checks[check to PlaceTool.Rabbit].orEmpty()
+    fun of(check: PlacementCheck, tool: PlaceTool) =
+        checks[check to tool] ?: checks[check to PlaceTool.Rabbit].orEmpty()
     fun experiment(number: Int) = experimentFormat(number)
 
     companion object {
         @Composable
         fun current(): HandMessages {
             val checks = buildMap {
-                for (check in PlacementCheck.entries) for (tool in PlaceTool.entries) put(check to tool, placementMessage(check, tool))
+                for (check in PlacementCheck.entries) {
+                    for (tool in PlaceTool.entries) {
+                        put(check to tool, placementMessage(check, tool))
+                    }
+                }
             }
             val format = stringResource(Res.string.experiment_name, 999)
-            return HandMessages(stringResource(Res.string.tool_hint_erase), stringResource(Res.string.place_busy), checks) { n ->
+            return HandMessages(
+                stringResource(Res.string.tool_hint_erase),
+                stringResource(Res.string.place_busy),
+                checks,
+            ) { n ->
                 format.replace("999", n.toString())
             }
         }

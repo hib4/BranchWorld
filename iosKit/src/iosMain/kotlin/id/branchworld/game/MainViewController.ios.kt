@@ -11,7 +11,7 @@ import id.branchworld.renderer.WorldStage
 import platform.UIKit.UIViewController
 
 /** The iOS app's interface: the RealityKit [stage] Swift passes in, saves, sound and photos. */
-fun MainViewController(stage: WorldStage): UIViewController {
+fun mainViewController(stage: WorldStage): UIViewController {
     val services = AppServices(
         viewport = IosDiorama(stage),
         saveStore = IosWorldSaveStore(),

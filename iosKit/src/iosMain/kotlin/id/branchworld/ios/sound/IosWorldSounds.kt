@@ -51,8 +51,11 @@ internal class IosWorldSounds : WorldSoundPlayer {
         session.setCategory(AVAudioSessionCategoryAmbient, error = null)
         session.setActive(true, error = null)
         // A call or another app's audio stops the loops; carry on when the interruption ends.
-        NSNotificationCenter.defaultCenter.addObserverForName(AVAudioSessionInterruptionNotification, null,
-            NSOperationQueue.mainQueue) { note ->
+        NSNotificationCenter.defaultCenter.addObserverForName(
+            AVAudioSessionInterruptionNotification,
+            null,
+            NSOperationQueue.mainQueue,
+        ) { note ->
             val type = (note?.userInfo?.get(AVAudioSessionInterruptionTypeKey) as? NSNumber)?.unsignedLongValue
             if (type == AVAudioSessionInterruptionTypeEnded) {
                 AVAudioSession.sharedInstance().setActive(true, error = null)
@@ -80,7 +83,9 @@ internal class IosWorldSounds : WorldSoundPlayer {
                     loop.player.stop()
                     loop.volume = 0f
                 }
-            } else fading = launch { glide() }
+            } else {
+                fading = launch { glide() }
+            }
         }
     }
 
@@ -100,9 +105,9 @@ internal class IosWorldSounds : WorldSoundPlayer {
         scope.launch {
             piece?.let { gone ->
                 gone.player.delegate = null
-                gone.player.setVolume(0f, fadeDuration = MusicGlide.FadeOutMillis / 1000.0)
+                gone.player.setVolume(0f, fadeDuration = MusicGlide.FADE_OUT_MILLIS / 1000.0)
                 launch {
-                    delay(MusicGlide.FadeOutMillis)
+                    delay(MusicGlide.FADE_OUT_MILLIS)
                     gone.player.stop()
                     DevLog.info { "BranchWorldSound Music ${gone.track.name} faded" }
                 }
@@ -122,10 +127,12 @@ internal class IosWorldSounds : WorldSoundPlayer {
             player.delegate = finished
             player.volume = 0f
             if (player.play()) {
-                player.setVolume(MusicGlide.Volume, fadeDuration = MusicGlide.FadeInMillis / 1000.0)
+                player.setVolume(MusicGlide.VOLUME, fadeDuration = MusicGlide.FADE_IN_MILLIS / 1000.0)
                 piece = next
                 DevLog.info { "BranchWorldSound Music ${track.name} started" }
-            } else ended()
+            } else {
+                ended()
+            }
         }
     }
 
@@ -146,11 +153,17 @@ internal class IosWorldSounds : WorldSoundPlayer {
                 if (loop.volume != target) moving = true
                 loop.player.volume = loop.volume
                 if (loop.volume > 0f) {
-                    if (!loop.player.playing && loop.player.play()) DevLog.info { "BranchWorldSound Ambience ${layer.name} started" }
-                } else if (loop.player.playing) loop.player.stop()
+                    if (!loop.player.playing &&
+                        loop.player.play()
+                    ) {
+                        DevLog.info { "BranchWorldSound Ambience ${layer.name} started" }
+                    }
+                } else if (loop.player.playing) {
+                    loop.player.stop()
+                }
             }
             if (!moving) return
-            delay(AmbienceGlide.StepMillis)
+            delay(AmbienceGlide.STEP_MILLIS)
         }
     }
 
@@ -173,7 +186,9 @@ internal class IosWorldSounds : WorldSoundPlayer {
     /** A piece of music; holds its delegate, which the player keeps only weakly. */
     private class Piece(val track: MusicTrack, val player: AVAudioPlayer, val finished: Finished)
 
-    private class Finished(private val onEnd: () -> Unit) : NSObject(), AVAudioPlayerDelegateProtocol {
+    private class Finished(private val onEnd: () -> Unit) :
+        NSObject(),
+        AVAudioPlayerDelegateProtocol {
         override fun audioPlayerDidFinishPlaying(player: AVAudioPlayer, successfully: Boolean) = onEnd()
     }
 }

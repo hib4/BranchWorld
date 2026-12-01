@@ -18,8 +18,10 @@ import kotlin.test.assertTrue
 
 /** The player's own camera moves reach the interface as travel, on every input path; the interface's own moves do not. */
 class CameraTravelTest {
-    private val world = WorldRenderSource(IslandGenerator.generate(TerrainKey(271828L, 2)),
-        MutableStateFlow(WorldRenderProjection(tick = 0, creatures = emptyList())))
+    private val world = WorldRenderSource(
+        IslandGenerator.generate(TerrainKey(271828L, 2)),
+        MutableStateFlow(WorldRenderProjection(tick = 0, creatures = emptyList())),
+    )
     private val controller = PreviewController().apply { showWorld(world) }
 
     @Test
@@ -29,7 +31,7 @@ class CameraTravelTest {
         controller.pan(0.03f, 0.04f, CameraInput.Keys)
         controller.zoom(0.5f)
         val travel = world.pointer.travel.value
-        assertEquals(0.1f * OrbitYaw + 0.05f * OrbitPitch + 0.1f * OrbitYaw, travel.orbit, 1e-5f)
+        assertEquals(0.1f * ORBIT_YAW + 0.05f * ORBIT_PITCH + 0.1f * ORBIT_YAW, travel.orbit, 1e-5f)
         assertEquals(0.05f, travel.pan, 1e-5f)
         assertEquals(-ln(0.5f), travel.zoom, 1e-5f)
         assertEquals(CameraInput.Pointer, travel.input)
@@ -56,7 +58,10 @@ class CameraTravelTest {
         }
         controller.resize(800, 600)
         withContext(frames) { controller.focus(this).join() }
-        assertEquals(0f, world.pointer.travel.value.orbit + world.pointer.travel.value.pan + world.pointer.travel.value.zoom)
+        assertEquals(
+            0f,
+            world.pointer.travel.value.orbit + world.pointer.travel.value.pan + world.pointer.travel.value.zoom,
+        )
         // A zoom that cannot mean anything is ignored rather than poisoning the total.
         controller.zoom(Float.NaN)
         assertEquals(0f, world.pointer.travel.value.zoom)

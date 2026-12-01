@@ -28,15 +28,15 @@ import id.branchworld.renderer.input.TouchGestureTracker
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLContext
 import javax.microedition.khronos.egl.EGLDisplay
 import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 
 class AndroidDiorama(context: Context) : WorldViewport {
     private val appContext = context.applicationContext
@@ -72,7 +72,9 @@ class AndroidDiorama(context: Context) : WorldViewport {
         val surface = AndroidRenderer.kool?.surfaceView ?: return@withContext null
         if (!controller.readyForPhoto ||
             !surface.isAttachedToWindow || !surface.holder.surface.isValid
-        ) return@withContext null
+        ) {
+            return@withContext null
+        }
         val frame = surface.holder.surfaceFrame
         if (frame.width() < 2 || frame.height() < 2) return@withContext null
         val bitmap = copyPhotoSurface(surface, frame.width(), frame.height()) ?: return@withContext null
@@ -101,7 +103,9 @@ class AndroidDiorama(context: Context) : WorldViewport {
         AndroidRenderer.kool?.onResume()
     }
 
-    fun close() { controller.showWorld(null) }
+    fun close() {
+        controller.showWorld(null)
+    }
 }
 
 private suspend fun copyPhotoSurface(surface: GLSurfaceView, width: Int, height: Int): Bitmap? =
@@ -161,7 +165,10 @@ private class ProcessEglContext : GLSurfaceView.EGLContextFactory {
     override fun createContext(egl: EGL10, display: EGLDisplay, config: EGLConfig): EGLContext {
         retained?.let { return it }
         val context = egl.eglCreateContext(
-            display, config, EGL10.EGL_NO_CONTEXT, intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 3, EGL10.EGL_NONE),
+            display,
+            config,
+            EGL10.EGL_NO_CONTEXT,
+            intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 3, EGL10.EGL_NONE),
         )
         check(context != EGL10.EGL_NO_CONTEXT) { "Could not create the GLES 3 context" }
         // Keep one display reference when GLSurfaceView terminates its own reference on detach.
@@ -189,21 +196,36 @@ private class CameraTouch(private val controller: PreviewController) : View.OnTo
     override fun onTouch(view: View, event: MotionEvent): Boolean {
         if (!controller.active) return false
         val lifting = event.actionMasked == MotionEvent.ACTION_POINTER_UP || event.actionMasked == MotionEvent.ACTION_UP
-        val down = (0 until event.pointerCount).filter { !lifting || it != event.actionIndex }
+        val down = (0..<event.pointerCount).filter { !lifting || it != event.actionIndex }
             .map { Finger(event.getX(it), event.getY(it)) }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 view.parent?.requestDisallowInterceptTouchEvent(true)
                 tracker.press(down, event.eventTime)
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> tracker.press(down, event.eventTime)
+
             MotionEvent.ACTION_MOVE ->
-                tracker.move(down, view.width, view.height, ViewConfiguration.get(view.context).scaledTouchSlop.toFloat())
+                tracker.move(
+                    down,
+                    view.width,
+                    view.height,
+                    ViewConfiguration.get(view.context).scaledTouchSlop.toFloat(),
+                )
+
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
                 val lifted = Finger(event.getX(event.actionIndex), event.getY(event.actionIndex))
-                tracker.release(lifted, down, event.eventTime, view.width, view.height,
-                    TouchGestureTracker.PickRadius * view.resources.displayMetrics.density)
+                tracker.release(
+                    lifted,
+                    down,
+                    event.eventTime,
+                    view.width,
+                    view.height,
+                    TouchGestureTracker.PICK_RADIUS * view.resources.displayMetrics.density,
+                )
             }
+
             MotionEvent.ACTION_CANCEL -> tracker.cancel()
         }
         return true

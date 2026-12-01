@@ -9,11 +9,11 @@ import de.fabmax.kool.scene.MeshInstanceList
 import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
-import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.geometry.wildTufts
 import id.branchworld.renderer.geometry.wornGround
 import id.branchworld.renderer.scene.addSurface
+import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.projection.ForagePose
 import id.branchworld.simulation.projection.GroundPoint
@@ -48,9 +48,17 @@ internal class ForageMeshes(
                         val z = sin(angle) * 0.056f
                         val y = 0.070f + stem * 0.028f
                         color = if (stem == 1) Color(0.33f, 0.48f, 0.24f) else Color(0.23f, 0.43f, 0.24f)
-                        icoSphere { radius = 0.045f; center.set(x, y, z); steps = 0 }
+                        icoSphere {
+                            radius = 0.045f
+                            center.set(x, y, z)
+                            steps = 0
+                        }
                         color = Color(0.56f, 0.20f, 0.25f)
-                        icoSphere { radius = 0.014f; center.set(x, y + 0.038f, z); steps = 0 }
+                        icoSphere {
+                            radius = 0.014f
+                            center.set(x, y + 0.038f, z)
+                            steps = 0
+                        }
                     }
                 }
                 color = if (grass) Color(0.42f, 0.60f, 0.16f) else Color(0.32f, 0.55f, 0.17f)
@@ -68,7 +76,10 @@ internal class ForageMeshes(
             }
         }
     }
-    private val saplings = scene.addColorMesh("Planted saplings", instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
+    private val saplings = scene.addColorMesh(
+        "Planted saplings",
+        instances = MeshInstanceList(InstanceLayouts.ModelMat),
+    ) {
         generate {
             color = Color(0.45f, 0.28f, 0.13f)
             cylinder {
@@ -115,33 +126,38 @@ internal class ForageMeshes(
     private val previousGroups = mutableMapOf<Mesh<*>, List<ForagePose>>()
 
     init {
-        if (terrain.watershed == null) scene.addColorMesh("Freshwater springs") {
-            generate {
-                for (spring in springs) {
-                    val point = cellPosition(spring.x, spring.z, spring.elevationTwice)
-                    val count = 11
-                    fun edge(index: Int, size: Float): Vec3f {
-                        val angle = index * 0.57119864f
-                        val radius = size * (0.84f + ((spring.x * 83 + index * 7) and 7) / 24f)
-                        val x = point.x + cos(angle) * radius * 1.2f
-                        val z = point.z + sin(angle) * radius * 0.86f
-                        return Vec3f(x, terrain.heightAt(x, z) + 0.017f, z)
-                    }
-                    color = Color(0.13f, 0.37f, 0.35f)
-                    val pool = vertex(Vec3f(point.x, point.y + 0.020f, point.z), Vec3f.Y_AXIS)
-                    color = Color(0.29f, 0.56f, 0.48f)
-                    val wet = List(count) { vertex(edge(it, 0.108f), Vec3f.Y_AXIS) }
-                    color = Color(0.35f, 0.38f, 0.26f)
-                    val stones = List(count) { vertex(edge(it, 0.157f), Vec3f.Y_AXIS) }
-                    repeat(count) { i ->
-                        val next = (i + 1) % count
-                        addTriIndices(pool, wet[next], wet[i])
-                        addTriIndices(wet[i], wet[next], stones[next])
-                        addTriIndices(wet[i], stones[next], stones[i])
+        if (terrain.watershed == null) {
+            scene.addColorMesh("Freshwater springs") {
+                generate {
+                    for (spring in springs) {
+                        val point = cellPosition(spring.x, spring.z, spring.elevationTwice)
+                        val count = 11
+                        fun edge(index: Int, size: Float): Vec3f {
+                            val angle = index * 0.57119864f
+                            val radius = size * (0.84f + ((spring.x * 83 + index * 7) and 7) / 24f)
+                            val x = point.x + cos(angle) * radius * 1.2f
+                            val z = point.z + sin(angle) * radius * 0.86f
+                            return Vec3f(x, terrain.heightAt(x, z) + 0.017f, z)
+                        }
+                        color = Color(0.13f, 0.37f, 0.35f)
+                        val pool = vertex(Vec3f(point.x, point.y + 0.020f, point.z), Vec3f.Y_AXIS)
+                        color = Color(0.29f, 0.56f, 0.48f)
+                        val wet = List(count) { vertex(edge(it, 0.108f), Vec3f.Y_AXIS) }
+                        color = Color(0.35f, 0.38f, 0.26f)
+                        val stones = List(count) { vertex(edge(it, 0.157f), Vec3f.Y_AXIS) }
+                        repeat(count) { i ->
+                            val next = (i + 1) % count
+                            addTriIndices(pool, wet[next], wet[i])
+                            addTriIndices(wet[i], wet[next], stones[next])
+                            addTriIndices(wet[i], stones[next], stones[i])
+                        }
                     }
                 }
+                shader = KslBlinnPhongShader {
+                    color { vertexColor() }
+                    specularStrength(0.13f)
+                }
             }
-            shader = KslBlinnPhongShader { color { vertexColor() }; specularStrength(0.13f) }
         }
     }
 
@@ -152,7 +168,8 @@ internal class ForageMeshes(
         if (movedHistory || reducedMotion) sprouting = emptySet()
         if (update) {
             val prior = previous
-            if (shaping && !reducedMotion && !movedHistory && world.interpolateCreatures && prior != null) {
+            val animated = shaping && !reducedMotion && !movedHistory && world.interpolateCreatures
+            if (animated && prior != null) {
                 val found = patches.filter { patch -> patch.planted && prior.none { it.id == patch.id } }
                 if (found.isNotEmpty()) {
                     sprouting = found.mapTo(mutableSetOf(), ForagePose::id)
@@ -178,7 +195,11 @@ internal class ForageMeshes(
     private var previousGrowth = 1f
 
     private fun Mesh<*>.show(visible: List<ForagePose>, growth: Float = 1f) {
-        if (previousGroups.put(this, visible) == visible && (this != saplings || growth == 1f && previousGrowth == 1f)) return
+        if (previousGroups.put(this, visible) == visible &&
+            (this != saplings || (growth == 1f && previousGrowth == 1f))
+        ) {
+            return
+        }
         isVisible = visible.isNotEmpty()
         if (visible.isEmpty()) return
         val transform = MutableMat4f()
@@ -193,7 +214,9 @@ internal class ForageMeshes(
                     for (tuft in wildTufts(patch.biomassTier, patch.id)) {
                         val x = point.x + tuft.dx
                         val z = point.z + tuft.dz
-                        transform.setIdentity().translate(Vec3f(x, terrain.heightAt(x, z), z)).scale(Vec3f(1f, tuft.height, 1f))
+                        transform.setIdentity().translate(
+                            Vec3f(x, terrain.heightAt(x, z), z),
+                        ).scale(Vec3f(1f, tuft.height, 1f))
                         buffer.put { set(it.modelMat, transform) }
                     }
                     continue

@@ -1,9 +1,9 @@
 package id.branchworld.simulation.projection
 
-import id.branchworld.simulation.core.FireRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.FIRE_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.chapters.Chapter
-import id.branchworld.simulation.ecology.chapters.EmberSeed
+import id.branchworld.simulation.ecology.chapters.EMBER_SEED
 import id.branchworld.simulation.ecology.settlement.PlanOption
 import id.branchworld.simulation.runSimulationTest
 import id.branchworld.simulation.terrain.IslandGenerator
@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
 class EmberEchoTest {
     @Test
     fun theBurnedAndSavedHistoriesShowTheirDifferentGroundTreesAndHomes() = runSimulationTest {
-        val terrain = IslandGenerator.generate(TerrainKey(EmberSeed, WatershedWorldgenVersion))
-        val timeline = Timeline.start(terrain, FireRulesVersion, Chapter.EmberSeason)
+        val terrain = IslandGenerator.generate(TerrainKey(EMBER_SEED, WATERSHED_WORLDGEN_VERSION))
+        val timeline = Timeline.start(terrain, FIRE_RULES_VERSION, Chapter.EmberSeason)
         while (timeline.state.shaping?.warningAt == null) timeline.advance()
         val forkAt = timeline.state.tick
         while (timeline.state.tick < 700) timeline.advance()

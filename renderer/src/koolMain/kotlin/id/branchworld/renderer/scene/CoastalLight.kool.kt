@@ -100,33 +100,52 @@ internal class CoastalWater : KslShader("Coastal water") {
                     val light = weather.x
                     val dusk = weather.y
                     val distance = float1Var(distance(camera.position, p), "coastDistance")
-                    val line = float1Var(sin(p.z * 18f.const + p.x * 8.3f.const + clock * 1.55f.const +
-                        sin(p.x * 5.7f.const - p.z * 2.1f.const + clock * 0.41f.const) * 1.29f.const), "wave")
-                    val crossWave = float1Var(sin(p.x * 12.1f.const - p.z * 8.7f.const - clock * 0.89f.const), "crossWave")
+                    val line = float1Var(
+                        sin(
+                            p.z * 18f.const + p.x * 8.3f.const + clock * 1.55f.const +
+                                sin(p.x * 5.7f.const - p.z * 2.1f.const + clock * 0.41f.const) * 1.29f.const,
+                        ),
+                        "wave",
+                    )
+                    val crossWave =
+                        float1Var(sin(p.x * 12.1f.const - p.z * 8.7f.const - clock * 0.89f.const), "crossWave")
                     val detail = float1Var(1f.const - smoothStep(7f.const, 20f.const, distance), "waveDetail")
                     val swell = sin(p.x * 2.6f.const + p.z * 3.4f.const + clock * 0.89f.const)
                     val brush = swell * 0.011f.const + (line + crossWave) * 0.008f.const * detail
                     val lowLight = ground.output.rgb * float3Value(0.52f, 0.60f, 0.78f)
                     val water = float3Var(mix(lowLight, ground.output.rgb, light), "baseWater")
                     val color = float3Var(mix(water, water * float3Value(0.78f, 0.87f, 0.96f), overcast))
-                    val ripple = float1Var(smoothStep(0.53f.const, 0.96f.const, line) *
-                        smoothStep(-0.16f.const, 0.88f.const, crossWave), "ripple")
-                    val foam = smoothStep(0.66f.const, 0.84f.const, shore) * (1f.const - smoothStep(0.95f.const, 1f.const, shore))
+                    val ripple = float1Var(
+                        smoothStep(0.53f.const, 0.96f.const, line) *
+                            smoothStep(-0.16f.const, 0.88f.const, crossWave),
+                        "ripple",
+                    )
+                    val foam =
+                        smoothStep(0.66f.const, 0.84f.const, shore) *
+                            (1f.const - smoothStep(0.95f.const, 1f.const, shore))
                     val wash = sin(shore * 38f.const - clock * 1.72f.const + swell * 0.89f.const)
-                    val reflection = (ripple * 0.031f.const + smoothStep(0.44f.const, 0.98f.const, wash) * foam *
-                        (0.065f.const + crossWave * 0.026f.const)) * detail
+                    val reflection = (
+                        ripple * 0.031f.const + smoothStep(0.44f.const, 0.98f.const, wash) * foam *
+                            (0.065f.const + crossWave * 0.026f.const)
+                        ) * detail
                     color += float3Value(0.64f, 0.89f, 0.85f) * (brush + reflection)
                     val horizon = float1Var(smoothStep(8f.const, 28f.const, distance), "horizon")
                     val eye = normalize(p - camera.position)
                     val sunPath = smoothStep(0.51f.const, 0.91f.const, dot(eye, float3Value(-0.64f, -0.24f, -0.71f)))
-                    val duskReflection = (0.030f.const + ripple * 0.086f.const) * dusk * sunPath * detail * (1f.const - overcast)
+                    val duskReflection =
+                        (0.030f.const + ripple * 0.086f.const) * dusk * sunPath * detail * (1f.const - overcast)
                     color += float3Value(0.97f, 0.50f, 0.28f) * duskReflection
                     val rainGrid = float2Var(p.xz * 4.7f.const, "rainGrid")
                     val tile = float2Var(floor(rainGrid), "rainTile")
-                    val phase = float1Var(fract(sin(dot(tile, float2Value(43.12f, 75.54f))) * 4376.19f.const +
-                        clock * 1.62f.const), "ringPhase")
+                    val phase = float1Var(
+                        fract(sin(dot(tile, float2Value(43.12f, 75.54f))) * 4376.19f.const + clock * 1.62f.const),
+                        "ringPhase",
+                    )
                     val drift = sin(dot(tile, float2Value(27.89f, 18.44f))) * 0.13f.const
-                    val ring = abs(length(fract(rainGrid) - float2Value(0.5f.const + drift, 0.5f.const - drift)) - phase * 0.39f.const)
+                    val ring = abs(
+                        length(fract(rainGrid) - float2Value(0.5f.const + drift, 0.5f.const - drift)) -
+                            phase * 0.39f.const,
+                    )
                     val splash = (1f.const - smoothStep(0.009f.const, 0.032f.const, ring)) * (1f.const - phase)
                     color += float3Value(0.55f, 0.74f, 0.78f) * (splash * overcast * detail * 0.13f.const)
                     colorOutput(mix(color, air.rgb, horizon * (0.42f.const + 0.24f.const * overcast)), 1f.const)

@@ -1,11 +1,11 @@
 package id.branchworld.simulation.timeline
 
-import id.branchworld.simulation.core.LifeRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.canonicalHash
-import id.branchworld.simulation.ecology.chapters.CrossingSeed
+import id.branchworld.simulation.ecology.chapters.CROSSING_SEED
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.runSimulationTest
 import id.branchworld.simulation.save.TimelineSaveCodec
@@ -20,9 +20,9 @@ import kotlin.test.assertTrue
 
 /** A history left behind at a fork can live on by itself, exactly as if it had been played on. */
 class LiveOnTest {
-    private val terrain = IslandGenerator.generate(TerrainKey(CrossingSeed, WatershedWorldgenVersion))
+    private val terrain = IslandGenerator.generate(TerrainKey(CROSSING_SEED, WATERSHED_WORLDGEN_VERSION))
 
-    private fun wildWorld() = Timeline.start(terrain, LifeRulesVersion, start = WorldStart.Wild)
+    private fun wildWorld() = Timeline.start(terrain, LIFE_RULES_VERSION, start = WorldStart.Wild)
 
     @Test
     fun aHistoryLivesOnExactlyAsPlayingItOnWould() = runSimulationTest {
@@ -48,12 +48,17 @@ class LiveOnTest {
         val replayed = assertNotNull(timeline.seek(1, 900)).replay().engine.state
         assertEquals(reference.state.canonicalHash(), replayed.canonicalHash())
         // A replay from inside the lived days uses the snapshots taken on the way.
-        assertEquals(assertNotNull(reference.seek(1, 700)).replay().engine.state.canonicalHash(),
-            assertNotNull(timeline.seek(1, 700)).replay().engine.state.canonicalHash())
+        assertEquals(
+            assertNotNull(reference.seek(1, 700)).replay().engine.state.canonicalHash(),
+            assertNotNull(timeline.seek(1, 700)).replay().engine.state.canonicalHash(),
+        )
         // The history in play is untouched.
         assertEquals(2, timeline.branchId)
 
         val restored = TimelineSaveCodec.restore(TimelineSaveCodec.encode(timeline.checkpoint())).timeline
-        assertEquals(reference.state.canonicalHash(), assertNotNull(restored.seek(1, 900)).replay().engine.state.canonicalHash())
+        assertEquals(
+            reference.state.canonicalHash(),
+            assertNotNull(restored.seek(1, 900)).replay().engine.state.canonicalHash(),
+        )
     }
 }

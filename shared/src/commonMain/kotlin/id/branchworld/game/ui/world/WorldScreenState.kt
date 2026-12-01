@@ -44,6 +44,7 @@ internal class WorldScreenState(
     var plantingNotice by mutableStateOf<Int?>(null)
 
     var focus by mutableStateOf<WorldCamera.Focus?>(null)
+
     /** Watch mode: the camera follows whatever is most worth seeing until the player moves it. */
     var watching by mutableStateOf(false)
     var focusRequest by mutableIntStateOf(0)
@@ -73,7 +74,8 @@ internal class WorldScreenState(
     /** Opens [destination], or closes the panel. Following a creature survives closing its inspector. */
     fun showPanel(destination: WorldPanel?) {
         if (destination != panel || destination == null) {
-            val keepFollowing = panel == WorldPanel.Inspect && destination == null && focus is WorldCamera.Focus.Creature
+            val keepFollowing =
+                panel == WorldPanel.Inspect && destination == null && focus is WorldCamera.Focus.Creature
             if (!keepFollowing) focus = null
             shapeSites = emptyList()
             panel = destination
@@ -90,7 +92,7 @@ internal class WorldScreenState(
     }
 
     companion object {
-        val Saver = listSaver<WorldScreenState, Any?>(
+        val saver = listSaver<WorldScreenState, Any?>(
             save = { listOf(it.panel?.name, it.overlay?.name, it.tool.name, it.selectedId, it.announcedPlanting) },
             restore = {
                 WorldScreenState(

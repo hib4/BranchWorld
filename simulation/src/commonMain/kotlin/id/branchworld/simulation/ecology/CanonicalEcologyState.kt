@@ -1,18 +1,22 @@
 package id.branchworld.simulation.ecology
 
-import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.CanonicalWriter
 import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.core.canonicalHash
 import id.branchworld.simulation.ecology.chronicle.EventRef
 import id.branchworld.simulation.ecology.chronicle.WorldChronicle
+import id.branchworld.simulation.ecology.environment.ShapingState
 import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.ecology.fire.FireState
 import id.branchworld.simulation.ecology.life.CreatureLife
 import id.branchworld.simulation.ecology.life.LifeState
 import id.branchworld.simulation.ecology.life.prey
 import id.branchworld.simulation.ecology.range.HabitatState
+import id.branchworld.simulation.ecology.settlement.Settlement
+import id.branchworld.simulation.ecology.settlement.SettlementWorld
 import id.branchworld.simulation.ecology.settlement.VillageState
+import id.branchworld.simulation.ecology.wildlife.WildlifeHistory
 import id.branchworld.simulation.legacy.canonicalHash
 
 /** All IDs, arrays, and optional keys have explicit little-endian encodings. */
@@ -29,114 +33,22 @@ internal fun EcologyState.canonicalBytes(): ByteArray = CanonicalWriter().run {
     writeLong(ledger.births)
     writeLong(ledger.deaths)
     writeInt(springs.size)
-    springs.forEach(::writeCell)
+    for (spring in springs) writeCell(spring)
     writeInt(patches.size)
-    for (patch in patches) {
-        writeInt(patch.id)
-        writeCell(patch.cell)
-        writeInt(patch.kind.canonicalId)
-        writeInt(patch.capacity)
-        writeInt(patch.regrowth)
-        writeInt(patch.biomass)
-        if (rulesVersion >= LivingLandRulesVersion) writeLong(patch.wornUntil)
-    }
+    for (patch in patches) writePatch(patch, wearsGround = rulesVersion >= LIVING_LAND_RULES_VERSION)
     writeInt(creatures.size)
-    for (animal in creatures) {
-        writeLong(animal.id)
-        writeInt(animal.species.canonicalId)
-        writeCell(animal.cell)
-        writeInt(animal.food)
-        writeInt(animal.water)
-        writeInt(animal.energy)
-        writeLong(animal.matureAt)
-        writeLong(animal.breedAfter)
-        writeInt(animal.depletedTicks)
-        writeInt(animal.heading.canonicalId)
-        writeInt(animal.action.canonicalId)
-        val goal = animal.goal
-        writeInt(goal?.need?.canonicalId ?: 0)
-        if (goal != null) writeCell(goal.cell)
-        writeOptionalCell(animal.waypoint)
-        animal.wildlife?.let {
-            writeLong(it.bornAt)
-            writeCell(it.home)
-            writeLong(it.prey ?: 0L)
-            writeLong(it.huntUntil)
-        }
-        animal.life?.let(::writeCreatureLife)
-    }
+    for (animal in creatures) writeCreature(animal)
     environment?.let {
         writeInt(if (it.weather == Weather.Dry) 0 else 1)
         writeLong(it.nextChange)
         writeULong(it.randomState)
         it.recharge?.let(::writeInt)
         writeLong(ledger.introduced)
-        patches.forEach { patch -> writeInt(if (patch.planted) 1 else 0) }
+        for (patch in patches) writeInt(if (patch.planted) 1 else 0)
     }
-    settlements?.let { world ->
-        writeLong(world.gatheredFood)
-        writeLong(world.gatheredWood)
-        writeInt(world.sites.size)
-        for (site in world.sites) {
-            writeInt(site.id)
-            writeLong(site.foundedAt)
-            writeCell(site.center)
-            writeCell(site.field)
-            writeInt(site.lots.size)
-            site.lots.forEach(::writeCell)
-            writeInt(site.residents)
-            writeInt(site.homes)
-            writeInt(site.food)
-            writeInt(site.wood)
-            writeInt(site.stone)
-            writeInt(site.stoneRemaining)
-            writeInt(site.shortage)
-            writeInt(site.surplus)
-            writeInt(site.labor.farm)
-            writeInt(site.labor.wood)
-            writeInt(site.labor.stone)
-            writeInt(site.foodBalance)
-            site.welfare?.let {
-                writeCell(it.bank)
-                writeInt(it.water)
-                writeInt(it.unmet)
-                writeInt(it.cropYield)
-                writeLong(it.firstShortage ?: 0L)
-                writeLong(it.firstRecovery ?: 0L)
-            }
-        }
-        writeInt(world.events.size)
-        for (event in world.events) {
-            writeLong(event.tick)
-            writeInt(event.siteId)
-            writeInt(event.kind.code)
-            writeInt(event.amount)
-        }
-        world.village?.let { writeVillage(it, habitat != null, fire != null) }
-    }
-    wildlife?.let { history ->
-        writeLong(history.catches)
-        writeInt(history.events.size)
-        for (event in history.events) {
-            writeLong(event.tick)
-            writeLong(event.id)
-            writeInt(event.species.canonicalId)
-            writeInt(event.kind.canonicalId)
-            writeCell(event.cell)
-        }
-    }
-    shaping?.let {
-        writeInt(if (it.spent) 1 else 0)
-        writeLong(it.refilledSpell)
-        writeLong(it.warningAt ?: 0L)
-        writeLong(it.shower?.startedAt ?: 0L)
-        it.shower?.let { shower -> writeInt(shower.region) }
-        writeInt(it.pools.size)
-        for (pool in it.pools) {
-            writeInt(pool.region)
-            writeInt(pool.retained)
-        }
-    }
+    settlements?.let { writeSettlements(it, hasHabitat = habitat != null, hasFire = fire != null) }
+    wildlife?.let(::writeWildlifeHistory)
+    shaping?.let(::writeShaping)
     habitat?.let(::writeHabitat)
     fire?.let {
         writeFire(it)
@@ -144,6 +56,110 @@ internal fun EcologyState.canonicalBytes(): ByteArray = CanonicalWriter().run {
     }
     life?.let(::writeLife)
     bytes()
+}
+
+private fun CanonicalWriter.writePatch(patch: ForagePatch, wearsGround: Boolean) {
+    writeInt(patch.id)
+    writeCell(patch.cell)
+    writeInt(patch.kind.canonicalId)
+    writeInt(patch.capacity)
+    writeInt(patch.regrowth)
+    writeInt(patch.biomass)
+    if (wearsGround) writeLong(patch.wornUntil)
+}
+
+private fun CanonicalWriter.writeCreature(animal: Creature) {
+    writeLong(animal.id)
+    writeInt(animal.species.canonicalId)
+    writeCell(animal.cell)
+    writeInt(animal.food)
+    writeInt(animal.water)
+    writeInt(animal.energy)
+    writeLong(animal.matureAt)
+    writeLong(animal.breedAfter)
+    writeInt(animal.depletedTicks)
+    writeInt(animal.heading.canonicalId)
+    writeInt(animal.action.canonicalId)
+    val goal = animal.goal
+    writeInt(goal?.need?.canonicalId ?: 0)
+    if (goal != null) writeCell(goal.cell)
+    writeOptionalCell(animal.waypoint)
+    animal.wildlife?.let {
+        writeLong(it.bornAt)
+        writeCell(it.home)
+        writeLong(it.prey ?: 0L)
+        writeLong(it.huntUntil)
+    }
+    animal.life?.let(::writeCreatureLife)
+}
+
+private fun CanonicalWriter.writeSettlements(world: SettlementWorld, hasHabitat: Boolean, hasFire: Boolean) {
+    writeLong(world.gatheredFood)
+    writeLong(world.gatheredWood)
+    writeInt(world.sites.size)
+    for (site in world.sites) writeSite(site)
+    writeInt(world.events.size)
+    for (event in world.events) {
+        writeLong(event.tick)
+        writeInt(event.siteId)
+        writeInt(event.kind.code)
+        writeInt(event.amount)
+    }
+    world.village?.let { writeVillage(it, hasHabitat, hasFire) }
+}
+
+private fun CanonicalWriter.writeSite(site: Settlement) {
+    writeInt(site.id)
+    writeLong(site.foundedAt)
+    writeCell(site.center)
+    writeCell(site.field)
+    writeInt(site.lots.size)
+    for (lot in site.lots) writeCell(lot)
+    writeInt(site.residents)
+    writeInt(site.homes)
+    writeInt(site.food)
+    writeInt(site.wood)
+    writeInt(site.stone)
+    writeInt(site.stoneRemaining)
+    writeInt(site.shortage)
+    writeInt(site.surplus)
+    writeInt(site.labor.farm)
+    writeInt(site.labor.wood)
+    writeInt(site.labor.stone)
+    writeInt(site.foodBalance)
+    site.welfare?.let {
+        writeCell(it.bank)
+        writeInt(it.water)
+        writeInt(it.unmet)
+        writeInt(it.cropYield)
+        writeLong(it.firstShortage ?: 0L)
+        writeLong(it.firstRecovery ?: 0L)
+    }
+}
+
+private fun CanonicalWriter.writeWildlifeHistory(history: WildlifeHistory) {
+    writeLong(history.catches)
+    writeInt(history.events.size)
+    for (event in history.events) {
+        writeLong(event.tick)
+        writeLong(event.id)
+        writeInt(event.species.canonicalId)
+        writeInt(event.kind.canonicalId)
+        writeCell(event.cell)
+    }
+}
+
+private fun CanonicalWriter.writeShaping(shaping: ShapingState) {
+    writeInt(if (shaping.spent) 1 else 0)
+    writeLong(shaping.refilledSpell)
+    writeLong(shaping.warningAt ?: 0L)
+    writeLong(shaping.shower?.startedAt ?: 0L)
+    shaping.shower?.let { shower -> writeInt(shower.region) }
+    writeInt(shaping.pools.size)
+    for (pool in shaping.pools) {
+        writeInt(pool.region)
+        writeInt(pool.retained)
+    }
 }
 
 /** Rules v12 per-creature section. Absent in earlier rules, so their canonical bytes are unchanged. */
@@ -348,7 +364,7 @@ private fun CanonicalWriter.writeVillage(village: VillageState, ranges: Boolean,
         writeLong(petition.raisedAt)
         writeLong(petition.deadline)
         writeInt(petition.options.size)
-        petition.options.forEach { writeInt(it.code) }
+        for (option in petition.options) writeInt(option.code)
         writeInt(petition.choice?.code ?: 0)
         writeLong(petition.decidedAt ?: -1L)
         writeInt(if (petition.byKeeper) 1 else 0)

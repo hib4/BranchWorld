@@ -12,6 +12,7 @@ import id.branchworld.simulation.timeline.BranchSummary
 internal sealed interface PlaceOutcome {
     data object Placed : PlaceOutcome
     data class Rejected(val check: PlacementCheck) : PlaceOutcome
+
     /** The player is looking at the past; a new history must begin there first. */
     data object ViewingPast : PlaceOutcome
     data object Busy : PlaceOutcome
@@ -31,7 +32,9 @@ internal data class TimelineView(
 }
 
 internal data class ShapeTarget(
-    val sites: List<GroundPoint>, val field: GroundPoint?, val bank: GroundPoint?,
+    val sites: List<GroundPoint>,
+    val field: GroundPoint?,
+    val bank: GroundPoint?,
     val blocked: id.branchworld.simulation.ecology.environment.ShapeBlock?,
     /** Rules v11: marks along the firebreak line and its length in stretches (2-cell tiles). */
     val cutMarks: List<GroundPoint> = emptyList(),

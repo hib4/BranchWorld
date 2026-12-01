@@ -9,6 +9,7 @@ import platform.UIKit.UIView
  * turns that data into RealityKit entities. All arrays are little-endian: Float32 positions, normals (xyz) and colours
  * (rgba), texture coordinates (uv) and Int32 indices.
  */
+@Suppress("TooManyFunctions") // Deliberate API surface; splitting it is an architecture change (AGENTS.md 5.1).
 interface WorldStage {
     /** The view the stage draws into; Compose hosts it beneath the interface. */
     fun makeView(): UIView
@@ -39,7 +40,15 @@ interface WorldStage {
      */
     fun setTransforms(records: NSData)
 
-    fun setCamera(eyeX: Float, eyeY: Float, eyeZ: Float, targetX: Float, targetY: Float, targetZ: Float, fovDegrees: Float)
+    fun setCamera(
+        eyeX: Float,
+        eyeY: Float,
+        eyeZ: Float,
+        targetX: Float,
+        targetY: Float,
+        targetZ: Float,
+        fovDegrees: Float,
+    )
 
     /** The eight lighting texels every shader reads (RGBA bytes, see `lightingTexels`) and the clear colour behind the world. */
     fun setLighting(texels: NSData, backgroundR: Float, backgroundG: Float, backgroundB: Float)

@@ -33,8 +33,7 @@ internal class WorldCommands<C : WorldCommand>(private val recordHistory: Boolea
         return true
     }
 
-    fun at(tick: Long): List<C> =
-        pending.remove(tick)?.values?.sortedBy(WorldCommand::sequence).orEmpty()
+    fun at(tick: Long): List<C> = pending.remove(tick)?.values?.sortedBy(WorldCommand::sequence).orEmpty()
 
     fun pending(): List<C> = pending.values.flatMap { it.values }.sortedWith(commandOrder)
 

@@ -1,9 +1,9 @@
 package id.branchworld.renderer.camera
 
-import id.branchworld.renderer.geometry.CellSize
-import id.branchworld.renderer.geometry.ElevationScale
+import id.branchworld.renderer.geometry.CELL_SIZE
+import id.branchworld.renderer.geometry.ELEVATION_SCALE
 import id.branchworld.renderer.geometry.Point3
-import id.branchworld.renderer.geometry.SeaLevel
+import id.branchworld.renderer.geometry.SEA_LEVEL
 import id.branchworld.renderer.geometry.cellPosition
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.simulation.projection.CreaturePose
@@ -18,7 +18,7 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /** The diorama camera's vertical field of view. The scene and picking share it so a tap lands where it looks. */
-internal const val ViewFovYDegrees = 47f
+internal const val VIEW_FOV_Y_DEGREES = 47f
 
 internal data class Ray(val origin: Point3, val direction: Point3)
 
@@ -36,9 +36,15 @@ private class Basis(camera: PreviewCamera) {
 }
 
 /** The ray from the eye through a pixel of a [width]×[height] view. */
-internal fun PreviewCamera.viewRay(x: Float, y: Float, width: Float, height: Float, fovY: Float = ViewFovYDegrees): Ray {
+internal fun PreviewCamera.viewRay(
+    x: Float,
+    y: Float,
+    width: Float,
+    height: Float,
+    fovY: Float = VIEW_FOV_Y_DEGREES,
+): Ray {
     val basis = Basis(this)
-    val half = tan(fovY * DegreesToRadians / 2f)
+    val half = tan(fovY * DEGREES_TO_RADIANS / 2f)
     val aspect = width / height.coerceAtLeast(1f)
     val ndcX = 2f * x / width - 1f
     val ndcY = 1f - 2f * y / height
@@ -47,12 +53,17 @@ internal fun PreviewCamera.viewRay(x: Float, y: Float, width: Float, height: Flo
 }
 
 /** The pixel a world point is drawn at, or null when it is behind the camera. */
-internal fun PreviewCamera.screenPoint(point: Point3, width: Float, height: Float, fovY: Float = ViewFovYDegrees): Pair<Float, Float>? {
+internal fun PreviewCamera.screenPoint(
+    point: Point3,
+    width: Float,
+    height: Float,
+    fovY: Float = VIEW_FOV_Y_DEGREES,
+): Pair<Float, Float>? {
     val basis = Basis(this)
     val view = point - basis.eye
     val depth = view dot basis.forward
     if (depth <= 0.01f) return null
-    val half = tan(fovY * DegreesToRadians / 2f)
+    val half = tan(fovY * DEGREES_TO_RADIANS / 2f)
     val aspect = width / height.coerceAtLeast(1f)
     val ndcX = (view dot basis.right) / (depth * half * aspect)
     val ndcY = (view dot basis.up) / (depth * half)
@@ -64,15 +75,15 @@ internal data class GroundHit(val cellX: Int, val cellZ: Int, val water: Boolean
 /** The surface a ray meets first: land, the sea or an inland pool. */
 internal fun TerrainMap.surfaceAt(x: Float, z: Float): Float {
     val land = heightAt(x, z)
-    val cellX = floor(x / CellSize).toInt()
-    val cellZ = floor(z / CellSize).toInt()
-    val pool = watershed?.waterAt(cellX, cellZ)?.surfaceTwice?.let { it * (ElevationScale / 2) }
-    return maxOf(land, SeaLevel, pool ?: Float.NEGATIVE_INFINITY)
+    val cellX = floor(x / CELL_SIZE).toInt()
+    val cellZ = floor(z / CELL_SIZE).toInt()
+    val pool = watershed?.waterAt(cellX, cellZ)?.surfaceTwice?.let { it * (ELEVATION_SCALE / 2) }
+    return maxOf(land, SEA_LEVEL, pool ?: Float.NEGATIVE_INFINITY)
 }
 
 /** Marches [ray] over the island and refines the crossing; null when it misses the map. */
 internal fun TerrainMap.raycastGround(ray: Ray, maxDistance: Float = 60f): GroundHit? {
-    val step = CellSize / 2f
+    val step = CELL_SIZE / 2f
     var previous = 0f
     var t = 0f
     val low = -0.5f
@@ -88,11 +99,11 @@ internal fun TerrainMap.raycastGround(ray: Ray, maxDistance: Float = 60f): Groun
                 if (probe.y <= surfaceAt(probe.x, probe.z)) far = mid else near = mid
             }
             val hit = ray.origin + ray.direction * far
-            val cellX = floor(hit.x / CellSize).toInt()
-            val cellZ = floor(hit.z / CellSize).toInt()
+            val cellX = floor(hit.x / CELL_SIZE).toInt()
+            val cellZ = floor(hit.z / CELL_SIZE).toInt()
             val ground = cellAt(cellX, cellZ) ?: return null
             val pool = watershed?.waterAt(cellX, cellZ)
-            val water = ground.biome == Biome.Water || pool != null && pool.surfaceTwice > ground.elevationTwice
+            val water = ground.biome == Biome.Water || (pool != null && pool.surfaceTwice > ground.elevationTwice)
             return GroundHit(cellX, cellZ, water, hit)
         }
         previous = t
@@ -131,4 +142,4 @@ internal fun pickWorld(
     return WorldPick(ground?.takeIf { !hit.water }, water = hit?.water == true, creatureId = nearest)
 }
 
-private const val DegreesToRadians = 0.017453292f
+private const val DEGREES_TO_RADIANS = 0.017453292f

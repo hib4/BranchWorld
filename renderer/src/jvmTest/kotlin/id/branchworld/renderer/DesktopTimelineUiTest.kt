@@ -32,7 +32,9 @@ class DesktopTimelineUiTest {
     @Test
     fun seekForkAndSwitchAtTheSameTick() = runDesktopComposeUiTest(width = 1000, height = 1400) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         setContent {
@@ -69,53 +71,56 @@ class DesktopTimelineUiTest {
     }
 
     @Test
-    fun compareScrubberAndViewportHoldTheSameTickForBothBranches() = runDesktopComposeUiTest(width = 720, height = 1000) {
-        val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
-        }
-        var viewport: WorldRenderSource? = null
-        setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport { _, world -> SideEffect { viewport = world } }))
+    fun compareScrubberAndViewportHoldTheSameTickForBothBranches() =
+        runDesktopComposeUiTest(width = 720, height = 1000) {
+            val owner = object : LifecycleOwner {
+                override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                    currentState = Lifecycle.State.RESUMED
+                }
             }
+            var viewport: WorldRenderSource? = null
+            setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    App(AppServices(viewport = worldViewport { _, world -> SideEffect { viewport = world } }))
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) { viewport != null }
+            beginFadingGrove()
+            awaitControl("Pause")
+            tap("Pause")
+            tap("Menu")
+            tap("Settings")
+            click("Timeline tick tools")
+            tap("Close")
+            tap("Timeline")
+            enterTick("60")
+            click("Play to tick")
+            waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
+            enterTick("20")
+            click("Go to tick")
+            waitUntil(timeoutMillis = 5_000) { viewport?.poses?.value?.tick == 20L }
+            click("Start another history here")
+            onNodeWithText("Start this history").performClick()
+            awaitText("History: History 2")
+            enterTick("60")
+            click("Play to tick")
+            waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
+            val stableViewport = checkNotNull(viewport)
+            click("Compare histories")
+            awaitText("Viewing History 2 at tick 60")
+            click("Compare details")
+            onNodeWithContentDescription("Timeline position").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+            awaitText("Viewing History 2 at tick 20")
+            click("Show left")
+            awaitText("Viewing First history at tick 20")
+            assertEquals(1, stableViewport.poses.value.branchId)
+            assertEquals(20L, stableViewport.poses.value.tick)
+            assertEquals(stableViewport, viewport)
+            click("Close comparison")
+            waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
+            assertEquals(60L, stableViewport.poses.value.tick)
         }
-        waitUntil(timeoutMillis = 5_000) { viewport != null }
-        beginFadingGrove()
-        awaitControl("Pause")
-        tap("Pause")
-        tap("Menu")
-        tap("Settings")
-        click("Timeline tick tools")
-        tap("Close")
-        tap("Timeline")
-        enterTick("60")
-        click("Play to tick")
-        waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
-        enterTick("20")
-        click("Go to tick")
-        waitUntil(timeoutMillis = 5_000) { viewport?.poses?.value?.tick == 20L }
-        click("Start another history here")
-        onNodeWithText("Start this history").performClick()
-        awaitText("History: History 2")
-        enterTick("60")
-        click("Play to tick")
-        waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
-        val stableViewport = checkNotNull(viewport)
-        click("Compare histories")
-        awaitText("Viewing History 2 at tick 60")
-        click("Compare details")
-        onNodeWithContentDescription("Timeline position").performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
-        awaitText("Viewing History 2 at tick 20")
-        click("Show left")
-        awaitText("Viewing First history at tick 20")
-        assertEquals(1, stableViewport.poses.value.branchId)
-        assertEquals(20L, stableViewport.poses.value.tick)
-        assertEquals(stableViewport, viewport)
-        click("Close comparison")
-        waitUntil(timeoutMillis = 8_000) { viewport?.poses?.value?.tick == 60L }
-        assertEquals(60L, stableViewport.poses.value.tick)
-    }
 
     private fun ComposeUiTest.click(text: String) {
         onNodeWithText(text).performScrollTo().performClick()

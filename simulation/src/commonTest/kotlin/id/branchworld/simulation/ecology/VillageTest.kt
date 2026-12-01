@@ -1,10 +1,10 @@
 package id.branchworld.simulation.ecology
 
 import id.branchworld.simulation.command.EndorsePlan
-import id.branchworld.simulation.core.VillageRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.VILLAGE_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.canonicalHash
-import id.branchworld.simulation.ecology.chapters.FadingGroveSeed
+import id.branchworld.simulation.ecology.chapters.FADING_GROVE_SEED
 import id.branchworld.simulation.ecology.settlement.Hardship
 import id.branchworld.simulation.ecology.settlement.PetitionKind
 import id.branchworld.simulation.ecology.settlement.PlanOption
@@ -30,12 +30,13 @@ import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
 class VillageTest {
-    private fun terrain(seed: Long = FadingGroveSeed) = IslandGenerator.generate(TerrainKey(seed, WatershedWorldgenVersion))
+    private fun terrain(seed: Long = FADING_GROVE_SEED) =
+        IslandGenerator.generate(TerrainKey(seed, WATERSHED_WORLDGEN_VERSION))
 
     @Test
     fun hollowmereIsFoundedByNamedHouseholds() {
         val timeline = Timeline.start(terrain())
-        assertEquals(VillageRulesVersion, timeline.state.rulesVersion)
+        assertEquals(VILLAGE_RULES_VERSION, timeline.state.rulesVersion)
         timeline.advanceTo(60)
         val world = assertNotNull(timeline.state.settlements)
         val village = assertNotNull(world.village)
@@ -119,7 +120,9 @@ class VillageTest {
         val homes = listOf(rain, grove, flats).map { state -> state.settlements!!.sites.sumOf { it.homes } }
         val hashes = listOf(rain, grove, flats).map { it.canonicalHash() }
         println("HOLLOWMERE_DIVERGENCE residents=$residents homes=$homes hashes=$hashes")
-        println("HOLLOWMERE_CHRONICLE rain=${rainVillage.chronicle}\ngrove=${groveVillage.chronicle}\nflats=${flatsVillage.chronicle}")
+        println(
+            "HOLLOWMERE_CHRONICLE rain=${rainVillage.chronicle}\ngrove=${groveVillage.chronicle}\nflats=${flatsVillage.chronicle}",
+        )
         assertEquals(3, hashes.distinct().size)
         // Pinned from matching JVM, Android host and shared iOS runs of rules v9.
         assertEquals(listOf("5b833cb3915a6c38", "b9bef37b5d213fe0", "0b45d2a4adaf82c4"), hashes)
@@ -129,11 +132,23 @@ class VillageTest {
         val restored = TimelineSaveCodec.restore(bytes).timeline
         assertEquals(timeline.checkpoint(), restored.checkpoint())
         for (branch in restored.checkpoint().branches) {
-            val rebuilt = ReplayRequest(terrain, branch.id, branch.head.tick, branch.start, branch.commands).replay().engine.state
+            val rebuilt = ReplayRequest(
+                terrain,
+                branch.id,
+                branch.head.tick,
+                branch.start,
+                branch.commands,
+            ).replay().engine.state
             assertEquals(branch.head.canonicalHash(), rebuilt.canonicalHash())
         }
-        assertEquals(rain.canonicalHash(), assertNotNull(restored.seek(rainId, 1500)).replay().engine.state.canonicalHash())
-        assertEquals(flats.canonicalHash(), assertNotNull(restored.seek(flatsId, 1500)).replay().engine.state.canonicalHash())
+        assertEquals(
+            rain.canonicalHash(),
+            assertNotNull(restored.seek(rainId, 1500)).replay().engine.state.canonicalHash(),
+        )
+        assertEquals(
+            flats.canonicalHash(),
+            assertNotNull(restored.seek(flatsId, 1500)).replay().engine.state.canonicalHash(),
+        )
         assertTrue(restored.checkpoint().branches.single { it.id == flatsId }.commands.any { it is EndorsePlan })
     }
 
@@ -150,9 +165,11 @@ class VillageTest {
         val decided = timeline.state.settlements!!.village!!.petitions.single()
         assertEquals(petition.deadline, decided.decidedAt)
         assertFalse(decided.byKeeper)
-        assertTrue(timeline.state.settlements!!.village!!.chronicle.any {
-            it.kind == VillageEventKind.PlanChosen && it.subject == petition.id && it.tick == petition.deadline
-        })
+        assertTrue(
+            timeline.state.settlements!!.village!!.chronicle.any {
+                it.kind == VillageEventKind.PlanChosen && it.subject == petition.id && it.tick == petition.deadline
+            },
+        )
     }
 
     @Test
@@ -178,9 +195,9 @@ class VillageTest {
     @Test
     fun villageRulesStayBoundedOnEveryGalleryIsland() {
         val grazing = mutableListOf<Long>()
-        for (seed in listOf(FadingGroveSeed, 271828L, 424242L)) {
+        for (seed in listOf(FADING_GROVE_SEED, 271828L, 424242L)) {
             val terrain = terrain(seed)
-            val engine = EcologyEngine(terrain, rulesVersion = VillageRulesVersion, recordHistory = false)
+            val engine = EcologyEngine(terrain, rulesVersion = VILLAGE_RULES_VERSION, recordHistory = false)
             val started = TimeSource.Monotonic.markNow()
             var grazed = false
             while (engine.state.tick < 24_000) {
@@ -190,16 +207,22 @@ class VillageTest {
             }
             val state = engine.state
             val village = assertNotNull(state.settlements?.village)
-            println("VILLAGE_SOAK,$seed,${state.canonicalHash()},residents=${state.settlements!!.sites.map { it.residents }}," +
-                "households=${village.households.count { it.active }},structures=${village.structures.size}," +
-                "species=${PreLifeSpecies.map { s -> state.creatures.count { it.species == s } }},ms=${started.elapsedNow().inWholeMilliseconds}")
+            println(
+                "VILLAGE_SOAK,$seed,${state.canonicalHash()},residents=${state.settlements!!.sites.map {
+                    it.residents
+                }}," +
+                    "households=${village.households.count { it.active }},structures=${village.structures.size}," +
+                    "species=${PRE_LIFE_SPECIES.map { s ->
+                        state.creatures.count { it.species == s }
+                    }},ms=${started.elapsedNow().inWholeMilliseconds}",
+            )
             assertTrue(state.settlements.sites.isNotEmpty())
-            assertTrue(PreLifeSpecies.all { species -> state.creatures.any { it.species == species } })
+            assertTrue(PRE_LIFE_SPECIES.all { species -> state.creatures.any { it.species == species } })
             if (grazed) grazing.add(seed)
             println("VILLAGE_SOAK_EVENTS,$seed,${village.chronicle.groupingBy { it.kind }.eachCount()}")
         }
         // Wildlife only raids fields where herbivores actually feed nearby; the valley's headwater field is one.
-        assertTrue(FadingGroveSeed in grazing)
+        assertTrue(FADING_GROVE_SEED in grazing)
     }
 
     private fun Timeline.advanceTo(tick: Long) {

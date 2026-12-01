@@ -52,6 +52,7 @@ internal class DesktopMusic {
             stopped = true
         }
 
+        @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
         fun stream() {
             if (leaving || stopped) return
             try {
@@ -79,9 +80,9 @@ internal class DesktopMusic {
                             leftFrom = volume
                         }
                         volume = if (leftAt >= 0) {
-                            MusicGlide.ramp(leftFrom, 0f, playedMillis - leftAt, MusicGlide.FadeOutMillis)
+                            MusicGlide.ramp(leftFrom, 0f, playedMillis - leftAt, MusicGlide.FADE_OUT_MILLIS)
                         } else {
-                            MusicGlide.ramp(0f, MusicGlide.Volume, playedMillis, MusicGlide.FadeInMillis)
+                            MusicGlide.ramp(0f, MusicGlide.VOLUME, playedMillis, MusicGlide.FADE_IN_MILLIS)
                         }
                         scale(buffer, read, volume)
                         line.write(buffer, 0, read)
@@ -93,7 +94,9 @@ internal class DesktopMusic {
                     if (finished && !leaving && !stopped) {
                         DevLog.info { "BranchWorldSound Music ${track.name} ended" }
                         ended()
-                    } else DevLog.info { "BranchWorldSound Music ${track.name} faded" }
+                    } else {
+                        DevLog.info { "BranchWorldSound Music ${track.name} faded" }
+                    }
                 }
             } catch (error: Exception) {
                 DevLog.warn("BranchWorldSound Could not play music ${track.name}", error)

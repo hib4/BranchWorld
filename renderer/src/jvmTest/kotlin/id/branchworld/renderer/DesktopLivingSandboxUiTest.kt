@@ -58,7 +58,9 @@ class DesktopLivingSandboxUiTest {
     @Test
     fun aPlayerSetsDownRabbitsAndWolvesAndTheyLiveOnTheirOwn() = runDesktopComposeUiTest(width = 1280, height = 800) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         val controller = PreviewController()
         var world: WorldRenderSource? = null
@@ -68,20 +70,27 @@ class DesktopLivingSandboxUiTest {
         val store = MemoryStore()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport(present = {
-                        camera = it
-                        controller.present(it)
-                    }) { modifier, projection ->
-                        SideEffect {
-                            controller.showWorld(projection)
-                            world = projection
-                        }
-                        Box(modifier.onSizeChanged {
-                            width = it.width.toFloat()
-                            height = it.height.toFloat()
-                            controller.resize(it.width, it.height)
-                        }.testTag("viewport").pointerCameraInput(controller))
-                    }, saveStore = store))
+                App(
+                    AppServices(
+                        viewport = worldViewport(present = {
+                            camera = it
+                            controller.present(it)
+                        }) { modifier, projection ->
+                            SideEffect {
+                                controller.showWorld(projection)
+                                world = projection
+                            }
+                            Box(
+                                modifier.onSizeChanged {
+                                    width = it.width.toFloat()
+                                    height = it.height.toFloat()
+                                    controller.resize(it.width, it.height)
+                                }.testTag("viewport").pointerCameraInput(controller),
+                            )
+                        },
+                        saveStore = store,
+                    ),
+                )
             }
         }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("New world").fetchSemanticsNodes().isNotEmpty() }
@@ -102,7 +111,11 @@ class DesktopLivingSandboxUiTest {
         fun clickCell(x: Int, z: Int) {
             val terrain = source.terrain
             val center = cellPosition(x, z, terrain.cellAt(x, z)!!.elevationTwice)
-            val (px, py) = controller.camera.value.screenPoint(Point3(center.x, terrain.heightAt(center.x, center.z), center.z), width, height)!!
+            val (px, py) = controller.camera.value.screenPoint(
+                Point3(center.x, terrain.heightAt(center.x, center.z), center.z),
+                width,
+                height,
+            )!!
             onNodeWithTag("viewport").performMouseInput {
                 moveTo(Offset(px, py))
                 press(MouseButton.Primary)
@@ -114,17 +127,28 @@ class DesktopLivingSandboxUiTest {
         // Open meadow near the middle of the view, whatever the island: rabbits close together, wolves a little way off.
         val island = IslandEcology(source.terrain)
         val pose = controller.camera.value
+
         // A little left of and below the middle of the view, clear of the panels at the edges.
         fun screen(cell: GridCell): Pair<Float, Float>? {
             val center = cellPosition(cell.x, cell.z, source.terrain.cellAt(cell.x, cell.z)!!.elevationTwice)
-            return pose.screenPoint(Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z), width, height)
+            return pose.screenPoint(
+                Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z),
+                width,
+                height,
+            )
         }
         val aim = width * 0.40f to height * 0.60f
         val open = island.roamCells(Species.Rabbit).filter { source.terrain.cellAt(it.x, it.z)!!.walkable }
             .mapNotNull { cell -> screen(cell)?.let { cell to hypot(it.first - aim.first, it.second - aim.second) } }
             .filter { it.second < width * 0.2f }.sortedBy { it.second }.map { it.first }
         fun spaced(cells: List<GridCell>, count: Int, gap: Int) = cells.fold(emptyList<GridCell>()) { chosen, cell ->
-            if (chosen.size < count && chosen.all { abs(it.x - cell.x) + abs(it.z - cell.z) >= gap }) chosen + cell else chosen
+            if (chosen.size < count &&
+                chosen.all { abs(it.x - cell.x) + abs(it.z - cell.z) >= gap }
+            ) {
+                chosen + cell
+            } else {
+                chosen
+            }
         }
         val warren = spaced(open, 4, 2)
         val den = spaced(open.filter { cell -> warren.minOf { abs(it.x - cell.x) + abs(it.z - cell.z) } in 5..9 }, 2, 2)
@@ -136,7 +160,11 @@ class DesktopLivingSandboxUiTest {
         assertTrue(first.walkable)
         run {
             val center = cellPosition(warren[0].x, warren[0].z, first.elevationTwice)
-            val (px, py) = controller.camera.value.screenPoint(Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z), width, height)!!
+            val (px, py) = controller.camera.value.screenPoint(
+                Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z),
+                width,
+                height,
+            )!!
             onNodeWithTag("viewport").performMouseInput { moveTo(Offset(px, py)) }
             waitForIdle()
             assertEquals(warren[0].x, source.pointer.hover.value?.ground?.x, "hover pick")
@@ -181,8 +209,10 @@ class DesktopLivingSandboxUiTest {
         if (wolf != null) {
             clickCell(wolf.ground.x, wolf.ground.z)
             waitUntil(timeoutMillis = 5_000) { camera.selected == wolf.id }
-            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Follow").fetchSemanticsNodes().isNotEmpty() ||
-                onAllNodesWithText("Following").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Follow").fetchSemanticsNodes().isNotEmpty() ||
+                    onAllNodesWithText("Following").fetchSemanticsNodes().isNotEmpty()
+            }
         }
         // The world was saved to its own slot.
         tap("Menu")

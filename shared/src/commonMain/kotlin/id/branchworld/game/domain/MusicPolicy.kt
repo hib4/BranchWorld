@@ -22,9 +22,9 @@ import kotlin.time.Duration.Companion.seconds
  * while rain, storm or fire hold the soundscape. Presentation only: music never reads or changes the world's rules.
  */
 internal object MusicPolicy {
-    val TitleWait: Duration = 5.seconds
-    val FirstWorldWait: ClosedRange<Duration> = 20.seconds..40.seconds
-    val Silence: ClosedRange<Duration> = 120.seconds..300.seconds
+    val TITLE_WAIT: Duration = 5.seconds
+    val FIRST_WORLD_WAIT: ClosedRange<Duration> = 20.seconds..40.seconds
+    val SILENCE: ClosedRange<Duration> = 120.seconds..300.seconds
 
     /** The music the moment suits, or null when the weather or a fire should be heard alone. */
     fun mood(isWorld: Boolean, mix: WorldAmbience): MusicMood? = when {
@@ -36,9 +36,9 @@ internal object MusicPolicy {
 
     /** How long to wait before the next piece. */
     fun wait(first: Boolean, isWorld: Boolean, random: Random): Duration = when {
-        first && !isWorld -> TitleWait
-        first -> random.between(FirstWorldWait)
-        else -> random.between(Silence)
+        first && !isWorld -> TITLE_WAIT
+        first -> random.between(FIRST_WORLD_WAIT)
+        else -> random.between(SILENCE)
     }
 
     /** A piece for [mood], never the one that just played. */
@@ -71,7 +71,7 @@ internal suspend fun playMusic(
             val wanted = mood.filterNotNull().first()
             val track = MusicPolicy.nextTrack(wanted, last, random).also { last = it }
             val ended = CompletableDeferred<Unit>()
-            sounds.duckAmbience(MusicGlide.Duck)
+            sounds.duckAmbience(MusicGlide.DUCK)
             sounds.playMusic(track) { ended.complete(Unit) }
             coroutineScope {
                 val unsuited = async { mood.first { it == null } }

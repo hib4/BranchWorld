@@ -10,10 +10,10 @@ import de.fabmax.kool.scene.MeshInstanceList
 import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
-import id.branchworld.renderer.lighting.CoastalLight
-import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.geometry.heightAt
-import id.branchworld.renderer.motion.WildlifeBodyScale
+import id.branchworld.renderer.lighting.CoastalLight
+import id.branchworld.renderer.motion.WILDLIFE_BODY_SCALE
+import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.projection.SettlementPose
@@ -33,11 +33,14 @@ internal class LocalDetails(scene: Scene, private val terrain: TerrainMap) {
             val angle = i * 0.523599f
             vertex(Vec3f(cos(angle), 0f, sin(angle)), Vec3f.Y_AXIS)
         }
-        ring.indices.forEach { i -> addTriIndices(center, ring[(i + 1) % ring.size], ring[i]) }
+        for (i in ring.indices) addTriIndices(center, ring[(i + 1) % ring.size], ring[i])
     }
     private val smoke = scene.detailMesh("Chimney smoke") {
         color = Color(0.77f, 0.78f, 0.73f, 0.105f)
-        icoSphere { radius = 1f; steps = 0 }
+        icoSphere {
+            radius = 1f
+            steps = 0
+        }
     }
     private val lamplight = scene.detailMesh("Warm windows") {
         color = Color(1f, 0.61f, 0.24f, 0.27f)
@@ -47,7 +50,7 @@ internal class LocalDetails(scene: Scene, private val terrain: TerrainMap) {
             val angle = i * 0.523599f
             vertex(Vec3f(cos(angle), 0f, sin(angle)), Vec3f.Y_AXIS)
         }
-        ring.indices.forEach { i -> addTriIndices(center, ring[(i + 1) % ring.size], ring[i]) }
+        for (i in ring.indices) addTriIndices(center, ring[(i + 1) % ring.size], ring[i])
     }
     private data class Contact(val ground: GroundPoint, val species: Species, val juvenile: Boolean)
     private var previousCreatures: List<Contact>? = null
@@ -78,7 +81,7 @@ internal class LocalDetails(scene: Scene, private val terrain: TerrainMap) {
                             Species.Fox -> 0.19f
                             Species.Wolf -> 0.23f
                         }
-                        val bodyScale = if (world.wildlife != null) WildlifeBodyScale else 1f
+                        val bodyScale = if (world.wildlife != null) WILDLIFE_BODY_SCALE else 1f
                         instance(onGround(ground, radius * bodyScale * if (juvenile) 0.73f else 1f))
                     }
                     val homeShadow = if (sites.any { it.village != null }) 0.29f else 0.23f
@@ -105,9 +108,15 @@ internal class LocalDetails(scene: Scene, private val terrain: TerrainMap) {
                 repeat(3) { puff ->
                     val phase = (step / 95f + index * 0.14f + puff / 3f) % 1f
                     val size = (0.025f + phase * 0.040f) * (sin(phase * 3.141593f) * 0.65f + 0.2f)
-                    instance(transform.setIdentity()
-                        .translate(base.x + phase * 0.20f, base.y + chimney + phase * 0.31f, base.z - 0.091f + phase * 0.09f)
-                        .scale(Vec3f(size, size * 0.85f, size)))
+                    instance(
+                        transform.setIdentity()
+                            .translate(
+                                base.x + phase * 0.20f,
+                                base.y + chimney + phase * 0.31f,
+                                base.z - 0.091f + phase * 0.09f,
+                            )
+                            .scale(Vec3f(size, size * 0.85f, size)),
+                    )
                 }
             }
         }
@@ -136,17 +145,19 @@ internal class LocalDetails(scene: Scene, private val terrain: TerrainMap) {
     }
 }
 
-private fun Scene.detailMesh(name: String, shape: de.fabmax.kool.scene.geometry.MeshBuilder<de.fabmax.kool.scene.VertexLayouts.PositionNormalColor>.() -> Unit) =
-    addColorMesh(name, instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
-        isVisible = false
-        isFrustumChecked = false
-        generate(generator = shape)
-        shader = KslUnlitShader {
-            vertices { instancedModelMatrix() }
-            color { vertexColor() }
-            pipeline {
-                isWriteDepth = false
-                cullMethod = CullMethod.NO_CULLING
-            }
+private fun Scene.detailMesh(
+    name: String,
+    shape: de.fabmax.kool.scene.geometry.MeshBuilder<de.fabmax.kool.scene.VertexLayouts.PositionNormalColor>.() -> Unit,
+) = addColorMesh(name, instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
+    isVisible = false
+    isFrustumChecked = false
+    generate(generator = shape)
+    shader = KslUnlitShader {
+        vertices { instancedModelMatrix() }
+        color { vertexColor() }
+        pipeline {
+            isWriteDepth = false
+            cullMethod = CullMethod.NO_CULLING
         }
     }
+}

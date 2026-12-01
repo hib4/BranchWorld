@@ -25,7 +25,9 @@ internal class LivingEcho(private val scene: Scene, private val terrain: Terrain
             mesh?.isVisible = false
             val cached = previous
             previous = drawn?.let { current -> mesh?.let { current to it } }
-            mesh = if (cached?.first == echo) cached.second else {
+            mesh = if (cached?.first == echo) {
+                cached.second
+            } else {
                 cached?.second?.let {
                     scene.removeNode(it)
                     it.releaseDelayed(2)

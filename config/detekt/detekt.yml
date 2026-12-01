@@ -1,0 +1,73 @@
+# Detekt settings for BranchWorld, applied on top of Detekt's default configuration.
+# Formatting (indentation, wrapping, line length, imports) is owned by ktlint through .editorconfig, so the Detekt
+# rules that duplicate it are switched off here. Every other change from the defaults states why.
+
+complexity:
+  ComplexCondition:
+    # Four plain checks (`comparison == null && panel == null && ...`) read clearly; five or more are named instead.
+    allowedConditions: 4
+  CyclomaticComplexMethod:
+    # Simulation rules dispatch over species, biomes and commands with flat `when` expressions, which the conventions
+    # prefer for three or more options; they are not branching complexity.
+    allowedComplexity: 25
+    ignoreSimpleWhenEntries: true
+  LongMethod:
+    # Composable screens declare their layout tree in one function by design; 120 lines still flags real outliers.
+    allowedLines: 120
+  LongParameterList:
+    # Composables take state and event parameters with defaults (Compose API guidelines); data classes are records.
+    allowedFunctionParameters: 8
+    allowedConstructorParameters: 12
+    ignoreDefaultParameters: true
+    ignoreDataClasses: true
+    ignoreAnnotated: ['Composable']
+  NestedBlockDepth:
+    allowedDepth: 5
+  TooManyFunctions:
+    # Private helpers are the conventions' recommended way to keep functions short; only count the API surface.
+    allowedFunctionsPerFile: 30
+    allowedFunctionsPerClass: 30
+    allowedFunctionsPerObject: 30
+    ignorePrivate: true
+    ignoreOverridden: true
+
+naming:
+  FunctionNaming:
+    # Composables returning Unit are UpperCamelCase (conventions, "Naming rules"); tests may use backtick names.
+    ignoreAnnotated: ['Composable']
+  MatchingDeclarationName:
+    # Intermediate source sets of :renderer, named after their engine (see renderer/build.gradle.kts).
+    multiplatformTargets: ['ios', 'android', 'js', 'jvm', 'native', 'kool', 'skiko']
+  TopLevelPropertyNaming:
+    # Constants are SCREAMING_SNAKE_CASE; other properties are lowerCamelCase. CompositionLocals keep the `Local`
+    # prefix the Compose API guidelines require.
+    constantPattern: '[A-Z][_A-Z0-9]*'
+    propertyPattern: '[a-z][A-Za-z0-9]*|[A-Z][_A-Z0-9]*|Local[A-Z][A-Za-z0-9]*'
+    privatePropertyPattern: '_?[a-z][A-Za-z0-9]*|[A-Z][_A-Z0-9]*|Local[A-Z][A-Za-z0-9]*'
+  ObjectPropertyNaming:
+    constantPattern: '[A-Z][_A-Z0-9]*'
+    propertyPattern: '[a-z][A-Za-z0-9]*|[A-Z][_A-Z0-9]*'
+    privatePropertyPattern: '_?[a-z][A-Za-z0-9]*|[A-Z][_A-Z0-9]*'
+
+style:
+  MagicNumber:
+    # The deterministic rules and the art direction are tuned numbers that each sit at their single point of use;
+    # the conventions do not ask for them to be named, and naming each would only move them away from their meaning.
+    active: false
+  MaxLineLength:
+    # ktlint enforces the 120-column limit with the same rules the IDE formatter uses.
+    active: false
+  NewLineAtEndOfFile:
+    # ktlint (final-newline).
+    active: false
+  WildcardImport:
+    # ktlint (no-wildcard-imports) enforces this, honouring the single on-demand package in .editorconfig.
+    active: false
+  ReturnCount:
+    # Early exits that keep the main path unindented are idiomatic Kotlin; the conventions restrict only multiple
+    # labeled returns inside lambdas ("Returns in lambdas"), which AGENTS.md asks reviewers to reject.
+    active: false
+  LoopWithTooManyJumpStatements:
+    # `?: continue` and `if (...) continue` guards are the loop form of those early exits. Folding them into nested
+    # `if` blocks would deepen nesting (see NestedBlockDepth) without making the deterministic rules clearer.
+    active: false

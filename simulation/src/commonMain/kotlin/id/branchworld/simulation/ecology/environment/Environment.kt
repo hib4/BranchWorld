@@ -35,8 +35,14 @@ data class Environment(
                 season == Season.Wet -> 160 + random.nextBounded(81)
                 else -> 300 + random.nextBounded(61)
             }
-            copy(weather = next, nextChange = minOf(tick, Long.MAX_VALUE - duration) + duration, randomState = random.state)
-        } else this
+            copy(
+                weather = next,
+                nextChange = minOf(tick, Long.MAX_VALUE - duration) + duration,
+                randomState = random.state,
+            )
+        } else {
+            this
+        }
         if (recharge == null || tick % 10L != 0L) return forecast
         val change = when {
             forecast.weather == Weather.Rain -> if (season == Season.Wet) 9 else 5
@@ -48,14 +54,17 @@ data class Environment(
 
     companion object {
         fun start(seed: Long, watershed: Boolean = false, firstRain: Long = 300, recharge: Int = 64) = Environment(
-            Weather.Dry, firstRain, mix64(seed.toULong() xor 0x6f8c97a25c3197d3uL), if (watershed) recharge else null,
+            Weather.Dry,
+            firstRain,
+            mix64(seed.toULong() xor 0x6f8c97a25c3197d3uL),
+            if (watershed) recharge else null,
         )
     }
 }
 
-const val DayLength = 1200L
+const val DAY_LENGTH = 1200L
 
-internal fun seasonAt(tick: Long) = if (tick / DayLength % 2L == 0L) Season.Dry else Season.Wet
+internal fun seasonAt(tick: Long) = if (tick / DAY_LENGTH % 2L == 0L) Season.Dry else Season.Wet
 
 internal fun TerrainMap.soilMoisture(cell: GridCell, recharge: Int): Int {
     val base = terrainCell(cell).moisture

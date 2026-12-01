@@ -14,17 +14,30 @@ import id.branchworld.renderer.geometry.SurfaceMesh
 internal class StageIds {
     private var next = 1
     fun take() = next++
-    fun reset() { next = 1 }
+    fun reset() {
+        next = 1
+    }
 }
 
-internal fun WorldStage.define(mesh: Int, surface: SurfaceMesh, texCoords: FloatArray = FloatArray(0)) =
-    defineMesh(mesh, surface.positions.data(), surface.normals.data(), surface.colors.data(), texCoords.data(), surface.indices.data())
+internal fun WorldStage.define(mesh: Int, surface: SurfaceMesh, texCoords: FloatArray = FloatArray(0)) = defineMesh(
+    mesh,
+    surface.positions.data(),
+    surface.normals.data(),
+    surface.colors.data(),
+    texCoords.data(),
+    surface.indices.data(),
+)
 
 /** Reads a model the app bundles under `diorama/`. */
 internal fun loadBundledModel(path: String): GltfModel {
     val bytes = BundleAssets.read(path)
-    return if (path.endsWith(".glb")) GltfReader.readGlb(bytes)
-        else GltfReader.readGltf(bytes.decodeToString()) { uri -> BundleAssets.read("${path.substringBeforeLast('/')}/$uri") }
+    return if (path.endsWith(".glb")) {
+        GltfReader.readGlb(bytes)
+    } else {
+        GltfReader.readGltf(bytes.decodeToString()) { uri ->
+            BundleAssets.read("${path.substringBeforeLast('/')}/$uri")
+        }
+    }
 }
 
 /**
@@ -42,15 +55,19 @@ internal class StageModel(
     private val materials: List<Int> = model.materials.map { material ->
         val texture = material.baseColorImage?.let { model.images[it] }?.let { image ->
             val uri = image.uri
-            if (uri != null) textures.getOrPut("$folder/$uri") {
-                ids.take().also { stage.defineTexture(it, BundleAssets.read("$folder/$uri").data()) }
-            } else ids.take().also { stage.defineTexture(it, checkNotNull(image.bytes).data()) }
+            if (uri != null) {
+                textures.getOrPut("$folder/$uri") {
+                    ids.take().also { stage.defineTexture(it, BundleAssets.read("$folder/$uri").data()) }
+                }
+            } else {
+                ids.take().also { stage.defineTexture(it, checkNotNull(image.bytes).data()) }
+            }
         } ?: -1
         val c = material.baseColor
-        ids.take().also { stage.defineMaterial(it, StageShading.Model, texture, c[0], c[1], c[2], c[3], coat) }
+        ids.take().also { stage.defineMaterial(it, StageShading.MODEL, texture, c[0], c[1], c[2], c[3], coat) }
     }
     private val fallbackMaterial by lazy {
-        ids.take().also { stage.defineMaterial(it, StageShading.Model, -1, 0.8f, 0.8f, 0.8f, 1f, coat) }
+        ids.take().also { stage.defineMaterial(it, StageShading.MODEL, -1, 0.8f, 0.8f, 0.8f, 1f, coat) }
     }
     private val meshes: List<List<Pair<Int, Int>>> = model.meshes.map { mesh ->
         mesh.primitives.map { primitive ->
@@ -58,7 +75,16 @@ internal class StageModel(
             val n = primitive.vertexCount
             // RealityKit textures made from images keep glTF's top-left origin, so uvs pass through unchanged.
             val uv = primitive.texCoords ?: FloatArray(0)
-            stage.define(id, SurfaceMesh(primitive.positions, primitive.normals ?: FloatArray(n * 3), FloatArray(0), primitive.indices), uv)
+            stage.define(
+                id,
+                SurfaceMesh(
+                    primitive.positions,
+                    primitive.normals ?: FloatArray(n * 3),
+                    FloatArray(0),
+                    primitive.indices,
+                ),
+                uv,
+            )
             id to (primitive.material?.let { materials[it] } ?: fallbackMaterial)
         }
     }
@@ -91,8 +117,13 @@ internal class StageModel(
 /** One instance of a [StageModel]: its root entity and the entity standing in for each glTF node. */
 internal class StageRig(val root: Int, private val nodes: IntArray, val model: StageModel) {
     fun pose(batch: TransformBatch, transforms: List<NodeTransform>) {
-        transforms.forEachIndexed { node, t ->
-            batch.put(nodes[node], t.tx, t.ty, t.tz, floatArrayOf(t.rx, t.ry, t.rz, t.rw), t.sx, t.sy, t.sz, visible = true)
+        for (node in transforms.indices) {
+            val t = transforms[node]
+            batch.put(
+                nodes[node], t.tx, t.ty, t.tz,
+                floatArrayOf(t.rx, t.ry, t.rz, t.rw),
+                t.sx, t.sy, t.sz, visible = true,
+            )
         }
     }
 }
@@ -101,7 +132,12 @@ internal class StageRig(val root: Int, private val nodes: IntArray, val model: S
  * A static glTF model flattened into one coloured mesh per placement list: node transforms baked in, each primitive
  * painted with [paint], and vertex alpha carrying how far up the crown it sits so the stage's foliage shading sways it.
  */
-internal fun bakeModel(model: GltfModel, placements: List<Mat4>, paint: (material: Int?) -> Rgba, crown: (localY: Float) -> Float): SurfaceMesh {
+internal fun bakeModel(
+    model: GltfModel,
+    placements: List<Mat4>,
+    paint: (material: Int?) -> Rgba,
+    crown: (localY: Float) -> Float,
+): SurfaceMesh {
     val world = Array(model.nodes.size) { Mat4() }
     fun walk(node: Int, parent: Mat4) {
         val t = model.nodes[node].transform
@@ -115,23 +151,57 @@ internal fun bakeModel(model: GltfModel, placements: List<Mat4>, paint: (materia
     val indices = ArrayList<Int>()
     var count = 0
     for (placement in placements) {
-        for (root in model.roots) visit(root, model) { node ->
-            val mesh = model.nodes[node].mesh ?: return@visit
-            val nodeMatrix = world[node]
-            for (primitive in model.meshes[mesh].primitives) {
-                val color = paint(primitive.material)
-                val base = count
-                for (v in 0 until primitive.vertexCount) {
-                    val local = nodeMatrix.point(Point3(primitive.positions[v * 3], primitive.positions[v * 3 + 1], primitive.positions[v * 3 + 2]))
-                    val p = placement.point(local)
-                    val n = primitive.normals?.let { placement.direction(nodeMatrix.direction(Point3(it[v * 3], it[v * 3 + 1], it[v * 3 + 2]))) }
-                        ?: Point3(0f, 1f, 0f)
-                    positions += p.x; positions += p.y; positions += p.z
-                    normals += n.x; normals += n.y; normals += n.z
-                    colors += color.r; colors += color.g; colors += color.b; colors += crown(local.y)
-                    count++
+        for (root in model.roots) {
+            visit(root, model) { node ->
+                val mesh = model.nodes[node].mesh ?: return@visit
+                val nodeMatrix = world[node]
+                for (primitive in model.meshes[mesh].primitives) {
+                    val color = paint(primitive.material)
+                    val base = count
+                    for (v in 0..<primitive.vertexCount) {
+                        val local = nodeMatrix.point(
+                            Point3(
+                                primitive.positions[v * 3],
+                                primitive.positions[v * 3 + 1],
+                                primitive.positions[
+                                    v *
+                                        3 +
+                                        2,
+                                ],
+                            ),
+                        )
+                        val p = placement.point(local)
+                        val n =
+                            primitive.normals?.let {
+                                placement.direction(
+                                    nodeMatrix.direction(
+                                        Point3(
+                                            it[v * 3],
+                                            it[v * 3 + 1],
+                                            it[
+                                                v *
+                                                    3 +
+                                                    2,
+                                            ],
+                                        ),
+                                    ),
+                                )
+                            }
+                                ?: Point3(0f, 1f, 0f)
+                        positions += p.x
+                        positions += p.y
+                        positions += p.z
+                        normals += n.x
+                        normals += n.y
+                        normals += n.z
+                        colors += color.r
+                        colors += color.g
+                        colors += color.b
+                        colors += crown(local.y)
+                        count++
+                    }
+                    for (index in primitive.indices) indices += base + index
                 }
-                for (index in primitive.indices) indices += base + index
             }
         }
     }

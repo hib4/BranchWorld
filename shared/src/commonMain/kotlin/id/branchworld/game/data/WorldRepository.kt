@@ -1,6 +1,6 @@
 package id.branchworld.game.data
 
-import id.branchworld.game.domain.IslandGallery
+import id.branchworld.game.domain.ISLAND_GALLERY
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.platform.DevLog
@@ -16,12 +16,12 @@ import id.branchworld.simulation.save.WorldCodeProblem
 import id.branchworld.simulation.terrain.IslandGenerator
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.timeline.Timeline
-import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlin.time.TimeSource
 
 /**
  * Opens, caches and keeps the player's worlds. Each world lives in its own named slot of a [WorldSaveStore]; the
@@ -43,6 +43,7 @@ internal class WorldRepository {
     /** Slots that failed to load this session. They are never autosaved over, so the player's history stays on disk. */
     private val unreadable = mutableSetOf<String>()
 
+    @Suppress("TooGenericExceptionCaught") // An unreadable or unwritable save is reported, never a crash.
     suspend fun open(key: IslandSessionKey, store: WorldSaveStore? = null) {
         val previous = load.value
         if ((previous as? IslandLoad.Ready)?.key == key) return
@@ -67,9 +68,18 @@ internal class WorldRepository {
                 val started = TimeSource.Monotonic.markNow()
                 val terrain = IslandGenerator.generate(key.terrain)
                 val generationUs = started.elapsedNow().inWholeMicroseconds
-                val timeline = Timeline.start(terrain, rulesVersion = key.rules, chapter = key.chapter,
-                    start = key.start ?: id.branchworld.simulation.ecology.life.WorldStart.Empty)
-                DevLog.info { "BranchWorldTerrain seed=${key.terrain.seed} version=${key.terrain.worldgenVersion} rules=${key.rules} hash=${terrain.digest.toString(16)} props=${terrain.propCount} generationUs=$generationUs readyUs=${started.elapsedNow().inWholeMicroseconds}" }
+                val timeline = Timeline.start(
+                    terrain,
+                    rulesVersion = key.rules,
+                    chapter = key.chapter,
+                    start = key.start ?: id.branchworld.simulation.ecology.life.WorldStart.Empty,
+                )
+                DevLog.info {
+                    val readyUs = started.elapsedNow().inWholeMicroseconds
+                    "BranchWorldTerrain seed=${key.terrain.seed} version=${key.terrain.worldgenVersion} " +
+                        "rules=${key.rules} hash=${terrain.digest.toString(16)} props=${terrain.propCount} " +
+                        "generationUs=$generationUs readyUs=$readyUs"
+                }
                 IslandLoad.Ready(terrain, timeline, worldSlot = key.worldSlot)
             }
             if (load.value === loading) publish(ready)
@@ -83,9 +93,10 @@ internal class WorldRepository {
     }
 
     /** The island's own history from its atlas slot, or null to begin a new one. */
+    @Suppress("TooGenericExceptionCaught") // An unreadable or unwritable save is reported, never a crash.
     private suspend fun readSlot(store: WorldSaveStore, key: IslandSessionKey): IslandLoad.Ready? {
         val bytes = try {
-            store.readFile(key.slot, TimelineSaveCodec.MaxBytes)
+            store.readFile(key.slot, TimelineSaveCodec.MAX_BYTES)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -99,7 +110,9 @@ internal class WorldRepository {
             val world = withContext(Dispatchers.Default) { TimelineSaveCodec.restore(bytes) }
             val island = IslandLoad.Ready(world.terrain, world.timeline, world.sharedOrigin, key.worldSlot)
             check(island.key == key) { "Slot ${key.slot} holds ${island.key}" }
-            DevLog.info { "BranchWorldSave opened slot=${key.slot} branch=${world.timeline.branchId} tick=${island.clock.state.tick} hash=${island.clock.state.canonicalHash()} restoreMs=${started.elapsedNow().inWholeMilliseconds}" }
+            DevLog.info {
+                "BranchWorldSave opened slot=${key.slot} branch=${world.timeline.branchId} tick=${island.clock.state.tick} hash=${island.clock.state.canonicalHash()} restoreMs=${started.elapsedNow().inWholeMilliseconds}"
+            }
             island
         } catch (error: CancellationException) {
             throw error
@@ -115,6 +128,7 @@ internal class WorldRepository {
      * Writes the open island's whole history to its own slot. Returns the atlas summary, or null when nothing was
      * written. A slot that failed to load is left untouched.
      */
+    @Suppress("TooGenericExceptionCaught") // An unreadable or unwritable save is reported, never a crash.
     suspend fun autosave(store: WorldSaveStore): AtlasEntry? {
         val island = load.value as? IslandLoad.Ready ?: return null
         val key = island.key
@@ -125,7 +139,9 @@ internal class WorldRepository {
             val started = TimeSource.Monotonic.markNow()
             val bytes = withContext(Dispatchers.Default) { TimelineSaveCodec.encode(checkpoint, island.sharedOrigin) }
             if (!store.writeFile(key.slot, bytes)) return null
-            DevLog.info { "BranchWorldSave autosaved slot=${key.slot} branch=${active.id} tick=${active.head.tick} branches=${checkpoint.branches.size} bytes=${bytes.size} saveMs=${started.elapsedNow().inWholeMilliseconds}" }
+            DevLog.info {
+                "BranchWorldSave autosaved slot=${key.slot} branch=${active.id} tick=${active.head.tick} branches=${checkpoint.branches.size} bytes=${bytes.size} saveMs=${started.elapsedNow().inWholeMilliseconds}"
+            }
             autosaved.value = active.head.tick
             key.atlasEntry(active.head.tick, checkpoint.branches.size, active.name)
         } catch (error: CancellationException) {
@@ -149,8 +165,11 @@ internal class WorldRepository {
         return try {
             val decoded = withContext(Dispatchers.Default) { WorldCode.decode(code) }
             val created = store.createFile(decoded.slot, decoded.save)
-            val world = if (created) decoded.world else {
-                val existing = store.readFile(decoded.slot, TimelineSaveCodec.MaxBytes) ?: return WorldCodeImport.Unwritable
+            val world = if (created) {
+                decoded.world
+            } else {
+                val existing =
+                    store.readFile(decoded.slot, TimelineSaveCodec.MAX_BYTES) ?: return WorldCodeImport.Unwritable
                 val restored = withContext(Dispatchers.Default) { TimelineSaveCodec.restore(existing) }
                 if (restored.sharedOrigin != decoded.origin) return WorldCodeImport.Occupied
                 restored
@@ -158,7 +177,15 @@ internal class WorldRepository {
             val island = IslandLoad.Ready(world.terrain, world.timeline, decoded.origin)
             val view = island.timelineView.value
             val key = island.key
-            WorldCodeImport.Open(key.atlasEntry(view.active.head, view.branches.size, view.active.name, story = key.story?.code ?: 0))
+            WorldCodeImport.Open(
+                key.atlasEntry(
+                    view.active.head,
+                    view.branches.size,
+                    view.active.name,
+                    story =
+                    key.story?.code ?: 0,
+                ),
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (error: WorldCodeError) {
@@ -169,6 +196,7 @@ internal class WorldRepository {
     }
 
     private val autosaved = MutableStateFlow<Long?>(null)
+
     /** The head tick of the last successful autosave of the open island. */
     val lastAutosave = autosaved.asStateFlow()
 
@@ -176,9 +204,10 @@ internal class WorldRepository {
      * Copies the original single save into its island's atlas slot once, leaving the original file untouched.
      * Returns the atlas entry for the imported island, or null when there was nothing usable to import.
      */
+    @Suppress("TooGenericExceptionCaught") // An unreadable or unwritable save is reported, never a crash.
     suspend fun importLegacy(store: WorldSaveStore): AtlasEntry? {
         val bytes = try {
-            store.read(TimelineSaveCodec.MaxBytes)
+            store.read(TimelineSaveCodec.MAX_BYTES)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -190,10 +219,12 @@ internal class WorldRepository {
             val key = island.key
             val checkpoint = island.checkpoint()
             val active = checkpoint.branches.first { it.id == checkpoint.activeBranchId }
-            if (store.readFile(key.slot, TimelineSaveCodec.MaxBytes) == null) {
+            if (store.readFile(key.slot, TimelineSaveCodec.MAX_BYTES) == null) {
                 // Earlier schemas are re-encoded only by their own codec path; keep the original bytes exactly.
                 if (!store.writeFile(key.slot, bytes)) return null
-                DevLog.info { "BranchWorldSave imported legacy slot=${key.slot} tick=${active.head.tick} bytes=${bytes.size}" }
+                DevLog.info {
+                    "BranchWorldSave imported legacy slot=${key.slot} tick=${active.head.tick} bytes=${bytes.size}"
+                }
             }
             key.atlasEntry(active.head.tick, checkpoint.branches.size, active.name)
         } catch (error: CancellationException) {
@@ -208,15 +239,22 @@ internal class WorldRepository {
         val key = island.key
         recent.remove(key)
         recent[key] = island
-        if (recent.size > IslandGallery.size * 2 + 1) recent.remove(recent.keys.first())
+        if (recent.size > ISLAND_GALLERY.size * 2 + 1) recent.remove(recent.keys.first())
         load.value = island
     }
 }
 
 /** The atlas line for a world. Shared-code imports carry only their story; other worlds record their chapter first. */
 private fun IslandSessionKey.atlasEntry(
-    head: Long, branches: Int, branchName: String, story: Int = chapter?.code ?: (this.story?.code ?: 0),
-) = AtlasEntry(slot, terrain.seed, terrain.worldgenVersion, rules, story, head, branches, branchName, start = start?.code ?: 0)
+    head: Long,
+    branches: Int,
+    branchName: String,
+    story: Int = chapter?.code ?: (this.story?.code ?: 0),
+) = AtlasEntry(
+    slot, terrain.seed, terrain.worldgenVersion, rules, story, head, branches, branchName,
+    start =
+    start?.code ?: 0,
+)
 
 /** What came of opening a shared world code. */
 internal sealed interface WorldCodeImport {

@@ -1,8 +1,8 @@
 package id.branchworld.simulation.ecology
 
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
-import id.branchworld.simulation.core.LivingLandRulesVersion
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.ecology.life.LifeLimits
 import id.branchworld.simulation.engine.EcologyEngine
 import id.branchworld.simulation.terrain.IslandGenerator
@@ -19,10 +19,10 @@ class StepProfileProbe {
     fun profile() {
         val request = File("../build/verification/bigger-island/profile.txt")
         if (!request.exists()) return
-        val terrain = IslandGenerator.generate(TerrainKey(IslandSeeds.first(), LargeWatershedWorldgenVersion))
+        val terrain = IslandGenerator.generate(TerrainKey(ISLAND_SEEDS.first(), LARGE_WATERSHED_WORLDGEN_VERSION))
         val island = IslandEcology(terrain)
-        val full = EcologyEngine(terrain, rulesVersion = LivingLandRulesVersion, island = island)
-        val limits = LifeLimits.of(terrain.grid, LivingLandRulesVersion)
+        val full = EcologyEngine(terrain, rulesVersion = LIVING_LAND_RULES_VERSION, island = island)
+        val limits = LifeLimits.of(terrain.grid, LIVING_LAND_RULES_VERSION)
         val spread = island.reachable.filterIndexed { i, _ -> i % 37 == 0 }
         var next = 0
         for (species in Species.entries) {

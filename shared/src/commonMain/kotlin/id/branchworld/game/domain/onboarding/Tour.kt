@@ -66,12 +66,19 @@ internal class TourMachine<F>(val steps: List<TourStep<F>>, private val ready: (
         require(steps.map { it.id }.toSet().size == steps.size) { "Step ids must be unique" }
     }
 
-    fun step(progress: TourProgress): TourStep<F>? = if (progress.active) steps.firstOrNull { it.id == progress.step } else null
+    fun step(progress: TourProgress): TourStep<F>? = if (progress.active) {
+        steps.firstOrNull {
+            it.id == progress.step
+        }
+    } else {
+        null
+    }
 
     fun index(progress: TourProgress): Int = steps.indexOfFirst { it.id == progress.step }
 
     /** Begins (or begins again) from the first step in the world [slot]. */
-    fun start(slot: String, facts: F): TourProgress = enter(TourProgress(TourStatus.Active, slot = slot), steps.first(), facts)
+    fun start(slot: String, facts: F): TourProgress =
+        enter(TourProgress(TourStatus.Active, slot = slot), steps.first(), facts)
 
     /** Carries the current step into the world [slot], measuring it afresh there; parts already done stay done. */
     fun moveTo(progress: TourProgress, slot: String, facts: F): TourProgress {
@@ -79,8 +86,15 @@ internal class TourMachine<F>(val steps: List<TourStep<F>>, private val ready: (
         return progress.copy(slot = slot, baseline = step.measure(facts))
     }
 
-    fun skip(progress: TourProgress): TourProgress =
-        if (progress.finished) progress else progress.copy(status = TourStatus.Skipped, baseline = emptyMap(), marks = emptySet())
+    fun skip(progress: TourProgress): TourProgress = if (progress.finished) {
+        progress
+    } else {
+        progress.copy(
+            status = TourStatus.Skipped,
+            baseline = emptyMap(),
+            marks = emptySet(),
+        )
+    }
 
     /** The player answered part [part] of the current step directly. */
     fun mark(progress: TourProgress, part: String, facts: F): TourProgress {
@@ -96,11 +110,19 @@ internal class TourMachine<F>(val steps: List<TourStep<F>>, private val ready: (
         repeat(steps.size + 1) {
             val step = step(current) ?: return current
             if (!ready(facts)) return current
-            val newly = step.parts.filter { part -> !current.marked(part.id) && part.done?.invoke(facts, current) == true }
+            val newly = step.parts.filter { part ->
+                !current.marked(part.id) &&
+                    part.done?.invoke(facts, current) == true
+            }
             if (newly.isNotEmpty()) current = current.copy(marks = current.marks + newly.map { it.id })
             if (step.parts.any { !current.marked(it.id) }) return current
             val next = steps.getOrNull(steps.indexOf(step) + 1)
-                ?: return current.copy(status = TourStatus.Completed, step = "", baseline = emptyMap(), marks = emptySet())
+                ?: return current.copy(
+                    status = TourStatus.Completed,
+                    step = "",
+                    baseline = emptyMap(),
+                    marks = emptySet(),
+                )
             current = enter(current, next, facts)
         }
         return current

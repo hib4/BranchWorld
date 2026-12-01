@@ -2,7 +2,7 @@ package id.branchworld.game.domain.session
 
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.platform.DevLog
-import id.branchworld.simulation.core.RangeRulesVersion
+import id.branchworld.simulation.core.RANGE_RULES_VERSION
 import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.ecology.canonicalHash
 import id.branchworld.simulation.projection.WorldRenderProjection
@@ -15,13 +15,13 @@ import id.branchworld.simulation.save.WorldCode
 import id.branchworld.simulation.terrain.TerrainMap
 import id.branchworld.simulation.timeline.Timeline
 import id.branchworld.simulation.timeline.TimelineCheckpoint
-import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlin.time.TimeSource
 
 /** An open world as the interface sees it: who it is, its clock, and what the view and panels show. */
 internal interface OpenWorld {
@@ -46,9 +46,16 @@ internal class WorldSessionCore(
     override val sharedOrigin: String?,
     worldSlot: String?,
 ) : OpenWorld {
-    override val key = IslandSessionKey(terrain.key, timeline.state.rulesVersion,
-        timeline.chapter?.takeIf { timeline.state.rulesVersion >= RangeRulesVersion }, sharedOrigin?.let(WorldCode::slotForOrigin),
-        worldSlot.takeIf { sharedOrigin == null }, timeline.state.life?.start)
+    override val key = IslandSessionKey(
+        terrain.key,
+        timeline.state.rulesVersion,
+        timeline.chapter?.takeIf {
+            timeline.state.rulesVersion >= RANGE_RULES_VERSION
+        },
+        sharedOrigin?.let(WorldCode::slotForOrigin),
+        worldSlot.takeIf { sharedOrigin == null },
+        timeline.state.life?.start,
+    )
     val feedback = MutableStateFlow(InterventionFeedback(queued = timeline.queuedInterventions))
     override val interventions = feedback.asStateFlow()
     val timelineState = MutableStateFlow(timelineStatus())
@@ -71,14 +78,17 @@ internal class WorldSessionCore(
             if (navigationAvailable) timeline.steer(left)
             updateTimeline()
         }
-        override fun advance() { liveFrame = advanceTimeline() }
+        override fun advance() {
+            liveFrame = advanceTimeline()
+        }
         override fun project(previous: WorldRenderProjection?) =
             state.renderProjection(terrain).copy(branchId = timeline.branchId, interpolateCreatures = liveFrame).also {
                 liveFrame = false
                 if (comparisonState.value == null) display.value = it
             }
     })
-    override val world = WorldRenderSource(terrain, display.asStateFlow(), timeline.herdRoute().map { it.project(terrain) })
+    override val world =
+        WorldRenderSource(terrain, display.asStateFlow(), timeline.herdRoute().map { it.project(terrain) })
 
     override fun checkpoint() = timeline.checkpoint()
 
@@ -111,8 +121,14 @@ internal class WorldSessionCore(
      * the commands at [tick] and applies them, so their results can be read. A replay started from a comparison is
      * dropped if that comparison has changed meanwhile.
      */
-    suspend fun navigate(branch: Int, tick: Long, inspectEvent: Boolean = false, fromComparison: ComparisonView? = null) {
-        if (fromComparison == null && !navigationAvailable || timelineState.value.seeking) return
+    @Suppress("TooGenericExceptionCaught") // A failed background job is reported; cancellation is rethrown first.
+    suspend fun navigate(
+        branch: Int,
+        tick: Long,
+        inspectEvent: Boolean = false,
+        fromComparison: ComparisonView? = null,
+    ) {
+        if ((fromComparison == null && !navigationAvailable) || timelineState.value.seeking) return
         val request = (if (inspectEvent) timeline.eventReplay(branch, tick) else timeline.seek(branch, tick)) ?: return
         clock.pause()
         timelineState.value = timelineStatus(seeking = true)
@@ -131,7 +147,9 @@ internal class WorldSessionCore(
             if (inspectEvent) {
                 feedback.value = feedback.value.copy(applied = replayed.engine.interventionResults)
             }
-            DevLog.info { "BranchWorldTimeline seek branch=$branch tick=$tick hash=${timeline.state.canonicalHash()} seekMs=${started.elapsedNow().inWholeMilliseconds}" }
+            DevLog.info {
+                "BranchWorldTimeline seek branch=$branch tick=$tick hash=${timeline.state.canonicalHash()} seekMs=${started.elapsedNow().inWholeMilliseconds}"
+            }
         } catch (error: CancellationException) {
             timelineState.value = timelineStatus()
             throw error
@@ -152,7 +170,13 @@ internal class WorldSessionCore(
     }
 
     private fun timelineStatus(seeking: Boolean = false, failed: Boolean = false) = TimelineView(
-        timeline.branchId, timeline.state.tick, timeline.summaries(), timeline.editsAllowed && !seeking,
-        timeline.canFork, timeline.commandLimitReached, seeking, failed,
+        timeline.branchId,
+        timeline.state.tick,
+        timeline.summaries(),
+        timeline.editsAllowed && !seeking,
+        timeline.canFork,
+        timeline.commandLimitReached,
+        seeking,
+        failed,
     )
 }

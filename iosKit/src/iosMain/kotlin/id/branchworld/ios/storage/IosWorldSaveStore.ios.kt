@@ -27,7 +27,8 @@ import platform.Foundation.writeToFile
 import platform.posix.memcpy
 
 /** World saves in the app's Application Support folder, in the same layout every platform uses. */
-internal class IosWorldSaveStore(directory: String = applicationSupport()) : WorldSaveStore by KeyedWorldSaveStore(IosFileStorage(directory))
+internal class IosWorldSaveStore(directory: String = applicationSupport()) :
+    WorldSaveStore by KeyedWorldSaveStore(IosFileStorage(directory))
 
 /**
  * Whole files under [directory]. Writes go through Foundation's atomic write (a temporary file renamed over the
@@ -47,7 +48,12 @@ internal class IosFileStorage(private val directory: String) : BlobStorage {
     override suspend fun write(key: String, bytes: ByteArray, replace: Boolean): Boolean = withContext(Dispatchers.IO) {
         val path = "$directory/$key"
         writer.withLock {
-            files.createDirectoryAtPath(path.substringBeforeLast('/'), withIntermediateDirectories = true, attributes = null, error = null)
+            files.createDirectoryAtPath(
+                path.substringBeforeLast('/'),
+                withIntermediateDirectories = true,
+                attributes = null,
+                error = null,
+            )
             if (!replace && files.fileExistsAtPath(path)) return@withContext false
             check(bytes.toNSData().writeToFile(path, atomically = true)) { "Could not write $key" }
         }
@@ -60,7 +66,11 @@ internal class IosFileStorage(private val directory: String) : BlobStorage {
 }
 
 private fun applicationSupport(): String {
-    val base = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).first() as String
+    val base = NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory,
+        NSUserDomainMask,
+        true,
+    ).first() as String
     return "$base/BranchWorld"
 }
 

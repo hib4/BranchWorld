@@ -39,7 +39,9 @@ class DesktopEcologyUiTest {
     @Test
     fun titleOpensANewLivingWorldOnAPhone() = runDesktopComposeUiTest(width = 390, height = 720) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         setContent {
@@ -62,20 +64,34 @@ class DesktopEcologyUiTest {
     @Test
     fun namedGalleryLoadsEachLandscapeAndLandmarkFocus() = runComposeUiTest {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         var camera = WorldCamera()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 Box(Modifier.requiredSize(390.dp, 720.dp)) {
-                    App(AppServices(viewport = worldViewport(present = { camera = it }) { _, world -> SideEffect { viewport = world } }))
+                    App(
+                        AppServices(
+                            viewport = worldViewport(present = { camera = it }) { _, world ->
+                                SideEffect {
+                                    viewport =
+                                        world
+                                }
+                            },
+                        ),
+                    )
                 }
             }
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
         beginFadingGrove()
-        waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() && viewport?.terrain?.watershed?.landscape == IslandLandscape.Valley }
+        waitUntil(timeoutMillis = 10_000) {
+            viewport.isStoryIsland() &&
+                viewport?.terrain?.watershed?.landscape == IslandLandscape.Valley
+        }
         val valley = viewport
         returnToTitle()
         developerMode()
@@ -83,7 +99,9 @@ class DesktopEcologyUiTest {
         tap("Cairnwater")
         tap("Shape this island")
         waitUntil(timeoutMillis = 5_000) { viewport?.terrain?.watershed?.landscape == IslandLandscape.Tarn }
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isNotEmpty()
+        }
         tap("Pause")
         tap("Inspect")
         onNodeWithText("Landmarks").performClick()
@@ -96,7 +114,9 @@ class DesktopEcologyUiTest {
         tap("Heron Reach")
         tap("Shape this island")
         waitUntil(timeoutMillis = 5_000) { viewport?.terrain?.watershed?.landscape == IslandLandscape.Marsh }
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isNotEmpty()
+        }
         tap("Pause")
         tap("Inspect")
         onNodeWithText("Landmarks").performClick()
@@ -114,14 +134,25 @@ class DesktopEcologyUiTest {
     @Test
     fun compactInspectorDisclosesSettlementDetailsOnDemand() = runComposeUiTest {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         var camera = WorldCamera()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 Box(Modifier.requiredSize(390.dp, 720.dp)) {
-                    App(AppServices(viewport = worldViewport(present = { camera = it }) { _, world -> SideEffect { viewport = world } }))
+                    App(
+                        AppServices(
+                            viewport = worldViewport(present = { camera = it }) { _, world ->
+                                SideEffect {
+                                    viewport =
+                                        world
+                                }
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -151,13 +182,24 @@ class DesktopEcologyUiTest {
     @Test
     fun openingKeepsTheSameWorldAndPlantedGroveAppearsOnTheNextTick() = runComposeUiTest {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         var camera = WorldCamera()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport(present = { camera = it }) { _, world -> SideEffect { viewport = world } }))
+                App(
+                    AppServices(
+                        viewport = worldViewport(present = { camera = it }) { _, world ->
+                            SideEffect {
+                                viewport =
+                                    world
+                            }
+                        },
+                    ),
+                )
             }
         }
         waitUntil(timeoutMillis = 5_000) { viewport != null }
@@ -197,14 +239,19 @@ class DesktopEcologyUiTest {
         // An earlier story is picked up again from its card.
         tap("Stories")
         tap("Continue")
-        waitUntil { onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() || onAllNodesWithContentDescription("Play").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil {
+            onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() ||
+                onAllNodesWithContentDescription("Play").fetchSemanticsNodes().isNotEmpty()
+        }
         assertSame(world, viewport)
     }
 
     @Test
     fun shortLandscapeKeepsTheTargetingPanelBesideTheIsland() = runDesktopComposeUiTest(width = 850, height = 390) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         setContent {
@@ -222,7 +269,9 @@ class DesktopEcologyUiTest {
     @Test
     fun ambienceHonorsMuteAndReturnsOnlyWhenTheWorldIsForegrounded() = runComposeUiTest {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var mix = WorldAmbience.Silent
         var request = WorldCamera()
@@ -231,7 +280,7 @@ class DesktopEcologyUiTest {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val heard: (WorldAmbience) -> Unit = { mix = it }
                 val sounds = object : WorldSoundPlayer {
-                    override fun play(sound: WorldSound) {}
+                    override fun play(sound: WorldSound) = Unit
                     override fun setAmbience(mix: WorldAmbience) = heard(mix)
                     override fun playMusic(track: MusicTrack?, ended: () -> Unit) {
                         if (track == null) musicStopped++

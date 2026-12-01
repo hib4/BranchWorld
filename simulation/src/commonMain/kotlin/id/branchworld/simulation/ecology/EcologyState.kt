@@ -1,20 +1,20 @@
 package id.branchworld.simulation.ecology
 
-import id.branchworld.simulation.core.CivilizationRulesVersion
+import id.branchworld.simulation.core.CIVILIZATION_RULES_VERSION
 import id.branchworld.simulation.core.CreatureHeading
-import id.branchworld.simulation.core.EcologyRulesVersion
-import id.branchworld.simulation.core.EnvironmentalRulesVersion
-import id.branchworld.simulation.core.FireRulesVersion
+import id.branchworld.simulation.core.ECOLOGY_RULES_VERSION
+import id.branchworld.simulation.core.ENVIRONMENTAL_RULES_VERSION
+import id.branchworld.simulation.core.FIRE_RULES_VERSION
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.core.LargeLifeRulesVersion
-import id.branchworld.simulation.core.LivingLandRulesVersion
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
-import id.branchworld.simulation.core.LifeRulesVersion
-import id.branchworld.simulation.core.RangeRulesVersion
-import id.branchworld.simulation.core.ShapingRulesVersion
-import id.branchworld.simulation.core.VillageRulesVersion
-import id.branchworld.simulation.core.WatershedRulesVersion
-import id.branchworld.simulation.core.WildlifeRulesVersion
+import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
+import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
+import id.branchworld.simulation.core.RANGE_RULES_VERSION
+import id.branchworld.simulation.core.SHAPING_RULES_VERSION
+import id.branchworld.simulation.core.VILLAGE_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_RULES_VERSION
+import id.branchworld.simulation.core.WILDLIFE_RULES_VERSION
 import id.branchworld.simulation.ecology.chronicle.WorldChronicle
 import id.branchworld.simulation.ecology.environment.Environment
 import id.branchworld.simulation.ecology.environment.ShapingState
@@ -31,29 +31,59 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Species(val canonicalId: Int) { Rabbit(1), Deer(2), Fox(3), /** Rules v12. */ Wolf(4) }
+enum class Species(val canonicalId: Int) {
+    Rabbit(1),
+    Deer(2),
+    Fox(3),
+
+    /** Rules v12. */
+    Wolf(4),
+}
+
 @Serializable
 enum class ForageKind(internal val canonicalId: Int) { Meadow(1), Browse(2) }
+
 @Serializable
 enum class CreatureAction(internal val canonicalId: Int) {
-    Idle(0), Walking(1), Eating(2), Drinking(3), Resting(4),
-    Fleeing(5), Stalking(6), Chasing(7),
+    Idle(0),
+    Walking(1),
+    Eating(2),
+    Drinking(3),
+    Resting(4),
+    Fleeing(5),
+    Stalking(6),
+    Chasing(7),
+
     /** Rules v12. */
-    Alert(8), Howling(9), Sleeping(10), Digging(11), Courting(12),
+    Alert(8),
+    Howling(9),
+    Sleeping(10),
+    Digging(11),
+    Courting(12),
 }
 
 @Serializable
 enum class Need(internal val canonicalId: Int) {
-    Food(1), Water(2), Rest(3), Waypoint(4), Roam(5),
-    Flee(6), Hunt(7), Meet(8),
+    Food(1),
+    Water(2),
+    Rest(3),
+    Waypoint(4),
+    Roam(5),
+    Flee(6),
+    Hunt(7),
+    Meet(8),
+
     /** Rules v12. */
-    Mate(9), Den(10), Rally(11), Hide(12),
+    Mate(9),
+    Den(10),
+    Rally(11),
+    Hide(12),
 }
 
-internal const val MaxReserve = 1000
-internal const val MaxPerSpecies = 8
-internal const val MaturityTicks = 240L
-internal val LegacySpecies = listOf(Species.Rabbit, Species.Deer)
+internal const val MAX_RESERVE = 1000
+internal const val MAX_PER_SPECIES = 8
+internal const val MATURITY_TICKS = 240L
+internal val LEGACY_SPECIES = listOf(Species.Rabbit, Species.Deer)
 
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
@@ -139,18 +169,27 @@ data class EcologyState(
     val rulesVersion: Int get() = when {
         // Rules v13 is the living sandbox on a world generator 3 island; its state has the same sections as v12.
         life != null -> when {
-            life.rules >= LivingLandRulesVersion -> life.rules
-            terrain.key.worldgenVersion >= LargeWatershedWorldgenVersion -> LargeLifeRulesVersion
-            else -> LifeRulesVersion
+            life.rules >= LIVING_LAND_RULES_VERSION -> life.rules
+            terrain.key.worldgenVersion >= LARGE_WATERSHED_WORLDGEN_VERSION -> LARGE_LIFE_RULES_VERSION
+            else -> LIFE_RULES_VERSION
         }
-        fire != null -> FireRulesVersion
-        habitat != null -> RangeRulesVersion
-        settlements?.village != null -> VillageRulesVersion
-        shaping != null -> ShapingRulesVersion
-        wildlife != null -> WildlifeRulesVersion
-        environment?.recharge != null -> WatershedRulesVersion
-        settlements != null -> CivilizationRulesVersion
-        environment != null -> EnvironmentalRulesVersion
-        else -> EcologyRulesVersion
+
+        fire != null -> FIRE_RULES_VERSION
+
+        habitat != null -> RANGE_RULES_VERSION
+
+        settlements?.village != null -> VILLAGE_RULES_VERSION
+
+        shaping != null -> SHAPING_RULES_VERSION
+
+        wildlife != null -> WILDLIFE_RULES_VERSION
+
+        environment?.recharge != null -> WATERSHED_RULES_VERSION
+
+        settlements != null -> CIVILIZATION_RULES_VERSION
+
+        environment != null -> ENVIRONMENTAL_RULES_VERSION
+
+        else -> ECOLOGY_RULES_VERSION
     }
 }

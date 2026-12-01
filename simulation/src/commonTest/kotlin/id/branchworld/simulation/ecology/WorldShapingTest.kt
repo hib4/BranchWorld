@@ -3,9 +3,9 @@ package id.branchworld.simulation.ecology
 import id.branchworld.simulation.command.CallRainRegion
 import id.branchworld.simulation.command.ReforestRegion
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.core.ShapingRulesVersion
+import id.branchworld.simulation.core.SHAPING_RULES_VERSION
 import id.branchworld.simulation.core.canonicalHash
-import id.branchworld.simulation.ecology.chapters.FadingGroveSeed
+import id.branchworld.simulation.ecology.chapters.FADING_GROVE_SEED
 import id.branchworld.simulation.ecology.environment.ShapeBlock
 import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.ecology.environment.rooted
@@ -26,12 +26,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WorldShapingTest {
-    private fun terrain() = IslandGenerator.generate(TerrainKey(FadingGroveSeed, 2))
+    private fun terrain() = IslandGenerator.generate(TerrainKey(FADING_GROVE_SEED, 2))
 
     @Test
     fun droughtHasThreeDistinctHistoriesAndNaturalRecovery() = runSimulationTest {
         val terrain = terrain()
-        val timeline = Timeline.start(terrain, ShapingRulesVersion)
+        val timeline = Timeline.start(terrain, SHAPING_RULES_VERSION)
         assertEquals(ShapeBlock.AwaitWarning, timeline.preview(Intervention.Rain, 5)?.blocked)
         assertFalse(timeline.intervene(Intervention.Reforest, 9))
         repeat(900) { timeline.advance() }
@@ -63,7 +63,10 @@ class WorldShapingTest {
         assertEquals(0, watered.unmet)
         assertNotNull(shower.shaping?.shower)
         assertEquals(untreatedHarvest.environment, shower.environment)
-        assertEquals(timeline.checkpoint(), TimelineSaveCodec.restore(TimelineSaveCodec.encode(timeline.checkpoint())).timeline.checkpoint())
+        assertEquals(
+            timeline.checkpoint(),
+            TimelineSaveCodec.restore(TimelineSaveCodec.encode(timeline.checkpoint())).timeline.checkpoint(),
+        )
         while (timeline.state.tick < 900L) timeline.advance()
         val rain = timeline.state
         assertFalse(assertNotNull(rain.shaping).spent)
@@ -86,15 +89,21 @@ class WorldShapingTest {
             }
             if (timeline.state.patches.any { patch ->
                     patch.rooted() && timeline.state.creatures.any { animal ->
-                        animal.cell == patch.cell && animal.action in listOf(CreatureAction.Resting, CreatureAction.Eating)
+                        animal.cell == patch.cell &&
+                            animal.action in listOf(CreatureAction.Resting, CreatureAction.Eating)
                     }
-                }) usedRootedHabitat = true
+                }
+            ) {
+                usedRootedHabitat = true
+            }
         }
         val grove = timeline.state
         val hashes = listOf(untreated, rain, grove).map { it.canonicalHash() }
         val recovery = untreated.settlements.sites.first().welfare?.firstRecovery
-        println("Drought baseline=$untreatedWelfare watered=$watered rooted=${grove.patches.count { it.rooted() }} " +
-            "recovery=$recovery hashes=$hashes")
+        println(
+            "Drought baseline=$untreatedWelfare watered=$watered rooted=${grove.patches.count { it.rooted() }} " +
+                "recovery=$recovery hashes=$hashes",
+        )
         assertEquals(360L, untreatedWelfare.firstShortage)
         assertEquals(540L, recovery)
         assertEquals(12, watered.water)
@@ -109,13 +118,18 @@ class WorldShapingTest {
         val comparison = assertNotNull(restored.compare(2, 3, 900)).replay()
         assertEquals(rain.canonicalHash(), comparison.left.hash)
         assertEquals(grove.canonicalHash(), comparison.right.hash)
-        assertEquals(untreated.canonicalHash(), assertNotNull(restored.seek(1, 900)).replay().engine.state.canonicalHash())
+        assertEquals(
+            untreated.canonicalHash(),
+            assertNotNull(restored.seek(1, 900)).replay().engine.state.canonicalHash(),
+        )
         val echo = assertNotNull(comparison.left.projection.livingEcho)
         val groveSites = echo.sites.filter { it.kind == EchoKind.Grove }
         assertEquals(sites.toSet(), groveSites.map { GridCell(it.ground.x, it.ground.z) }.toSet())
         assertEquals(3, groveSites.count { it.here == 0 && it.other == 2 })
-        assertEquals(echo.sites.map { it.copy(here = it.other, other = it.here) },
-            comparison.right.projection.livingEcho?.sites)
+        assertEquals(
+            echo.sites.map { it.copy(here = it.other, other = it.here) },
+            comparison.right.projection.livingEcho?.sites,
+        )
         val warning = assertNotNull(restored.compare(2, 3, forkTick)).replay()
         assertTrue(assertNotNull(warning.left.projection.livingEcho).sites.isEmpty())
         assertTrue(warning.sharedTrail.isEmpty())
@@ -139,7 +153,7 @@ class WorldShapingTest {
 
     @Test
     fun queueCanBeCancelledAndHistoricalForkInheritsTheSpend() = runSimulationTest {
-        val timeline = Timeline.start(terrain(), ShapingRulesVersion)
+        val timeline = Timeline.start(terrain(), SHAPING_RULES_VERSION)
         repeat(240) { timeline.advance() }
         assertFalse(timeline.intervene(Intervention.Rain, -1))
         assertFalse(timeline.intervene(Intervention.Supplement, 9))
@@ -161,9 +175,10 @@ class WorldShapingTest {
     @Test
     fun sequencingSpendsOnceAndNaturalRainRefillsOncePerSpell() {
         val terrain = terrain()
-        val engine = EcologyEngine(terrain, rulesVersion = ShapingRulesVersion)
+        val engine = EcologyEngine(terrain, rulesVersion = SHAPING_RULES_VERSION)
         repeat(240) { engine.advance() }
-        val contested = EcologyEngine(terrain, engine.state, listOf(ReforestRegion(241, 1, 9), CallRainRegion(241, 0, 5)))
+        val contested =
+            EcologyEngine(terrain, engine.state, listOf(ReforestRegion(241, 1, 9), CallRainRegion(241, 0, 5)))
         assertNotNull(contested.advance().shaping?.shower)
         assertEquals(listOf(1, 0), contested.interventionResults.map { it.amount })
         assertTrue(contested.state.patches.none { it.planted })

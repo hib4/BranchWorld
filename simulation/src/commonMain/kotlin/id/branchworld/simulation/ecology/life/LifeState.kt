@@ -1,7 +1,7 @@
 package id.branchworld.simulation.ecology.life
 
-import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.core.mix64
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.terrain.TerrainGrid
@@ -17,6 +17,7 @@ import kotlin.math.min
 enum class WorldStart(val code: Int) {
     /** Terrain and its wild plants; every animal comes from the player. */
     Empty(1),
+
     /** A starter ecosystem of rabbits, deer and foxes. Wolves are left for the player to bring. */
     Wild(2),
 }
@@ -33,22 +34,23 @@ enum class Origin(val code: Int) { Seeded(1), Placed(2), Born(3) }
 enum class PlantKind(val code: Int) {
     /** A young pine. Once rooted it shelters animals and browsers feed on it. */
     Tree(1),
+
     /** A patch of grass that rabbits and deer graze. */
     Meadow(2),
 }
 
 /** Most stamina a creature can hold; sprinting spends it and walking restores it. */
-internal const val MaxStamina = 1000
+internal const val MAX_STAMINA = 1000
 
 /** Centi-cells a stride needs: 100 for an orthogonal step, 141 for a diagonal. */
-internal const val OrthogonalStride = 100
-internal const val DiagonalStride = 141
+internal const val ORTHOGONAL_STRIDE = 100
+internal const val DIAGONAL_STRIDE = 141
 
 @Serializable
 data class CreatureLife(
     val sex: Sex,
     val origin: Origin,
-    val stamina: Int = MaxStamina,
+    val stamina: Int = MAX_STAMINA,
     /** Progress toward the next cell, in centi-cells. */
     val stride: Int = 0,
     /** The predator this animal is running from, or 0. */
@@ -108,7 +110,7 @@ data class LifeState(
     val rules: Int = 0,
 )
 
-internal const val CensusInterval = 600L
+internal const val CENSUS_INTERVAL = 600L
 
 /**
  * How much life one island holds. Rules v12 islands use [Classic]; rules v13 islands, with four times the land, use
@@ -138,43 +140,49 @@ internal class LifeLimits private constructor(
 
     companion object {
         /** Rules v12. Provisional until the measured performance experiment (E-L1). */
-        val Classic = LifeLimits(40, 14, 8, 12, island = 80, packs = 8, warrens = 24, planted = 192,
-            loneSearch = LoneSearch, hungryTerritory = HungryTerritory,
-            wildStart = listOf(Species.Rabbit to 8, Species.Deer to 4, Species.Fox to 2))
+        val CLASSIC = LifeLimits(
+            40, 14, 8, 12, island = 80, packs = 8, warrens = 24, planted = 192,
+            loneSearch = LONE_SEARCH, hungryTerritory = HUNGRY_TERRITORY,
+            wildStart = listOf(Species.Rabbit to 8, Species.Deer to 4, Species.Fox to 2),
+        )
 
         /** Rules v13. Provisional, measured in E-L4. */
-        val Large = LifeLimits(80, 28, 16, 24, island = 160, packs = 12, warrens = 48, planted = 384,
-            loneSearch = LoneSearch, hungryTerritory = HungryTerritory,
-            wildStart = listOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3))
+        val LARGE = LifeLimits(
+            80, 28, 16, 24, island = 160, packs = 12, warrens = 48, planted = 384,
+            loneSearch = LONE_SEARCH, hungryTerritory = HUNGRY_TERRITORY,
+            wildStart = listOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3),
+        )
 
         /**
          * Rules v14. Food now sets how many young are born, so these are a ceiling for the step's cost, not the usual
          * size of a population. Provisional, measured in E-L6.
          */
-        val Land = LifeLimits(140, 40, 20, 28, island = 220, packs = 12, warrens = 64, planted = 384,
-            loneSearch = LoneSearch, hungryTerritory = HungryTerritory,
-            wildStart = listOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3))
+        val LAND = LifeLimits(
+            140, 40, 20, 28, island = 220, packs = 12, warrens = 64, planted = 384,
+            loneSearch = LONE_SEARCH, hungryTerritory = HUNGRY_TERRITORY,
+            wildStart = listOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3),
+        )
 
         fun of(grid: TerrainGrid, rules: Int = 0) = when {
-            rules >= LivingLandRulesVersion -> Land
-            grid == TerrainGrid.Large -> Large
-            else -> Classic
+            rules >= LIVING_LAND_RULES_VERSION -> LAND
+            grid == TerrainGrid.LARGE -> LARGE
+            else -> CLASSIC
         }
     }
 }
 
 /** Rules v12 population limit of a species on a classic island. */
-internal fun Species.lifeLimit() = LifeLimits.Classic.of(this)
+internal fun Species.lifeLimit() = LifeLimits.CLASSIC.of(this)
 
 /** What each predator hunts in rules v12. */
 internal fun Species.prey(): Set<Species> = when (this) {
-    Species.Fox -> FoxPrey
-    Species.Wolf -> WolfPrey
+    Species.Fox -> FOX_PREY
+    Species.Wolf -> WOLF_PREY
     else -> emptySet()
 }
 
-private val FoxPrey = setOf(Species.Rabbit)
-private val WolfPrey = setOf(Species.Rabbit, Species.Deer)
+private val FOX_PREY = setOf(Species.Rabbit)
+private val WOLF_PREY = setOf(Species.Rabbit, Species.Deer)
 
 internal val Species.predator get() = this == Species.Fox || this == Species.Wolf
 
@@ -206,9 +214,13 @@ internal fun chebyshev(a: GridCell, b: GridCell) = max(abs(a.x - b.x), abs(a.z -
  * and the purpose, so placing an animal on one side of the island never reshuffles a decision on the other.
  */
 internal fun lifeRoll(seed: Long, tick: Long, id: Long, purpose: Int, bound: Int): Int {
-    val mixed = mix64(seed.toULong() xor LifeSalt xor mix64(tick.toULong() * 0x9e3779b97f4a7c15uL xor
-        (id.toULong() shl 8) xor purpose.toULong()))
+    val mixed = mix64(
+        seed.toULong() xor LIFE_SALT xor mix64(
+            tick.toULong() * 0x9e3779b97f4a7c15uL xor
+                (id.toULong() shl 8) xor purpose.toULong(),
+        ),
+    )
     return (mixed % bound.toULong()).toInt()
 }
 
-private const val LifeSalt = 0x3c6ef372fe94f82buL
+private const val LIFE_SALT = 0x3c6ef372fe94f82buL

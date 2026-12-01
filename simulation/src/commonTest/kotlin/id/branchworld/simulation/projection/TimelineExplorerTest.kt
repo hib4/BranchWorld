@@ -51,22 +51,33 @@ class TimelineExplorerTest {
         assertEquals("Restored Forest", reloaded.summaries().last().name)
         assertEquals(pair, assertNotNull(reloaded.compare(1, 2, 900)).replay())
         assertEquals(saved, reloaded.checkpoint())
-        println("EXPLORER_900,${pair.left.hash},${pair.right.hash},${pair.left.metrics.forage},${pair.right.metrics.forage}")
+        println(
+            "EXPLORER_900,${pair.left.hash},${pair.right.hash},${pair.left.metrics.forage},${pair.right.metrics.forage}",
+        )
     }
 
     @Test
     fun eventAuditReplaysBeforeAnExactCheckpointAndSurvivesEviction() = runSimulationTest {
         val terrain = terrain()
         val startingState = Timeline.start(terrain).state
-        val base = Timeline.restore(terrain, Timeline.root(startingState, listOf(
-            SupplementForage(1, 0, 6), ReforestRegion(1, 1, 6), ReforestRegion(300, 0, 9),
-        )))
+        val base = Timeline.restore(
+            terrain,
+            Timeline.root(
+                startingState,
+                listOf(SupplementForage(1, 0, 6), ReforestRegion(1, 1, 6), ReforestRegion(300, 0, 9)),
+            ),
+        )
         val first = assertNotNull(base.interventionMarkers(1, includePending = true).firstOrNull())
         assertTrue(first.queued)
         base.advanceTo(1)
         val auditAtOne = assertNotNull(base.eventReplay(1, 1)).replay().engine
         auditAtOne.advance()
-        assertEquals(listOf(Intervention.Supplement, Intervention.Reforest), auditAtOne.interventionResults.map { it.kind })
+        assertEquals(
+            listOf(Intervention.Supplement, Intervention.Reforest),
+            auditAtOne.interventionResults.map {
+                it.kind
+            },
+        )
         assertEquals(listOf(0, 6), auditAtOne.interventionResults.map { it.amount })
 
         base.advanceTo(300)

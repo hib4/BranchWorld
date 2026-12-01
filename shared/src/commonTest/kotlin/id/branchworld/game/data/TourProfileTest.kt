@@ -5,8 +5,8 @@ import id.branchworld.game.domain.onboarding.TourProgress
 import id.branchworld.game.domain.onboarding.TourStatus
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.game.runSimulationTest
-import id.branchworld.simulation.core.LargeLifeRulesVersion
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
+import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -25,7 +25,7 @@ class TourProfileTest {
 
     private suspend fun open(store: MemoryStore) = ProfileRepository(store, WorldRepository()).also { it.load() }
 
-    private fun MemoryStore.profile() = checkNotNull(PlayerProfileCodec.decode(files[ProfileFile]))
+    private fun MemoryStore.profile() = checkNotNull(PlayerProfileCodec.decode(files[PROFILE_FILE]))
 
     @Test
     fun aBrandNewPlayerIsWaitingForTheTour() = runSimulationTest {
@@ -37,22 +37,39 @@ class TourProfileTest {
     @Test
     fun aPlayerWhoAlreadyHadWorldsIsOfferedItOnceAndAReplayIsKept() = runSimulationTest {
         val store = MemoryStore()
-        val earlier = PlayerProfile(atlas = listOf(AtlasEntry("world-1.json", 1L, LargeWatershedWorldgenVersion, LargeLifeRulesVersion, name = "Moss")))
-        store.files[ProfileFile] = PlayerProfileCodec.encode(earlier)
+        val earlier =
+            PlayerProfile(
+                atlas = listOf(
+                    AtlasEntry(
+                        "world-1.json",
+                        1L,
+                        LARGE_WATERSHED_WORLDGEN_VERSION,
+                        LARGE_LIFE_RULES_VERSION,
+                        name = "Moss",
+                    ),
+                ),
+            )
+        store.files[PROFILE_FILE] = PlayerProfileCodec.encode(earlier)
         assertEquals(TourStatus.Offered, open(store).profile.value?.onboarding?.status)
         assertEquals(TourStatus.Offered, store.profile().onboarding.status)
 
         // They ask for it again at the title; it must still be waiting after the app restarts.
-        store.files[ProfileFile] = PlayerProfileCodec.encode(store.profile().copy(onboarding = TourProgress()))
+        store.files[PROFILE_FILE] = PlayerProfileCodec.encode(store.profile().copy(onboarding = TourProgress()))
         assertEquals(TourStatus.NotStarted, open(store).profile.value?.onboarding?.status)
     }
 
     @Test
     fun progressPartWayThroughIsRestoredExactly() = runSimulationTest {
         val store = MemoryStore()
-        val midway = TourProgress(TourStatus.Active, FirstWorldTour.Mind, "world-2.json",
-            baseline = mapOf("tick" to 4400L, "id" to 31L), marks = setOf("follow"))
-        store.files[ProfileFile] = PlayerProfileCodec.encode(PlayerProfile(onboarding = midway, hints = listOf("tour-settled")))
+        val midway = TourProgress(
+            TourStatus.Active,
+            FirstWorldTour.MIND,
+            "world-2.json",
+            baseline = mapOf("tick" to 4400L, "id" to 31L),
+            marks = setOf("follow"),
+        )
+        store.files[PROFILE_FILE] =
+            PlayerProfileCodec.encode(PlayerProfile(onboarding = midway, hints = listOf("tour-settled")))
         assertEquals(midway, open(store).profile.value?.onboarding)
     }
 }

@@ -8,7 +8,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
     private val grid = terrain.grid
     private val component = largestComponent()
     private val componentOrder = IntArray(grid.area) { -1 }.apply {
-        component.forEachIndexed { order, index -> this[index] = order }
+        for (order in component.indices) this[component[order]] = order
     }
     val spawn = component.minBy { index -> cell(index).let { abs(it.x) + abs(it.z) } }.let(::cell)
     val west = steeringTarget(left = true)
@@ -90,7 +90,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
         var bestDistance = Int.MAX_VALUE
         for (index in component) {
             val candidate = cell(index)
-            if (left && candidate.x >= spawn.x || !left && candidate.x <= spawn.x) continue
+            if ((left && candidate.x >= spawn.x) || (!left && candidate.x <= spawn.x)) continue
             val distance = abs(candidate.x - targetX) + abs(candidate.z - spawn.z)
             if (distance < bestDistance) {
                 best = candidate
@@ -137,7 +137,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
     fun canStep8(from: GridCell, to: GridCell): Boolean {
         val dx = to.x - from.x
         val dz = to.z - from.z
-        if (abs(dx) > 1 || abs(dz) > 1 || dx == 0 && dz == 0) return false
+        if (abs(dx) > 1 || abs(dz) > 1 || (dx == 0 && dz == 0)) return false
         if (dx == 0 || dz == 0) return terrain.canStep(from.x, from.z, to.x, to.z)
         return diagonalOpen(from.x, from.z, dx, dz)
     }
@@ -157,7 +157,9 @@ class TerrainNavigation(val terrain: TerrainMap) {
             while (child > 0) {
                 val parent = (child - 1) / 2
                 if (heap[parent] <= heap[child]) break
-                val swap = heap[parent]; heap[parent] = heap[child]; heap[child] = swap
+                val swap = heap[parent]
+                heap[parent] = heap[child]
+                heap[child] = swap
                 child = parent
             }
         }
@@ -171,7 +173,9 @@ class TerrainNavigation(val terrain: TerrainMap) {
                 val right = left + 1
                 val child = if (right < size && heap[right] < heap[left]) right else left
                 if (heap[parent] <= heap[child]) break
-                val swap = heap[parent]; heap[parent] = heap[child]; heap[child] = swap
+                val swap = heap[parent]
+                heap[parent] = heap[child]
+                heap[child] = swap
                 parent = child
             }
             return top
@@ -214,11 +218,11 @@ class TerrainNavigation(val terrain: TerrainMap) {
     private inline fun neighbors8(index: Int, visit: (next: Int, cost: Int) -> Unit) {
         val x = grid.min + index % grid.size
         val z = grid.min + index / grid.size
-        neighbors(index) { visit(it, OrthogonalCost) }
-        if (diagonalOpen(x, z, -1, -1)) visit(index - grid.size - 1, DiagonalCost)
-        if (diagonalOpen(x, z, 1, -1)) visit(index - grid.size + 1, DiagonalCost)
-        if (diagonalOpen(x, z, -1, 1)) visit(index + grid.size - 1, DiagonalCost)
-        if (diagonalOpen(x, z, 1, 1)) visit(index + grid.size + 1, DiagonalCost)
+        neighbors(index) { visit(it, ORTHOGONAL_COST) }
+        if (diagonalOpen(x, z, -1, -1)) visit(index - grid.size - 1, DIAGONAL_COST)
+        if (diagonalOpen(x, z, 1, -1)) visit(index - grid.size + 1, DIAGONAL_COST)
+        if (diagonalOpen(x, z, -1, 1)) visit(index + grid.size - 1, DIAGONAL_COST)
+        if (diagonalOpen(x, z, 1, 1)) visit(index + grid.size + 1, DIAGONAL_COST)
     }
 
     // The fixed west/east/north/south order resolves equal-length movement paths.
@@ -234,7 +238,7 @@ class TerrainNavigation(val terrain: TerrainMap) {
     private fun cell(index: Int) = GridCell(grid.min + index % grid.size, grid.min + index / grid.size)
 
     companion object {
-        const val OrthogonalCost = 10
-        const val DiagonalCost = 14
+        const val ORTHOGONAL_COST = 10
+        const val DIAGONAL_COST = 14
     }
 }

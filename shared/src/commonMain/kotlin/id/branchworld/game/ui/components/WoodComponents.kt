@@ -56,8 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -79,7 +79,7 @@ import id.branchworld.game.ui.theme.LocalUi
 import id.branchworld.game.ui.theme.Wood
 import org.jetbrains.compose.resources.stringResource
 
-private val Thickness = 6.dp
+private val THICKNESS = 6.dp
 
 /**
  * Draws one wooden piece: a contact shadow on the table, the block's thickness band, then its painted or bare face
@@ -92,18 +92,26 @@ private fun DrawScope.woodPiece(face: Color, radius: Float, thickness: Float, si
     // Two translucent skirts feather the contact edge without the cost of a blur layer.
     for (spread in listOf(3.dp, 1.5.dp)) {
         val px = spread.toPx()
-        drawRoundRect(Wood.Shadow.copy(alpha = if (spread == 3.dp) 0.10f else 0.18f),
-            Offset(-px / 2f, thickness + px), Size(size.width + px, bodyHeight), CornerRadius(radius + px))
+        drawRoundRect(
+            Wood.SHADOW.copy(alpha = if (spread == 3.dp) 0.10f else 0.18f),
+            Offset(-px / 2f, thickness + px),
+            Size(size.width + px, bodyHeight),
+            CornerRadius(radius + px),
+        )
     }
     drawRoundRect(Wood.edgeOf(face), Offset(0f, thickness), faceSize, r)
     drawRoundRect(face, Offset(0f, sink), faceSize, r)
-    drawRoundRect(Color.White.copy(alpha = 0.21f), Offset(radius * 0.55f, sink + 1.dp.toPx()),
-        Size((size.width - radius * 1.1f).coerceAtLeast(1f), 1.dp.toPx()), CornerRadius(1.dp.toPx()))
+    drawRoundRect(
+        Color.White.copy(alpha = 0.21f),
+        Offset(radius * 0.55f, sink + 1.dp.toPx()),
+        Size((size.width - radius * 1.1f).coerceAtLeast(1f), 1.dp.toPx()),
+        CornerRadius(1.dp.toPx()),
+    )
     // Reading boards stay quiet: grain only on pieces short enough to carry a label, not paragraphs.
     if (grain && bodyHeight < 150.dp.toPx()) {
         // Faint, uneven lengths flow across the face, not a ruled grid through the lettering.
         for (index in 0..7) {
-            val fraction = GrainStrands[index]
+            val fraction = grainStrands[index]
             val y = sink + bodyHeight * fraction
             val wave = 1.5.dp.toPx() * (index % 3 + 1)
             val from = size.width * (0.025f + (index % 4) * 0.047f)
@@ -112,12 +120,22 @@ private fun DrawScope.woodPiece(face: Color, radius: Float, thickness: Float, si
                 moveTo(from, y)
                 cubicTo(size.width * 0.41f, y - wave, size.width * 0.62f, y + wave * 0.45f, to, y + wave)
             }
-            drawPath(path, Wood.BeechGrain.copy(alpha = if (index % 3 == 0) 0.11f else 0.055f), style = Stroke(0.65.dp.toPx()))
+            drawPath(
+                path,
+                Wood.BEECH_GRAIN.copy(
+                    alpha = if (index % 3 == 0) {
+                        0.11f
+                    } else {
+                        0.055f
+                    },
+                ),
+                style = Stroke(0.65.dp.toPx()),
+            )
         }
     }
 }
 
-private val GrainStrands = floatArrayOf(0.12f, 0.20f, 0.25f, 0.46f, 0.50f, 0.72f, 0.84f, 0.89f)
+private val grainStrands = floatArrayOf(0.12f, 0.20f, 0.25f, 0.46f, 0.50f, 0.72f, 0.84f, 0.89f)
 
 /** A piece is set down when it first appears: a short drop that settles from an already-visible start. */
 @Composable
@@ -125,8 +143,11 @@ private fun Modifier.setDown(): Modifier {
     val ui = LocalUi.current
     val drop = remember { Animatable(if (ui.reducedMotion) 0f else -10f) }
     LaunchedEffect(ui.reducedMotion) {
-        if (ui.reducedMotion) drop.snapTo(0f)
-        else drop.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
+        if (ui.reducedMotion) {
+            drop.snapTo(0f)
+        } else {
+            drop.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
+        }
     }
     val density = LocalDensity.current.density
     return graphicsLayer { translationY = drop.value * density }
@@ -138,15 +159,15 @@ internal fun Board(
     modifier: Modifier = Modifier,
     padding: Dp = LocalSpacing.current.board,
     gap: Dp = 8.dp,
-    face: Color = Wood.Beech,
-    depth: Dp = Thickness,
+    face: Color = Wood.BEECH,
+    depth: Dp = THICKNESS,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
     val radius = with(density) { 18.dp.toPx() }
     val thickness = with(density) { depth.toPx() }
     Column(
-        modifier.setDown().drawBehind { woodPiece(face, radius, thickness, 0f, grain = face == Wood.Beech) }
+        modifier.setDown().drawBehind { woodPiece(face, radius, thickness, 0f, grain = face == Wood.BEECH) }
             .padding(start = padding, end = padding, top = padding, bottom = padding + depth),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
@@ -164,16 +185,69 @@ internal fun BoardSheet(
 ) {
     Board(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (onClose != null) PegButton(GameIcons.Close, closeLabel(), onClose)
+            Text(
+                title,
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onClose != null) PegButton(GameIcons.CLOSE, closeLabel(), onClose)
         }
         content()
     }
 }
 
 internal enum class BlockSize(val height: Dp, val radius: Dp, val horizontal: Dp) {
-    Large(78.dp, 18.dp, 20.dp), Medium(56.dp, 14.dp, 18.dp), Small(52.dp, 14.dp, 12.dp), Compact(48.dp, 10.dp, 8.dp),
+    Large(78.dp, 18.dp, 20.dp),
+    Medium(56.dp, 14.dp, 18.dp),
+    Small(52.dp, 14.dp, 12.dp),
+    Compact(48.dp, 10.dp, 8.dp),
+}
+
+/** A block's face: dimmed when disabled, its paint lifted a shade on hover, else beech. */
+private fun blockFace(enabled: Boolean, paint: Color?, hovered: Boolean): Color = when {
+    !enabled -> Color(0xFFD9C3A0)
+    paint != null && hovered -> lerp(paint, if (Wood.inkOn(paint) == Wood.WALNUT) Color.White else Color.Black, 0.07f)
+    paint != null -> paint
+    hovered -> Wood.BEECH_LIGHT
+    else -> Wood.BEECH
+}
+
+/** A block chooses one of a group (radio), switches (checkbox) or acts (button), as its state says. */
+private fun blockInput(
+    selected: Boolean?,
+    checked: Boolean?,
+    interaction: MutableInteractionSource,
+    enabled: Boolean,
+    activate: () -> Unit,
+): Modifier = when {
+    selected != null ->
+        Modifier.selectable(
+            selected,
+            interaction,
+            indication = null,
+            enabled = enabled,
+            role = Role.RadioButton,
+            onClick = activate,
+        )
+
+    checked != null -> Modifier.toggleable(
+        checked,
+        interaction,
+        indication = null,
+        enabled = enabled,
+        role = Role.Checkbox,
+        onValueChange = { activate() },
+    )
+
+    else -> Modifier.clickable(
+        interaction,
+        indication = null,
+        enabled = enabled,
+        role = Role.Button,
+        onClick = activate,
+    )
 }
 
 /**
@@ -200,53 +274,71 @@ internal fun Block(
     val pressed by interaction.collectIsPressedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val face = when {
-        !enabled -> Color(0xFFD9C3A0)
-        paint != null -> if (hovered) lerp(paint, if (Wood.inkOn(paint) == Wood.Walnut) Color.White else Color.Black, 0.07f) else paint
-        hovered -> Wood.BeechLight
-        else -> Wood.Beech
-    }
-    val ink = if (!enabled) Wood.WalnutSoft else Wood.inkOn(paint ?: Wood.Beech)
-    val targetSink = if (pressed && enabled) Thickness - 1.dp else 0.dp
+    val face = blockFace(enabled, paint, hovered)
+    val ink = if (!enabled) Wood.WALNUT_SOFT else Wood.inkOn(paint ?: Wood.BEECH)
+    val targetSink = if (pressed && enabled) THICKNESS - 1.dp else 0.dp
     val animatedSink by animateDpAsState(targetSink, spring(stiffness = Spring.StiffnessHigh))
     val sink = if (ui.reducedMotion) targetSink else animatedSink
-    val activate = { ui.click(sound); onClick() }
-    val input = when {
-        selected != null -> Modifier.selectable(selected, interaction, indication = null, enabled = enabled,
-            role = Role.RadioButton, onClick = activate)
-        checked != null -> Modifier.toggleable(checked, interaction, indication = null, enabled = enabled,
-            role = Role.Checkbox, onValueChange = { activate() })
-        else -> Modifier.clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = activate)
+    val activate = {
+        ui.click(sound)
+        onClick()
     }
+    val input = blockInput(selected, checked, interaction, enabled, activate)
     val density = LocalDensity.current
     val radius = with(density) { size.radius.toPx() }
-    val thickness = with(density) { Thickness.toPx() }
+    val thickness = with(density) { THICKNESS.toPx() }
     Row(
         modifier.setDown().heightIn(min = size.height)
             .drawBehind {
                 woodPiece(face, radius, thickness, sink.toPx(), grain = paint == null)
-                if (focused) drawRoundRect(Wood.Walnut, Offset(-3f, -3f + sink.toPx()),
-                    Size(this.size.width + 6f, this.size.height - thickness + 6f), CornerRadius(radius + 3f), style = Stroke(2.5f))
+                if (focused) {
+                    drawRoundRect(
+                        Wood.WALNUT,
+                        Offset(-3f, -3f + sink.toPx()),
+                        Size(this.size.width + 6f, this.size.height - thickness + 6f),
+                        CornerRadius(radius + 3f),
+                        style = Stroke(2.5f),
+                    )
+                }
             }
             .hoverable(interaction, enabled)
             .then(input)
             .offset(y = sink)
-            .padding(start = size.horizontal, end = size.horizontal, top = 6.dp, bottom = 6.dp + Thickness),
+            .padding(start = size.horizontal, end = size.horizontal, top = 6.dp, bottom = 6.dp + THICKNESS),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (icon != null) {
-            Icon(icon, if (iconOnly) label else null, Modifier.size(if (size == BlockSize.Large) 26.dp else 22.dp), tint = ink)
+            Icon(
+                icon,
+                if (iconOnly) label else null,
+                Modifier.size(if (size == BlockSize.Large) 26.dp else 22.dp),
+                tint = ink,
+            )
         }
-        if (!iconOnly) Column(Modifier.weight(1f, fill = false)) {
-            Text(label, color = ink, style = when (size) {
-                BlockSize.Large -> MaterialTheme.typography.headlineSmall
-                BlockSize.Medium -> MaterialTheme.typography.titleLarge
-                BlockSize.Small -> MaterialTheme.typography.labelLarge
-                BlockSize.Compact -> MaterialTheme.typography.titleSmall
-            }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            detail?.let {
-                Text(it, color = ink, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (!iconOnly) {
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(
+                    label,
+                    color = ink,
+                    style = when (size) {
+                        BlockSize.Large -> MaterialTheme.typography.headlineSmall
+                        BlockSize.Medium -> MaterialTheme.typography.titleLarge
+                        BlockSize.Small -> MaterialTheme.typography.labelLarge
+                        BlockSize.Compact -> MaterialTheme.typography.titleSmall
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                detail?.let {
+                    Text(
+                        it,
+                        color = ink,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -254,7 +346,13 @@ internal fun Block(
 
 /** A round wooden peg with one icon: close, back and other small actions. Always 48 dp to touch. */
 @Composable
-internal fun PegButton(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
+internal fun PegButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     val ui = LocalUi.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -272,25 +370,47 @@ internal fun PegButton(icon: ImageVector, label: String, onClick: () -> Unit, en
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(40.dp)) {
-            woodPiece(if (hovered) Wood.BeechLight else Wood.Beech, size.minDimension / 2, 4.dp.toPx(), sink.toPx(), grain = false)
-            if (focused) drawCircle(Wood.Walnut, radius = size.minDimension / 2 - 3.dp.toPx(), style = Stroke(2.dp.toPx()))
+            woodPiece(
+                if (hovered) Wood.BEECH_LIGHT else Wood.BEECH,
+                size.minDimension / 2,
+                4.dp.toPx(),
+                sink.toPx(),
+                grain = false,
+            )
+            if (focused) {
+                drawCircle(
+                    Wood.WALNUT,
+                    radius = size.minDimension / 2 - 3.dp.toPx(),
+                    style = Stroke(2.dp.toPx()),
+                )
+            }
         }
-        Icon(icon, label, Modifier.offset(y = sink - 2.dp).size(18.dp), tint = if (enabled) Wood.Walnut else Wood.WalnutSoft.copy(alpha = 0.4f))
+        Icon(
+            icon,
+            label,
+            Modifier.offset(y = sink - 2.dp).size(18.dp),
+            tint = if (enabled) Wood.WALNUT else Wood.WALNUT_SOFT.copy(alpha = 0.4f),
+        )
     }
 }
 
 /** The game-styled camera reset used by the platform render adapter. */
 @Composable
 fun WorldCameraReset(onClick: () -> Unit) {
-    PegButton(GameIcons.Compass, stringResource(Res.string.focus_island), onClick)
+    PegButton(GameIcons.COMPASS, stringResource(Res.string.focus_island), onClick)
 }
 
 /** A small stamped peg of quiet information, such as the day. */
 @Composable
 internal fun Peg(text: String, modifier: Modifier = Modifier, paint: Color? = null) {
-    val ground = paint ?: Wood.BeechLight
-    Text(text, modifier.clip(RoundedCornerShape(12.dp)).background(ground).padding(horizontal = 10.dp, vertical = 4.dp),
-        color = Wood.inkOn(ground), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    val ground = paint ?: Wood.BEECH_LIGHT
+    Text(
+        text,
+        modifier.clip(RoundedCornerShape(12.dp)).background(ground).padding(horizontal = 10.dp, vertical = 4.dp),
+        color = Wood.inkOn(ground),
+        style = MaterialTheme.typography.labelMedium,
+        maxLines = 1,
+    )
 }
 
 /** The chapter's inlaid numeral: flip the token from its bare back to its painted face. */
@@ -299,13 +419,20 @@ internal fun ChapterStamp(numeral: String, paint: Color, unlocked: Boolean, modi
     val reduced = LocalUi.current.reducedMotion
     val turn = remember { Animatable(if (reduced && unlocked) 1f else 0f) }
     LaunchedEffect(unlocked, reduced) {
-        if (reduced || !unlocked) turn.snapTo(if (unlocked) 1f else 0f)
-        else turn.animateTo(1f, tween(durationMillis = 340))
+        if (reduced || !unlocked) {
+            turn.snapTo(if (unlocked) 1f else 0f)
+        } else {
+            turn.animateTo(1f, tween(durationMillis = 340))
+        }
     }
     val phase = if (reduced || !unlocked) if (unlocked) 1f else 0f else turn.value
-    Peg(numeral, modifier.graphicsLayer {
-        rotationX = if (phase < 0.5f) phase * 160f else (phase - 1f) * 160f
-    }, if (phase >= 0.5f) paint else Wood.BeechLight)
+    Peg(
+        numeral,
+        modifier.graphicsLayer {
+            rotationX = if (phase < 0.5f) phase * 160f else (phase - 1f) * 160f
+        },
+        if (phase >= 0.5f) paint else Wood.BEECH_LIGHT,
+    )
 }
 
 /** A setting: its name, one line of what it does, and a wooden slider in a groove. */
@@ -325,7 +452,7 @@ internal fun WoodSwitchRow(label: String, detail: String?, on: Boolean, onToggle
     ) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.titleMedium)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft) }
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Wood.WALNUT_SOFT) }
         }
         Spacer(Modifier.width(12.dp))
         Canvas(Modifier.width(54.dp).height(30.dp)) {
@@ -339,8 +466,8 @@ internal fun WoodSwitchRow(label: String, detail: String?, on: Boolean, onToggle
             val knob = size.height - 6f
             translate(3f + (size.width - knob - 6f) * slide, 2f) {
                 val piece = Size(knob, knob)
-                drawRoundRect(Wood.Shadow, Offset(1f, 3f), piece, CornerRadius(knob / 2))
-                drawRoundRect(lerp(Wood.BeechLight, Wood.Woad, slide), Offset.Zero, piece, CornerRadius(knob / 2))
+                drawRoundRect(Wood.SHADOW, Offset(1f, 3f), piece, CornerRadius(knob / 2))
+                drawRoundRect(lerp(Wood.BEECH_LIGHT, Wood.WOAD, slide), Offset.Zero, piece, CornerRadius(knob / 2))
             }
         }
     }
@@ -350,9 +477,16 @@ internal fun WoodSwitchRow(label: String, detail: String?, on: Boolean, onToggle
 @Composable
 internal fun BlockChoice(options: List<Pair<String, Boolean>>, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEachIndexed { index, (label, selected) ->
-            Block(label, { onSelect(index) }, Modifier.weight(1f), paint = if (selected) Wood.Woad else Wood.BeechLight,
-                size = BlockSize.Small, selected = selected)
+        for ((index, option) in options.withIndex()) {
+            val (label, selected) = option
+            Block(
+                label,
+                { onSelect(index) },
+                Modifier.weight(1f),
+                paint = if (selected) Wood.WOAD else Wood.BEECH_LIGHT,
+                size = BlockSize.Small,
+                selected = selected,
+            )
         }
     }
 }
@@ -362,14 +496,21 @@ internal fun BlockChoice(options: List<Pair<String, Boolean>>, onSelect: (Int) -
  * it), so a piece cut by the board's edge never looks like the end of the list.
  */
 @Composable
-internal fun ScrollColumn(modifier: Modifier = Modifier, spacing: Dp = 8.dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun ScrollColumn(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 8.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val scroll = rememberScrollState()
     Column(modifier) {
-        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll),
-            verticalArrangement = Arrangement.spacedBy(spacing), content = content)
+        Column(
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
         if (scroll.canScrollForward) {
             Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.Center) {
-                Icon(GameIcons.Back, null, Modifier.rotate(-90f).size(18.dp), tint = Wood.WalnutSoft)
+                Icon(GameIcons.BACK, null, Modifier.rotate(-90f).size(18.dp), tint = Wood.WALNUT_SOFT)
             }
         }
     }

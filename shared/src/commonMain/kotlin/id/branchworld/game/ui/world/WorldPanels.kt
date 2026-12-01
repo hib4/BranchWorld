@@ -2,6 +2,7 @@ package id.branchworld.game.ui.world
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -54,7 +55,7 @@ import id.branchworld.game.ui.world.history.HistoryBoard
 import id.branchworld.game.ui.world.inspector.GroveControls
 import id.branchworld.game.ui.world.inspector.WorldInspector
 import id.branchworld.game.ui.world.timeline.TimelineControls
-import id.branchworld.simulation.core.ShapingRulesVersion
+import id.branchworld.simulation.core.SHAPING_RULES_VERSION
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.projection.WorldCamera
@@ -85,48 +86,74 @@ internal fun BoxScope.WorldPanelHost(
     val spacing = LocalSpacing.current
     val height = layout.height
     val panelSize = if (layout.sidePanel) {
-        Modifier.widthIn(max = if (layout.shortLandscape) 320.dp else 390.dp).fillMaxWidth().heightIn(max = height - 32.dp)
-    } else Modifier.fillMaxWidth().heightIn(max = height *
-        if (comparison != null && !comparisonDetailsOpen && !diagnostics) 0.40f else 0.65f)
+        Modifier.widthIn(max = if (layout.shortLandscape) 320.dp else 390.dp).fillMaxWidth().heightIn(
+            max =
+            height - 32.dp,
+        )
+    } else {
+        Modifier.fillMaxWidth().heightIn(
+            max = height *
+                if (comparison != null && !comparisonDetailsOpen && !diagnostics) 0.40f else 0.65f,
+        )
+    }
     val placement = Modifier.align(if (layout.sidePanel) Alignment.CenterEnd else Alignment.BottomCenter)
         .safeDrawingPadding().padding(spacing.edge(10.dp)).then(panelSize)
     if (activePanel == WorldPanel.Settings) {
-        SettingsSheet(settings, worldSounds = worldSounds,
-            onChange = { next -> updateProfile { it.copy(settings = next) } }, onClose = { ui.showPanel(null) }, modifier = placement,
+        SettingsSheet(
+            settings,
+            worldSounds = worldSounds,
+            onChange = { next ->
+                updateProfile { it.copy(settings = next) }
+            },
+            onClose = { ui.showPanel(null) },
+            modifier = placement,
             onReplayTour = if (session?.key?.living == true) {
                 {
                     // Begins again at once in this world, from the welcome.
                     updateProfile { it.copy(onboarding = TourProgress()) }
                     ui.showPanel(null)
                 }
-            } else null)
+            } else {
+                null
+            },
+        )
     } else {
         val content: @Composable () -> Unit = {
             ScrollColumn(Modifier.fillMaxWidth(), spacing = 10.dp) {
-                PanelContent(activePanel, session, comparison, seed, layout.wide, comparisonDetailsOpen,
+                PanelContent(
+                    activePanel, session, comparison, seed, layout.wide, comparisonDetailsOpen,
                     onDetails = onComparisonDetails, requestFocus = ui::requestFocus,
                     onShapeSites = { ui.shapeSites = it }, closePanel = { ui.showPanel(null) },
-                    onForked = { sound.play(WorldSound.Fork) },
+                    onFork = { sound.play(WorldSound.Fork) },
                     toggleDiagnostics = {
                         updateProfile { it.copy(settings = it.settings.copy(tickTools = !it.settings.tickTools)) }
                     },
                     diagnostics = diagnostics,
                     bookmarks = bookmarks,
                     onVisit = { mark -> operations.launch { session?.visit(mark.branchId, mark.tick) } },
-                    onForget = { mark -> updateProfile { it.unmark(mark) } })
+                    onForget = { mark -> updateProfile { it.unmark(mark) } },
+                )
             }
         }
         if (comparison != null) {
             Board(placement) { content() }
         } else {
-            BoardSheet(stringResource(activePanel.title(session?.chapter, (session?.key?.rules ?: 0) >= ShapingRulesVersion)),
-                placement, onClose = { ui.showPanel(null) }) { content() }
+            BoardSheet(
+                stringResource(
+                    activePanel.title(
+                        session?.chapter,
+                        (session?.key?.rules ?: 0) >= SHAPING_RULES_VERSION,
+                    ),
+                ),
+                placement,
+                onClose = { ui.showPanel(null) },
+            ) { content() }
         }
     }
 }
 
 @Composable
-private fun PanelContent(
+private fun ColumnScope.PanelContent(
     panel: WorldPanel,
     session: IslandLoad.Ready?,
     comparison: ComparisonView?,
@@ -137,7 +164,7 @@ private fun PanelContent(
     requestFocus: (WorldCamera.Focus) -> Unit,
     onShapeSites: (List<GroundPoint>) -> Unit,
     closePanel: () -> Unit,
-    onForked: () -> Unit,
+    onFork: () -> Unit,
     toggleDiagnostics: () -> Unit,
     diagnostics: Boolean,
     bookmarks: List<Bookmark>,
@@ -147,13 +174,15 @@ private fun PanelContent(
     val island = session ?: return
     when (panel) {
         WorldPanel.Inspect -> WorldInspector(
-            island, compact = !wide,
+            island,
+            compact = !wide,
             onCreatureFocus = { id -> requestFocus(WorldCamera.Focus.Creature(id)) },
             onLandmarkFocus = { kind -> requestFocus(WorldCamera.Focus.Landmark(kind)) },
             onWildlifeLocation = { ground -> requestFocus(WorldCamera.Focus.WildlifeLocation(ground)) },
             playback = { PlaybackText(island) },
         )
-        WorldPanel.Grove -> if (island.key.rules >= ShapingRulesVersion) {
+
+        WorldPanel.Grove -> if (island.key.rules >= SHAPING_RULES_VERSION) {
             ShapeControls(island, onTarget = { region, rain, sites ->
                 onShapeSites(sites)
                 requestFocus(WorldCamera.Focus.Region(region, rain))
@@ -162,12 +191,20 @@ private fun PanelContent(
             GroveControls(island, onRegionFocus = { region -> requestFocus(WorldCamera.Focus.Region(region)) })
             PlaybackText(island)
         }
-        WorldPanel.Village -> VillagePanel(island, onFocus = { ground -> requestFocus(WorldCamera.Focus.WildlifeLocation(ground)) })
+
+        WorldPanel.Village -> VillagePanel(island, onFocus = { ground ->
+            requestFocus(WorldCamera.Focus.WildlifeLocation(ground))
+        })
+
         WorldPanel.Timeline -> if (comparison == null) {
             var showChronicle by rememberSaveable(island.key) { mutableStateOf(false) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Block(stringResource(if (showChronicle) Res.string.open_timeline else Res.string.history_title),
-                    { showChronicle = !showChronicle }, paint = Wood.Woad, size = BlockSize.Small)
+                Block(
+                    stringResource(if (showChronicle) Res.string.open_timeline else Res.string.history_title),
+                    { showChronicle = !showChronicle },
+                    paint = Wood.WOAD,
+                    size = BlockSize.Small,
+                )
                 if (!showChronicle) WorldCodeShareControl(island)
             }
             if (showChronicle) {
@@ -175,15 +212,28 @@ private fun PanelContent(
                     closePanel()
                     requestFocus(WorldCamera.Focus.WildlifeLocation(ground))
                 }
-            } else TimelineControls(island, diagnostics, bookmarks, onForked)
+            } else {
+                TimelineControls(island, diagnostics, bookmarks, onFork)
+            }
         } else {
             val timeline by island.timelineView.collectAsStateWithLifecycle()
             if (diagnostics) {
                 val showDetails = wide || comparisonDetailsOpen
-                ComparisonHeader(island, comparison, timeline.branches, showBranchPickers = showDetails, diagnostics = true)
+                ComparisonHeader(
+                    island,
+                    comparison,
+                    timeline.branches,
+                    showBranchPickers = showDetails,
+                    diagnostics = true,
+                )
                 if (!wide) {
                     TextButton(onClick = { onDetails(!comparisonDetailsOpen) }) {
-                        Text(stringResource(if (comparisonDetailsOpen) Res.string.hide_comparison_details else Res.string.show_comparison_details))
+                        val detailsLabel = if (comparisonDetailsOpen) {
+                            Res.string.hide_comparison_details
+                        } else {
+                            Res.string.show_comparison_details
+                        }
+                        Text(stringResource(detailsLabel))
                     }
                 }
                 if (showDetails) ComparisonDetails(island, comparison, diagnostics = true)
@@ -191,6 +241,7 @@ private fun PanelContent(
                 LivingEchoDock(island, comparison, timeline, comparisonDetailsOpen, onDetails = onDetails)
             }
         }
+
         WorldPanel.Diagnostics -> {
             val timeline by island.timelineView.collectAsStateWithLifecycle()
             WoodSwitchRow(stringResource(Res.string.shape_tick_tools), null, diagnostics) { toggleDiagnostics() }
@@ -198,10 +249,19 @@ private fun PanelContent(
             Text(stringResource(Res.string.diagnostics_platform, remember { getPlatform().name }))
             Text(stringResource(Res.string.diagnostics_seed, seed.toString()))
             island.clock.state.creatures.firstOrNull()?.let { lead ->
-                Text(stringResource(Res.string.animal_needs, "${lead.food / 10}%", "${lead.water / 10}%", "${lead.energy / 10}%"))
+                Text(
+                    stringResource(
+                        Res.string.animal_needs,
+                        "${lead.food / 10}%",
+                        "${lead.water / 10}%",
+                        "${lead.energy / 10}%",
+                    ),
+                )
             }
         }
+
         WorldPanel.Settings -> Unit
+
         WorldPanel.Moments -> HistoryBoard(island, bookmarks, onVisit, onForget) { ground ->
             closePanel()
             requestFocus(WorldCamera.Focus.WildlifeLocation(ground))
@@ -213,8 +273,13 @@ private fun PanelContent(
 private fun PlaybackText(session: IslandLoad.Ready) {
     val playback by session.clock.playback.collectAsStateWithLifecycle()
     val navigation by session.timelineView.collectAsStateWithLifecycle()
-    Block(stringResource(if (playback.playing) Res.string.pause_world else Res.string.play_world), session.clock::togglePlaying,
-        size = BlockSize.Small, enabled = !navigation.seeking, icon = if (playback.playing) GameIcons.Pause else GameIcons.Play)
+    Block(
+        stringResource(if (playback.playing) Res.string.pause_world else Res.string.play_world),
+        session.clock::togglePlaying,
+        size = BlockSize.Small,
+        enabled = !navigation.seeking,
+        icon = if (playback.playing) GameIcons.PAUSE else GameIcons.PLAY,
+    )
 }
 
 internal fun WorldPanel.title(chapter: Chapter?, shaping: Boolean): StringResource = when (this) {

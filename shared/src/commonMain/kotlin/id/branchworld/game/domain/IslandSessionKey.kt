@@ -1,36 +1,36 @@
 package id.branchworld.game.domain
 
-import id.branchworld.simulation.core.CivilizationRulesVersion
-import id.branchworld.simulation.core.FireRulesVersion
-import id.branchworld.simulation.core.LargeLifeRulesVersion
-import id.branchworld.simulation.core.LivingLandRulesVersion
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
-import id.branchworld.simulation.core.LifeRulesVersion
-import id.branchworld.simulation.core.RangeRulesVersion
-import id.branchworld.simulation.core.ShapingRulesVersion
-import id.branchworld.simulation.core.VillageRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.CIVILIZATION_RULES_VERSION
+import id.branchworld.simulation.core.FIRE_RULES_VERSION
+import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
+import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
+import id.branchworld.simulation.core.RANGE_RULES_VERSION
+import id.branchworld.simulation.core.SHAPING_RULES_VERSION
+import id.branchworld.simulation.core.VILLAGE_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.chapters.Chapter
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.terrain.TerrainKey
 
-internal val SharedWorldSlot = Regex("shared-[0-9a-f]{8}\\.json")
+internal val SHARED_WORLD_SLOT = Regex("shared-[0-9a-f]{8}\\.json")
 
 /** A living world's own save slot, numbered from the profile. */
-internal val LivingWorldSlot = Regex("world-[0-9]{1,9}\\.json")
+internal val LIVING_WORLD_SLOT = Regex("world-[0-9]{1,9}\\.json")
 
-internal val IslandGallery = IslandSeeds.map { TerrainKey(it, WatershedWorldgenVersion) }
+internal val ISLAND_GALLERY = ISLAND_SEEDS.map { TerrainKey(it, WATERSHED_WORLDGEN_VERSION) }
 
 /** The gallery islands as new living worlds are made: world generator 3, twice as wide and long. */
-internal val LivingGallery = IslandSeeds.map { TerrainKey(it, LargeWatershedWorldgenVersion) }
+internal val LIVING_GALLERY = ISLAND_SEEDS.map { TerrainKey(it, LARGE_WATERSHED_WORLDGEN_VERSION) }
 
 internal data class IslandSessionKey(
     val terrain: TerrainKey,
     val rules: Int = when (terrain.worldgenVersion) {
-        LargeWatershedWorldgenVersion -> LivingLandRulesVersion
-        WatershedWorldgenVersion -> VillageRulesVersion
-        else -> CivilizationRulesVersion
+        LARGE_WATERSHED_WORLDGEN_VERSION -> LIVING_LAND_RULES_VERSION
+        WATERSHED_WORLDGEN_VERSION -> VILLAGE_RULES_VERSION
+        else -> CIVILIZATION_RULES_VERSION
     },
     /** The crafted story of a rules-v10 history. The Fading Grove is implied by its seed under rules v8–v9. */
     val chapter: Chapter? = null,
@@ -38,16 +38,16 @@ internal data class IslandSessionKey(
     /** A living world's own slot. */
     val worldSlot: String? = null,
     /** How a new living world begins; a living world opened without saying begins as empty land. */
-    val start: WorldStart? = if (rules >= LifeRulesVersion) WorldStart.Empty else null,
+    val start: WorldStart? = if (rules >= LIFE_RULES_VERSION) WorldStart.Empty else null,
 ) {
     /** Rules v12: a freeform living world rather than a story or an earlier sandbox. */
-    val living: Boolean get() = rules >= LifeRulesVersion
+    val living: Boolean get() = rules >= LIFE_RULES_VERSION
 
     val story: Chapter? get() = chapter ?: Chapter.FadingGrove.takeIf {
-        rules in ShapingRulesVersion..VillageRulesVersion && terrain == IslandGallery.first()
+        rules in SHAPING_RULES_VERSION..VILLAGE_RULES_VERSION && terrain == ISLAND_GALLERY.first()
     }
 
-    val sandbox: Boolean get() = rules >= RangeRulesVersion && chapter == null
+    val sandbox: Boolean get() = rules >= RANGE_RULES_VERSION && chapter == null
     val isShared: Boolean get() = sharedSlot != null
 
     /** The island's own save slot in the World Atlas. */
@@ -57,20 +57,30 @@ internal data class IslandSessionKey(
         val seed = if (terrain.seed < 0) "n${-(terrain.seed + 1)}" else terrain.seed.toString()
         return when {
             living -> "world-$seed.json"
+
             chapter == Chapter.LastCrossing -> "story-last-crossing.json"
+
             chapter == Chapter.EmberSeason -> "story-ember-season.json"
-            story == Chapter.FadingGrove && rules == VillageRulesVersion -> "story-fading-grove.json"
+
+            story == Chapter.FadingGrove && rules == VILLAGE_RULES_VERSION -> "story-fading-grove.json"
+
             // Rules-v11 sandboxes have their own slot, so islands shaped under earlier rules keep theirs.
-            sandbox && rules >= FireRulesVersion -> "sandbox-$seed-w${terrain.worldgenVersion}-r$rules.json"
+            sandbox && rules >= FIRE_RULES_VERSION -> "sandbox-$seed-w${terrain.worldgenVersion}-r$rules.json"
+
             sandbox -> "sandbox-$seed-w${terrain.worldgenVersion}.json"
+
             else -> "island-$seed-w${terrain.worldgenVersion}-r$rules.json"
         }
     }
 
     companion object {
-        fun sandbox(seed: Long) = IslandSessionKey(TerrainKey(seed, WatershedWorldgenVersion), FireRulesVersion)
+        fun sandbox(seed: Long) = IslandSessionKey(TerrainKey(seed, WATERSHED_WORLDGEN_VERSION), FIRE_RULES_VERSION)
 
-        fun living(seed: Long, slot: String, start: WorldStart) =
-            IslandSessionKey(TerrainKey(seed, LargeWatershedWorldgenVersion), LivingLandRulesVersion, worldSlot = slot, start = start)
+        fun living(seed: Long, slot: String, start: WorldStart) = IslandSessionKey(
+            TerrainKey(seed, LARGE_WATERSHED_WORLDGEN_VERSION),
+            LIVING_LAND_RULES_VERSION,
+            worldSlot = slot,
+            start = start,
+        )
     }
 }

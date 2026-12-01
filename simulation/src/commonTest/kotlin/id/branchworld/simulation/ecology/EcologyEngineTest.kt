@@ -3,7 +3,7 @@ package id.branchworld.simulation.ecology
 import id.branchworld.simulation.command.SetDestination
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.canonicalHash
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.engine.EcologyEngine
 import id.branchworld.simulation.legacy.canonicalBytes
 import id.branchworld.simulation.legacy.canonicalHash
@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 class EcologyEngineTest {
     @Test
     fun canonicalReplayMatchesAcrossAdmissionOrdersAndCheckpoint() {
-        for ((seed, hashes) in GoldenHashes) {
+        for ((seed, hashes) in GOLDEN_HASHES) {
             val terrain = IslandGenerator.generate(TerrainKey(seed))
             val first = EcologyEngine(terrain)
             val replay = EcologyEngine(terrain)
@@ -39,7 +39,7 @@ class EcologyEngineTest {
             commands.reversed().forEach { assertTrue(replay.submit(it)) }
             assertEquals(commands, first.acceptedCommands())
             var checkpoint = first.state
-            for ((index, tick) in Checkpoints.withIndex()) {
+            for ((index, tick) in CHECKPOINTS.withIndex()) {
                 val state = first.advanceTo(tick)
                 assertEquals(hashes[index], state.canonicalHash(), "seed=$seed tick=$tick")
                 assertContentEquals(state.canonicalBytes(), replay.advanceTo(tick).canonicalBytes())
@@ -92,7 +92,9 @@ class EcologyEngineTest {
             patch.capacity + reused.ledger.regrown - reused.ledger.consumed,
             reused.patches.single().biomass.toLong(),
         )
-        println("ECOLOGY_PATCH,${patch.cell.x},${patch.cell.z},${patch.capacity},$depleted,$recovered,${reused.ledger.consumed}")
+        println(
+            "ECOLOGY_PATCH,${patch.cell.x},${patch.cell.z},${patch.capacity},$depleted,$recovered,${reused.ledger.consumed}",
+        )
     }
 
     @Test
@@ -101,17 +103,21 @@ class EcologyEngineTest {
         val base = IslandEcology(terrain).initialState()
         val patch = base.patches.first { it.kind == ForageKind.Meadow }.copy(biomass = 7)
         val rabbit = Creature(1, Species.Rabbit, patch.cell, food = 350, goal = Goal(Need.Food, patch.cell))
-        val competition = EcologyEngine(terrain, base.copy(
-            tick = 3,
-            creatures = listOf(rabbit, rabbit.copy(id = 2)),
-            patches = listOf(patch),
-        )).advance()
+        val competition = EcologyEngine(
+            terrain,
+            base.copy(
+                tick = 3,
+                creatures = listOf(rabbit, rabbit.copy(id = 2)),
+                patches = listOf(patch),
+            ),
+        ).advance()
         assertEquals(0, competition.patches.single().biomass)
         assertEquals(7L, competition.ledger.consumed)
         assertEquals(369, competition.creatures.first().food)
         assertEquals(348, competition.creatures.last().food)
 
-        val deprived = EcologyEngine(terrain, base.copy(springs = emptyList(), creatures = listOf(rabbit.copy(water = 0))))
+        val deprived =
+            EcologyEngine(terrain, base.copy(springs = emptyList(), creatures = listOf(rabbit.copy(water = 0))))
         assertEquals(1, deprived.advanceTo(99).creatures.size)
         assertEquals(emptyList(), deprived.advanceTo(100).creatures)
         assertEquals(1L, deprived.state.ledger.deaths)
@@ -166,7 +172,7 @@ class EcologyEngineTest {
     @Test
     fun populationsAndBiomassStayBoundedForTenThousandTicks() {
         var births = 0L
-        for (seed in IslandSeeds) {
+        for (seed in ISLAND_SEEDS) {
             val terrain = IslandGenerator.generate(TerrainKey(seed))
             val engine = EcologyEngine(terrain)
             val startBiomass = engine.state.patches.sumOf { it.biomass }
@@ -180,22 +186,33 @@ class EcologyEngineTest {
                 val state = engine.advance()
                 val rabbits = state.creatures.count { it.species == Species.Rabbit }
                 val deer = state.creatures.count { it.species == Species.Deer }
-                assertTrue(rabbits in 1..MaxPerSpecies && deer in 1..MaxPerSpecies, "seed=$seed tick=${state.tick}")
+                assertTrue(rabbits in 1..MAX_PER_SPECIES && deer in 1..MAX_PER_SPECIES, "seed=$seed tick=${state.tick}")
                 assertTrue(state.patches.all { it.biomass in 0..it.capacity })
-                assertEquals(initialPopulation + state.ledger.births - state.ledger.deaths, state.creatures.size.toLong())
-                assertEquals(startBiomass + state.ledger.regrown - state.ledger.consumed, state.patches.sumOf { it.biomass }.toLong())
+                assertEquals(
+                    initialPopulation + state.ledger.births - state.ledger.deaths,
+                    state.creatures.size.toLong(),
+                )
+                assertEquals(
+                    startBiomass + state.ledger.regrown - state.ledger.consumed,
+                    state.patches.sumOf {
+                        it.biomass
+                    }.toLong(),
+                )
                 for (animal in state.creatures) {
-                    assertTrue(animal.food in 0..MaxReserve && animal.water in 0..MaxReserve && animal.energy in 0..MaxReserve)
+                    assertTrue(
+                        animal.food in 0..MAX_RESERVE && animal.water in 0..MAX_RESERVE &&
+                            animal.energy in 0..MAX_RESERVE,
+                    )
                     val old = previous[animal.id]
                     assertTrue(terrain.cellAt(animal.cell.x, animal.cell.z)?.walkable == true)
                     if (old != null && old.cell != animal.cell) {
                         assertTrue(terrain.canStep(old.cell.x, old.cell.z, animal.cell.x, animal.cell.z))
                     } else if (old == null) {
                         assertEquals(750, animal.food)
-                        assertEquals(state.tick + MaturityTicks, animal.matureAt)
+                        assertEquals(state.tick + MATURITY_TICKS, animal.matureAt)
                     }
                 }
-                if (state.tick in Checkpoints || state.tick % 1000L == 0L) trace(seed, state)
+                if (state.tick in CHECKPOINTS || state.tick % 1000L == 0L) trace(seed, state)
             }
             births += engine.state.ledger.births
             assertTrue(engine.state.ledger.consumed > 0 && engine.state.ledger.regrown > 0)
@@ -208,7 +225,9 @@ class EcologyEngineTest {
         val deer = state.creatures.count { it.species == Species.Deer }
         val biomass = state.patches.sumOf { it.biomass }
         val ledger = state.ledger
-        println("ECOLOGY_TRACE,$seed,${state.tick},$rabbits,$deer,$biomass,${ledger.consumed},${ledger.regrown},${ledger.births},${ledger.deaths}")
+        println(
+            "ECOLOGY_TRACE,$seed,${state.tick},$rabbits,$deer,$biomass,${ledger.consumed},${ledger.regrown},${ledger.births},${ledger.deaths}",
+        )
     }
 
     private fun EcologyEngine.advanceTo(tick: Long): EcologyState {
@@ -217,8 +236,8 @@ class EcologyEngineTest {
     }
 
     private companion object {
-        val Checkpoints = listOf(0L, 300L, 600L, 900L)
-        val GoldenHashes = mapOf(
+        val CHECKPOINTS = listOf(0L, 300L, 600L, 900L)
+        val GOLDEN_HASHES = mapOf(
             104729L to listOf("dd193f96f5107601", "819bf8a8b5f90aba", "21e624c12d88a162", "36968c3f49a728af"),
             271828L to listOf("d7b6836173a38c25", "c1ba93a6c272d09f", "56a447cbd4053d00", "5190d373e78e5010"),
             424242L to listOf("8c4db97a20ac6ec5", "3e175a81e63824b6", "314a894dacf3a30c", "47c358228e7a8363"),

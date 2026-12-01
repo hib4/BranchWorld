@@ -24,14 +24,16 @@ class IslandEcology(val terrain: TerrainMap) {
     val baseline: EcologyState by lazy { initialState() }
 
     fun initialState(): EcologyState {
-        val placement = SplitMix64(mix64(terrain.key.seed.toULong() xor PlacementSalt))
+        val placement = SplitMix64(mix64(terrain.key.seed.toULong() xor PLACEMENT_SALT))
         val springs = springs()
         // A large island (world generator 3) has four times the land and three times the wild forage.
-        val wild = if (grid == TerrainGrid.Large) 3 else 1
-        val patches = (patches(meadow, Biome.Meadow, ForageKind.Meadow, 32 * wild, springs, placement) +
-            patches(forest, Biome.PineForest, ForageKind.Browse, 24 * wild, springs, placement)).sortedBy { it.id }
+        val wild = if (grid == TerrainGrid.LARGE) 3 else 1
+        val patches = (
+            patches(meadow, Biome.Meadow, ForageKind.Meadow, 32 * wild, springs, placement) +
+                patches(forest, Biome.PineForest, ForageKind.Browse, 24 * wild, springs, placement)
+            ).sortedBy { it.id }
         val animals = mutableListOf<Creature>()
-        for (species in LegacySpecies) {
+        for (species in LEGACY_SPECIES) {
             val count = if (species == Species.Rabbit) 4 else 3
             val habitat = roamCells(species)
             val inHabitat = habitat.toHashSet()
@@ -40,7 +42,9 @@ class IslandEcology(val terrain: TerrainMap) {
                 compareBy<GridCell> { if (it in inHabitat) 0 else 1 }.thenBy { nearSpawn[grid.cellId(it)] },
             )
             repeat(count) {
-                val cell = if (animals.isEmpty()) navigation.spawn else {
+                val cell = if (animals.isEmpty()) {
+                    navigation.spawn
+                } else {
                     candidates.firstOrNull { candidate -> animals.all { spacing(candidate, it.cell) >= 3 } }
                         ?: candidates.firstOrNull { candidate -> animals.none { it.cell == candidate } }
                         ?: navigation.spawn
@@ -49,19 +53,24 @@ class IslandEcology(val terrain: TerrainMap) {
             }
         }
         return EcologyState(
-            identity, 0, mix64(terrain.key.seed.toULong() xor DecisionSalt), patches, springs, animals.toList(), animals.size + 1L,
+            identity,
+            0,
+            mix64(terrain.key.seed.toULong() xor DECISION_SALT),
+            patches,
+            springs,
+            animals.toList(),
+            animals.size + 1L,
         )
     }
 
     fun roamCells(species: Species): List<GridCell> = if (species == Species.Rabbit) meadow else forest
 
     fun terrainDistance(from: GridCell): IntArray = fields.getOrPut(from) {
-        if (fields.size >= MaxCachedFields) fields.remove(fields.keys.first())
+        if (fields.size >= MAX_CACHED_FIELDS) fields.remove(fields.keys.first())
         navigation.distancesTo(from)
     }
 
-    fun nearest(distance: IntArray, cells: List<GridCell>): GridCell? =
-        cells.minByOrNull { distance[grid.cellId(it)] }
+    fun nearest(distance: IntArray, cells: List<GridCell>): GridCell? = cells.minByOrNull { distance[grid.cellId(it)] }
 
     private fun springs(): List<GridCell> {
         terrain.watershed?.let { return it.drinkingBanks.map { (x, z) -> GridCell(x, z) } }
@@ -84,7 +93,9 @@ class IslandEcology(val terrain: TerrainMap) {
         random: SplitMix64,
     ): List<ForagePatch> {
         val candidates = cells.filter { terrain.biome(it) == biome && it !in springs }
-            .map { it to random.next() }.sortedWith(compareBy<Pair<GridCell, ULong>> { it.second }.thenBy { grid.cellId(it.first) })
+            .map {
+                it to random.next()
+            }.sortedWith(compareBy<Pair<GridCell, ULong>> { it.second }.thenBy { grid.cellId(it.first) })
         val patches = mutableListOf<ForagePatch>()
         for ((cell, _) in candidates) {
             if (patches.size == limit) break
@@ -96,9 +107,9 @@ class IslandEcology(val terrain: TerrainMap) {
     }
 
     private companion object {
-        const val MaxCachedFields = 48
-        const val PlacementSalt = 0xafce345db2397f51uL
-        const val DecisionSalt = 0x5bf9adf3136e9bc3uL
+        const val MAX_CACHED_FIELDS = 48
+        const val PLACEMENT_SALT = 0xafce345db2397f51uL
+        const val DECISION_SALT = 0x5bf9adf3136e9bc3uL
     }
 }
 

@@ -2,6 +2,7 @@ package id.branchworld.simulation.projection
 
 import id.branchworld.simulation.core.CreatureHeading
 import id.branchworld.simulation.core.GridCell
+import id.branchworld.simulation.ecology.Creature
 import id.branchworld.simulation.ecology.CreatureAction
 import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.ecology.ForageKind
@@ -9,13 +10,14 @@ import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.chronicle.WorldEventKind
-import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.simulation.ecology.environment.DAY_LENGTH
 import id.branchworld.simulation.ecology.environment.Season
 import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.ecology.environment.cropPerWorker
 import id.branchworld.simulation.ecology.environment.rooted
 import id.branchworld.simulation.ecology.environment.seasonAt
 import id.branchworld.simulation.ecology.environment.soilMoisture
+import id.branchworld.simulation.ecology.fire.FireState
 import id.branchworld.simulation.ecology.fire.ScarKind
 import id.branchworld.simulation.ecology.fire.Succession
 import id.branchworld.simulation.ecology.fire.successionAt
@@ -88,7 +90,10 @@ data class FireTilePose(val tile: Int, val ground: GroundPoint, val intensity: I
 data class ScarPose(val tile: Int, val ground: GroundPoint, val stage: Succession, val felled: Boolean)
 
 data class SettlementPose(
-    val id: Int, val homes: List<GroundPoint>, val field: GroundPoint, val resident: GroundPoint?,
+    val id: Int,
+    val homes: List<GroundPoint>,
+    val field: GroundPoint,
+    val resident: GroundPoint?,
     val waterBank: GroundPoint? = null,
     val haulingWater: Boolean = false,
     /** Rules v9 village detail; null for earlier histories. */
@@ -197,21 +202,11 @@ data class ClimatePose(
     val isStorm: Boolean get() = weather == Weather.Rain && watershed?.season == Season.Wet
 }
 
-data class WatershedPose(
-    val season: Season,
-    val recharge: Int,
-    val bankConditions: Map<LandmarkKind, BankCondition>,
-)
+data class WatershedPose(val season: Season, val recharge: Int, val bankConditions: Map<LandmarkKind, BankCondition>)
 
 enum class BankCondition { Parched, Holding, Recharged }
 
-data class EcologyReadout(
-    val rabbits: Int,
-    val deer: Int,
-    val forage: Int,
-    val births: Long,
-    val deaths: Long,
-)
+data class EcologyReadout(val rabbits: Int, val deer: Int, val forage: Int, val births: Long, val deaths: Long)
 
 fun WorldState.renderProjection(
     previous: WorldRenderProjection? = null,
@@ -232,51 +227,24 @@ fun WorldState.renderProjection(
     return WorldRenderProjection(tick, listOf(CreaturePose(bunnyId, Species.Rabbit, ground, heading, action)))
 }
 
-private const val LightningShown = 16L
+private const val LIGHTNING_SHOWN = 16L
 
 fun EcologyState.renderProjection(terrain: TerrainMap) = WorldRenderProjection(
     tick = tick,
-    creatures = creatures.map { animal ->
-        CreaturePose(animal.id, animal.species, animal.cell.project(terrain), animal.heading, animal.action,
-            juvenile = animal.wildlife != null && tick < animal.matureAt,
-            intent = animal.wildlife?.let {
-                when (animal.goal?.need) {
-                    Need.Food -> when (animal.species) {
-                        Species.Fox, Species.Wolf -> WildlifeIntent.Berries
-                        Species.Deer, Species.Rabbit -> if (patches.any { patch -> patch.cell == animal.goal.cell && patch.kind == ForageKind.Browse })
-                            WildlifeIntent.Browse else WildlifeIntent.Forage
-                    }
-                    Need.Water -> WildlifeIntent.Water
-                    Need.Rest -> WildlifeIntent.Shelter
-                    Need.Flee -> WildlifeIntent.Refuge
-                    Need.Hunt -> WildlifeIntent.Prey
-                    Need.Meet -> WildlifeIntent.Meet
-                    Need.Roam -> WildlifeIntent.Range
-                    else -> WildlifeIntent.Roam
-                }
-            },
-            destination = animal.goal?.cell?.takeIf { animal.wildlife != null }?.project(terrain),
-            thought = thought(animal),
-            life = animal.lifePose(),
-        )
-    },
+    creatures = creatures.map { creaturePose(it, terrain) },
     forage = patches.map {
-        ForagePose(it.id, it.kind, it.cell.project(terrain), (it.biomass * 4 + it.capacity - 1) / it.capacity, it.planted, it.wornUntil > tick)
+        ForagePose(
+            it.id,
+            it.kind,
+            it.cell.project(terrain),
+            (it.biomass * 4 + it.capacity - 1) / it.capacity,
+            it.planted,
+            it.wornUntil > tick,
+        )
     },
     springs = springs.map { it.project(terrain) },
     ranges = habitat?.let { RangePose(it.refuges.map { refuge -> refuge.region }, it.herd.bound) },
-    fire = fire?.let { burning ->
-        val strike = chronicle?.events?.lastOrNull { it.kind == WorldEventKind.Lightning }?.takeIf { tick - it.tick < LightningShown }
-        FirePose(
-            burning.burning.map { FireTilePose(it.tile, terrain.grid.tileCell(it.tile).project(terrain), (it.fuel / 60).coerceIn(1, 4)) },
-            burning.scars.map { ScarPose(it.tile, terrain.grid.tileCell(it.tile).project(terrain), successionAt(tick - it.at), it.kind == ScarKind.Felled) },
-            burning.stands.associate { it.prop to successionAt(tick - it.at) },
-            burning.wind,
-            burning.strikes.map { terrain.grid.tileCell(it.tile).project(terrain) },
-            strike?.cell?.project(terrain),
-            strike?.let { (tick - it.tick).toInt() } ?: 0,
-        )
-    },
+    fire = fire?.let { firePose(it, terrain) },
     ecology = EcologyReadout(
         creatures.count { it.species == Species.Rabbit },
         creatures.count { it.species == Species.Deer },
@@ -285,27 +253,11 @@ fun EcologyState.renderProjection(terrain: TerrainMap) = WorldRenderProjection(
         ledger.deaths,
     ),
     climate = environment?.let {
-        climatePose(tick, it.weather).copy(watershed = it.recharge?.let { recharge ->
-            val landmarks = checkNotNull(terrain.watershed).landmarks
-            WatershedPose(seasonAt(tick), recharge, landmarks.associate { landmark ->
-                var sum = 0
-                var sampled = 0
-                for (dz in -4..4) for (dx in -4..4) {
-                    if (abs(dx) + abs(dz) > 4) continue
-                    val cell = GridCell(landmark.x + dx, landmark.z + dz)
-                    val ground = terrain.cellAt(cell.x, cell.z) ?: continue
-                    if (!ground.walkable || ground.biome !in ForageBiomes) continue
-                    sum += terrain.soilMoisture(cell, recharge)
-                    sampled++
-                }
-                val moisture = if (sampled > 0) sum / sampled else recharge
-                landmark.kind to when (cropPerWorker(moisture)) {
-                    1 -> BankCondition.Parched
-                    2 -> BankCondition.Holding
-                    else -> BankCondition.Recharged
-                }
-            })
-        })
+        climatePose(tick, it.weather).copy(
+            watershed = it.recharge?.let { recharge ->
+                watershedPose(terrain, recharge)
+            },
+        )
     },
     settlements = settlements?.sites?.map { site ->
         val village = settlements.village
@@ -320,8 +272,14 @@ fun EcologyState.renderProjection(terrain: TerrainMap) = WorldRenderProjection(
         )
     },
     shaping = shaping?.let { shape ->
-        ShapingPose(shape.spent, shape.warningAt, shape.shower?.let { ShowerPose(it.region, (tick - it.startedAt).toInt()) },
-            shape.pools.map { WetRegionPose(it.region, it.retained) }, patches.count { it.rooted() },
+        ShapingPose(
+            shape.spent,
+            shape.warningAt,
+            shape.shower?.let {
+                ShowerPose(it.region, (tick - it.startedAt).toInt())
+            },
+            shape.pools.map { WetRegionPose(it.region, it.retained) },
+            patches.count { it.rooted() },
             settlements?.sites?.firstOrNull()?.welfare?.let {
                 VillageWelfarePose(it.water, it.unmet, it.cropYield, it.firstShortage, it.firstRecovery)
             },
@@ -329,22 +287,35 @@ fun EcologyState.renderProjection(terrain: TerrainMap) = WorldRenderProjection(
     },
     life = lifePose(terrain),
     wildlife = wildlife?.let { history ->
-        WildlifeReadout(creatures.count { it.species == Species.Fox }, history.catches, history.events.map {
-            WildlifeMoment(it.tick, it.id, it.species, it.kind, it.cell.project(terrain))
-        })
+        WildlifeReadout(
+            creatures.count { it.species == Species.Fox },
+            history.catches,
+            history.events.map {
+                WildlifeMoment(it.tick, it.id, it.species, it.kind, it.cell.project(terrain))
+            },
+        )
     },
 )
 
 private fun EcologyState.villagePose(site: Settlement, village: VillageState, terrain: TerrainMap): SettlementPose {
     val households = village.active(site.id)
     val structures = village.structures.filter { it.siteId == site.id }
-    val occupied = households.mapNotNull { household -> structures.firstOrNull { it.id == household.home }?.let { it.id to household.id } }.toMap()
+    val occupied = households.mapNotNull { household ->
+        structures.firstOrNull { it.id == household.home }?.let {
+            it.id to
+                household.id
+        }
+    }.toMap()
     val homes = structures.filter { it.kind == StructureKind.Home && it.completedAt != null && it.id in occupied }
     val underway = village.underway(site.id)
     val fields = village.fields(site.id).map { it.cell }.ifEmpty { listOf(site.field) }
     val local = patches.filter { terrain.grid.region(it.cell) == terrain.grid.region(site.center) }
     fun nearest(kind: ForageKind) = local.filter { it.kind == kind && !it.planted }
-        .sortedWith(compareBy<ForagePatch> { abs(it.cell.x - site.center.x) + abs(it.cell.z - site.center.z) }.thenBy { it.id })
+        .sortedWith(
+            compareBy<ForagePatch> {
+                abs(it.cell.x - site.center.x) + abs(it.cell.z - site.center.z)
+            }.thenBy { it.id },
+        )
         .map { it.cell }
     val meadow = nearest(ForageKind.Meadow)
     val browse = nearest(ForageKind.Browse)
@@ -353,7 +324,7 @@ private fun EcologyState.villagePose(site: Settlement, village: VillageState, te
         for (household in households) {
             val home = structures.firstOrNull { it.id == household.home }?.cell ?: site.center
             // At most two figures per household keep the scene readable on phones.
-            for (member in 0 until minOf(household.members, 2)) {
+            for (member in 0..<minOf(household.members, 2)) {
                 val pick = household.id + member
                 val work = when (household.task) {
                     VillageTask.Farming -> fields[pick % fields.size]
@@ -364,8 +335,16 @@ private fun EcologyState.villagePose(site: Settlement, village: VillageState, te
                     VillageTask.HaulingWater -> checkNotNull(site.welfare).bank
                     VillageTask.Idle -> home
                 }
-                add(VillagerPose(household.id * 8L + member, household.id, (household.name + member) % 3, household.task,
-                    home.project(terrain), work.project(terrain)))
+                add(
+                    VillagerPose(
+                        household.id * 8L + member,
+                        household.id,
+                        (household.name + member) % 3,
+                        household.task,
+                        home.project(terrain),
+                        work.project(terrain),
+                    ),
+                )
             }
         }
     }
@@ -385,9 +364,15 @@ private fun EcologyState.villagePose(site: Settlement, village: VillageState, te
         VillagePose(
             site.center.project(terrain),
             structures.map {
-                StructurePose(it.id, it.kind, it.cell.project(terrain),
-                    if (it.complete) 4 else (it.progress * 4 / it.required).coerceIn(0, 3), it.level, occupied[it.id],
-                    burned = it.burnedAt != null && !it.complete)
+                StructurePose(
+                    it.id,
+                    it.kind,
+                    it.cell.project(terrain),
+                    if (it.complete) 4 else (it.progress * 4 / it.required).coerceIn(0, 3),
+                    it.level,
+                    occupied[it.id],
+                    burned = it.burnedAt != null && !it.complete,
+                )
             },
             villagers,
             tier(site.food, site.residents * 6),
@@ -402,26 +387,123 @@ private fun EcologyState.villagePose(site: Settlement, village: VillageState, te
 private fun quarryCell(center: GridCell, terrain: TerrainMap): GridCell? {
     var best: GridCell? = null
     var bestDistance = Int.MAX_VALUE
-    for (dz in -12..12) for (dx in -12..12) {
-        val distance = abs(dx) + abs(dz)
-        if (distance > 12 || distance >= bestDistance) continue
-        val ground = terrain.cellAt(center.x + dx, center.z + dz) ?: continue
-        if (!ground.walkable || ground.biome != Biome.RockyUpland) continue
-        best = GridCell(center.x + dx, center.z + dz)
-        bestDistance = distance
+    for (dz in -12..12) {
+        for (dx in -12..12) {
+            val distance = abs(dx) + abs(dz)
+            if (distance > 12 || distance >= bestDistance) continue
+            val ground = terrain.cellAt(center.x + dx, center.z + dz) ?: continue
+            if (!ground.walkable || ground.biome != Biome.RockyUpland) continue
+            best = GridCell(center.x + dx, center.z + dz)
+            bestDistance = distance
+        }
     }
     return best
 }
 
 internal fun climatePose(tick: Long, weather: Weather): ClimatePose {
-    val phase = tick % DayLength
+    val phase = tick % DAY_LENGTH
     val daylight = minOf((phase + 60f) / 120f, (660f - phase) / 120f).coerceIn(0f, 1f)
     val dawn = ((phase - 1140f) / 120f).coerceIn(0f, 0.5f)
-    return ClimatePose(tick / DayLength + 1, phase < DayLength / 2, weather,
-        maxOf(daylight, dawn), phase.toFloat() / DayLength)
+    return ClimatePose(
+        tick / DAY_LENGTH + 1,
+        phase < DAY_LENGTH / 2,
+        weather,
+        maxOf(daylight, dawn),
+        phase.toFloat() / DAY_LENGTH,
+    )
 }
 
-fun GridCell.project(terrain: TerrainMap?) =
-    GroundPoint(x, z, terrain?.terrainCell(this)?.elevationTwice ?: 0)
+fun GridCell.project(terrain: TerrainMap?) = GroundPoint(x, z, terrain?.terrainCell(this)?.elevationTwice ?: 0)
 
-private val ForageBiomes = setOf(Biome.Meadow, Biome.PineForest)
+private val FORAGE_BIOMES = setOf(Biome.Meadow, Biome.PineForest)
+
+private fun EcologyState.creaturePose(animal: Creature, terrain: TerrainMap) = CreaturePose(
+    animal.id, animal.species, animal.cell.project(terrain), animal.heading, animal.action,
+    juvenile = animal.wildlife != null && tick < animal.matureAt,
+    intent = animal.wildlife?.let { intentOf(animal) },
+    destination = animal.goal?.cell?.takeIf { animal.wildlife != null }?.project(terrain),
+    thought = thought(animal),
+    life = animal.lifePose(),
+)
+
+/** Where a wild animal's current goal is taking it, as the interface names it. */
+private fun EcologyState.intentOf(animal: Creature): WildlifeIntent = when (animal.goal?.need) {
+    Need.Food -> when (animal.species) {
+        Species.Fox, Species.Wolf -> WildlifeIntent.Berries
+
+        Species.Deer, Species.Rabbit -> {
+            val browse = patches.any { it.cell == animal.goal.cell && it.kind == ForageKind.Browse }
+            if (browse) WildlifeIntent.Browse else WildlifeIntent.Forage
+        }
+    }
+
+    Need.Water -> WildlifeIntent.Water
+
+    Need.Rest -> WildlifeIntent.Shelter
+
+    Need.Flee -> WildlifeIntent.Refuge
+
+    Need.Hunt -> WildlifeIntent.Prey
+
+    Need.Meet -> WildlifeIntent.Meet
+
+    Need.Roam -> WildlifeIntent.Range
+
+    else -> WildlifeIntent.Roam
+}
+
+private fun EcologyState.firePose(burning: FireState, terrain: TerrainMap): FirePose {
+    val strike = chronicle?.events?.lastOrNull { it.kind == WorldEventKind.Lightning }
+        ?.takeIf { tick - it.tick < LIGHTNING_SHOWN }
+    return FirePose(
+        burning.burning.map {
+            FireTilePose(it.tile, terrain.grid.tileCell(it.tile).project(terrain), (it.fuel / 60).coerceIn(1, 4))
+        },
+        burning.scars.map {
+            ScarPose(
+                it.tile,
+                terrain.grid.tileCell(it.tile).project(terrain),
+                successionAt(tick - it.at),
+                it.kind == ScarKind.Felled,
+            )
+        },
+        burning.stands.associate { it.prop to successionAt(tick - it.at) },
+        burning.wind,
+        burning.strikes.map { terrain.grid.tileCell(it.tile).project(terrain) },
+        strike?.cell?.project(terrain),
+        strike?.let { (tick - it.tick).toInt() } ?: 0,
+    )
+}
+
+/** How each landmark's drinking bank stands this season, read from the soil moisture of the meadow around it. */
+private fun EcologyState.watershedPose(terrain: TerrainMap, recharge: Int): WatershedPose {
+    val landmarks = checkNotNull(terrain.watershed).landmarks
+    return WatershedPose(
+        seasonAt(tick),
+        recharge,
+        landmarks.associate { landmark ->
+            val moisture = bankMoisture(terrain, GridCell(landmark.x, landmark.z), recharge)
+            landmark.kind to when (cropPerWorker(moisture)) {
+                1 -> BankCondition.Parched
+                2 -> BankCondition.Holding
+                else -> BankCondition.Recharged
+            }
+        },
+    )
+}
+
+private fun bankMoisture(terrain: TerrainMap, center: GridCell, recharge: Int): Int {
+    var sum = 0
+    var sampled = 0
+    for (dz in -4..4) {
+        for (dx in -4..4) {
+            if (abs(dx) + abs(dz) > 4) continue
+            val cell = GridCell(center.x + dx, center.z + dz)
+            val ground = terrain.cellAt(cell.x, cell.z) ?: continue
+            if (!ground.walkable || ground.biome !in FORAGE_BIOMES) continue
+            sum += terrain.soilMoisture(cell, recharge)
+            sampled++
+        }
+    }
+    return if (sampled > 0) sum / sampled else recharge
+}

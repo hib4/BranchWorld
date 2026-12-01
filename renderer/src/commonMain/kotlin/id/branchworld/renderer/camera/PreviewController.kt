@@ -39,7 +39,7 @@ internal class PreviewController {
         aspect.value = ratio
         camera.update { pose ->
             pose.copy(
-                distance = (pose.distance + after.distance - before.distance).coerceIn(NearestView, pose.farthest),
+                distance = (pose.distance + after.distance - before.distance).coerceIn(NEAREST_VIEW, pose.farthest),
                 targetX = (pose.targetX + after.targetX - before.targetX).coerceIn(-pose.bound, pose.bound),
                 targetZ = (pose.targetZ + after.targetZ - before.targetZ).coerceIn(-pose.bound, pose.bound),
             )
@@ -55,9 +55,15 @@ internal class PreviewController {
             if (previous.opening) {
                 // Carry the player's orbit and zoom through entering the chapter.
                 val before = heroCamera(aspect.value, true, renderWorld?.terrain)
-                camera.update { it.copy(targetX = it.targetX + target.targetX - before.targetX,
-                    targetZ = it.targetZ + target.targetZ - before.targetZ) }
-            } else camera.value = target
+                camera.update {
+                    it.copy(
+                        targetX = it.targetX + target.targetX - before.targetX,
+                        targetZ = it.targetZ + target.targetZ - before.targetZ,
+                    )
+                }
+            } else {
+                camera.value = target
+            }
         }
         if (previous.focus != request.focus || previous.focusRequest != request.focusRequest) {
             focusAnimation?.cancel()
@@ -88,7 +94,7 @@ internal class PreviewController {
         focusAnimation?.cancel()
         manualOrbit.update { it + 1 }
         camera.update { it.orbit(dx, dy) }
-        renderWorld?.pointer?.travelled(input, orbit = abs(dx * OrbitYaw) + abs(dy * OrbitPitch))
+        renderWorld?.pointer?.travelled(input, orbit = abs(dx * ORBIT_YAW) + abs(dy * ORBIT_PITCH))
     }
 
     fun pan(dx: Float, dy: Float, input: CameraInput = CameraInput.Pointer) {

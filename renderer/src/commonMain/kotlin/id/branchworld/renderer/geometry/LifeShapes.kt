@@ -43,7 +43,7 @@ internal fun selectionRing(): SurfaceMesh = ShapeBuilder().apply {
     ring(outer, inner, 0.035f)
     color = Rgba(0.48f, 0.34f, 0.22f, 0.96f)
     val up = Point3(0f, 1f, 0f)
-    for (notch in 0 until 4) {
+    for (notch in 0..<4) {
         val angle = notch * PI.toFloat() / 2f
         val a = vertex(Point3(cos(angle) * inner, 0.038f, sin(angle) * inner), up)
         val b = vertex(Point3(cos(angle + 0.18f) * outer, 0.038f, sin(angle + 0.18f) * outer), up)
@@ -93,9 +93,11 @@ internal fun wildTufts(tier: Int, id: Int): List<Tuft> {
     val height = tier / 4f
     val turn = id * 2.3999631f
     return List(count) { index ->
-        if (index == 0) Tuft(0f, 0f, height) else {
+        if (index == 0) {
+            Tuft(0f, 0f, height)
+        } else {
             val angle = turn + index * 2.0943952f
-            Tuft(cos(angle) * CellSize * 0.3f, sin(angle) * CellSize * 0.3f, height * 0.8f)
+            Tuft(cos(angle) * CELL_SIZE * 0.3f, sin(angle) * CELL_SIZE * 0.3f, height * 0.8f)
         }
     }
 }
@@ -109,10 +111,13 @@ internal fun wornGround(): SurfaceMesh {
     val rim = List(count) { step ->
         val angle = step * (6.2831855f / count)
         val reach = 0.21f + ((step * 7) % 5) * 0.016f
-        out.vertex(Point3(kotlin.math.cos(angle) * reach, 0.010f, kotlin.math.sin(angle) * reach * 0.86f), up,
-            Rgba(0.39f, 0.31f, 0.18f))
+        out.vertex(
+            Point3(kotlin.math.cos(angle) * reach, 0.010f, kotlin.math.sin(angle) * reach * 0.86f),
+            up,
+            Rgba(0.39f, 0.31f, 0.18f),
+        )
     }
-    for (step in 0 until count) out.triangle(centre, rim[(step + 1) % count], rim[step])
+    for (step in 0..<count) out.triangle(centre, rim[(step + 1) % count], rim[step])
     return out.build()
 }
 
@@ -127,26 +132,27 @@ internal fun sapling(): SurfaceMesh = ShapeBuilder().apply {
 }.build()
 
 /** Low earth mounds over each warren and a ring of stones at each pack's den, in world space. */
-internal fun warrensAndDens(terrain: TerrainMap, warrens: List<GroundPoint>, dens: List<GroundPoint>): SurfaceMesh = ShapeBuilder().apply {
-    for (warren in warrens) {
-        val p = cellPosition(warren.x, warren.z, warren.elevationTwice)
-        val y = terrain.heightAt(p.x, p.z)
-        color = Rgba(0.47f, 0.34f, 0.21f)
-        icoSphere(0.055f, Point3(p.x, y - 0.025f, p.z), 1)
-        color = Rgba(0.21f, 0.15f, 0.10f)
-        icoSphere(0.022f, Point3(p.x + 0.035f, y + 0.005f, p.z + 0.012f), 1)
-    }
-    for (den in dens) {
-        val p = cellPosition(den.x, den.z, den.elevationTwice)
-        for (stone in 0 until 7) {
-            val angle = stone * 2f * PI.toFloat() / 7f
-            val x = p.x + cos(angle) * 0.13f
-            val z = p.z + sin(angle) * 0.13f
-            color = if (stone % 2 == 0) Rgba(0.55f, 0.55f, 0.52f) else Rgba(0.46f, 0.46f, 0.44f)
-            icoSphere(0.028f + (stone % 3) * 0.006f, Point3(x, terrain.heightAt(x, z), z), 1)
+internal fun warrensAndDens(terrain: TerrainMap, warrens: List<GroundPoint>, dens: List<GroundPoint>): SurfaceMesh =
+    ShapeBuilder().apply {
+        for (warren in warrens) {
+            val p = cellPosition(warren.x, warren.z, warren.elevationTwice)
+            val y = terrain.heightAt(p.x, p.z)
+            color = Rgba(0.47f, 0.34f, 0.21f)
+            icoSphere(0.055f, Point3(p.x, y - 0.025f, p.z), 1)
+            color = Rgba(0.21f, 0.15f, 0.10f)
+            icoSphere(0.022f, Point3(p.x + 0.035f, y + 0.005f, p.z + 0.012f), 1)
         }
-    }
-}.build()
+        for (den in dens) {
+            val p = cellPosition(den.x, den.z, den.elevationTwice)
+            for (stone in 0..<7) {
+                val angle = stone * 2f * PI.toFloat() / 7f
+                val x = p.x + cos(angle) * 0.13f
+                val z = p.z + sin(angle) * 0.13f
+                color = if (stone % 2 == 0) Rgba(0.55f, 0.55f, 0.52f) else Rgba(0.46f, 0.46f, 0.44f)
+                icoSphere(0.028f + (stone % 3) * 0.006f, Point3(x, terrain.heightAt(x, z), z), 1)
+            }
+        }
+    }.build()
 
 /** Copies of [shape] placed by [placements] (each a matrix), merged into one mesh for a single draw. */
 internal fun instanced(shape: SurfaceMesh, placements: List<Mat4>): SurfaceMesh {
@@ -155,13 +161,18 @@ internal fun instanced(shape: SurfaceMesh, placements: List<Mat4>): SurfaceMesh 
     val normals = FloatArray(n * 3 * placements.size)
     val colors = FloatArray(n * 4 * placements.size)
     val indices = IntArray(shape.indices.size * placements.size)
-    placements.forEachIndexed { copy, matrix ->
-        for (v in 0 until n) {
+    for (copy in placements.indices) {
+        val matrix = placements[copy]
+        for (v in 0..<n) {
             val p = matrix.point(Point3(shape.positions[v * 3], shape.positions[v * 3 + 1], shape.positions[v * 3 + 2]))
             val d = matrix.direction(Point3(shape.normals[v * 3], shape.normals[v * 3 + 1], shape.normals[v * 3 + 2]))
             val at = (copy * n + v) * 3
-            positions[at] = p.x; positions[at + 1] = p.y; positions[at + 2] = p.z
-            normals[at] = d.x; normals[at + 1] = d.y; normals[at + 2] = d.z
+            positions[at] = p.x
+            positions[at + 1] = p.y
+            positions[at + 2] = p.z
+            normals[at] = d.x
+            normals[at + 1] = d.y
+            normals[at + 2] = d.z
         }
         shape.colors.copyInto(colors, copy * n * 4)
         for (i in shape.indices.indices) indices[copy * shape.indices.size + i] = shape.indices[i] + copy * n

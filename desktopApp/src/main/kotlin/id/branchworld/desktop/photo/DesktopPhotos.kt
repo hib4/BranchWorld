@@ -5,7 +5,6 @@ import id.branchworld.game.platform.photo.PhotoResult
 import id.branchworld.game.platform.photo.PhotoSaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -33,8 +32,7 @@ internal fun saveDesktopPhoto(
     }
 }
 
-internal fun Path.photoLocation(): String =
-    if (startsWith(photoHome)) "~/${photoHome.relativize(this)}" else toString()
+internal fun Path.photoLocation(): String = if (startsWith(photoHome)) "~/${photoHome.relativize(this)}" else toString()
 
 private val photoHome: Path get() = Path.of(System.getProperty("user.home"))
 

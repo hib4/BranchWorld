@@ -55,15 +55,37 @@ internal class ClipSampler(private val model: GltfModel) {
             if (channel.path == ChannelPath.Rotation) {
                 slerp(v[a], v[a + 1], v[a + 2], v[a + 3], v[b], v[b + 1], v[b + 2], v[b + 3], t, out)
             } else {
-                for (i in 0 until width) out[i] = v[a + i] + (v[b + i] - v[a + i]) * t
+                for (i in 0..<width) out[i] = v[a + i] + (v[b + i] - v[a + i]) * t
             }
         }
 
-        private fun slerp(ax: Float, ay: Float, az: Float, aw: Float, bx0: Float, by0: Float, bz0: Float, bw0: Float, t: Float, out: FloatArray) {
-            var bx = bx0; var by = by0; var bz = bz0; var bw = bw0
+        private fun slerp(
+            ax: Float,
+            ay: Float,
+            az: Float,
+            aw: Float,
+            bx0: Float,
+            by0: Float,
+            bz0: Float,
+            bw0: Float,
+            t: Float,
+            out: FloatArray,
+        ) {
+            var bx = bx0
+            var by = by0
+            var bz = bz0
+            var bw = bw0
             var cos = ax * bx + ay * by + az * bz + aw * bw
-            if (cos < 0f) { cos = -cos; bx = -bx; by = -by; bz = -bz; bw = -bw }
-            val (wa, wb) = if (cos > 0.9995f) (1f - t) to t else {
+            if (cos < 0f) {
+                cos = -cos
+                bx = -bx
+                by = -by
+                bz = -bz
+                bw = -bw
+            }
+            val (wa, wb) = if (cos > 0.9995f) {
+                (1f - t) to t
+            } else {
                 val angle = acos(cos.coerceAtMost(1f))
                 val s = sin(angle)
                 sin((1f - t) * angle) / s to sin(t * angle) / s
@@ -73,7 +95,10 @@ internal class ClipSampler(private val model: GltfModel) {
             val z = az * wa + bz * wb
             val w = aw * wa + bw * wb
             val length = sqrt(x * x + y * y + z * z + w * w).takeIf { it > 0f } ?: 1f
-            out[0] = x / length; out[1] = y / length; out[2] = z / length; out[3] = w / length
+            out[0] = x / length
+            out[1] = y / length
+            out[2] = z / length
+            out[3] = w / length
         }
     }
 }

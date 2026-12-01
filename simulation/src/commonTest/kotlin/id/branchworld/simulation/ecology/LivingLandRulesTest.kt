@@ -1,12 +1,12 @@
 package id.branchworld.simulation.ecology
 
-import id.branchworld.simulation.core.LargeLifeRulesVersion
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
-import id.branchworld.simulation.core.LivingLandRulesVersion
+import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.ecology.canonicalHash
+import id.branchworld.simulation.ecology.chapters.EMBER_SEED
 import id.branchworld.simulation.ecology.chronicle.WorldEventKind
-import id.branchworld.simulation.ecology.chapters.EmberSeed
-import id.branchworld.simulation.ecology.life.HuntStamina
+import id.branchworld.simulation.ecology.life.HUNT_STAMINA
 import id.branchworld.simulation.ecology.life.LifeLimits
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.ecology.life.octile
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 /** Rules v14, the living land: food sets litters, grazed-out ground wears, and v13 worlds stay exactly as they were. */
 class LivingLandRulesTest {
-    private val terrain = IslandGenerator.generate(TerrainKey(EmberSeed, LargeWatershedWorldgenVersion))
+    private val terrain = IslandGenerator.generate(TerrainKey(EMBER_SEED, LARGE_WATERSHED_WORLDGEN_VERSION))
     private val island = IslandEcology(terrain)
 
     private fun wild(rules: Int, ticks: Int): Timeline {
@@ -34,32 +34,39 @@ class LivingLandRulesTest {
 
     @Test
     fun aNewLivingLandWorldIsMarkedAndAnOldOneIsNot() {
-        val land = Timeline.start(terrain, LivingLandRulesVersion).state
-        assertEquals(LivingLandRulesVersion, land.rulesVersion)
-        assertEquals(LivingLandRulesVersion, land.life?.rules)
-        val large = Timeline.start(terrain, LargeLifeRulesVersion).state
-        assertEquals(LargeLifeRulesVersion, large.rulesVersion)
+        val land = Timeline.start(terrain, LIVING_LAND_RULES_VERSION).state
+        assertEquals(LIVING_LAND_RULES_VERSION, land.rulesVersion)
+        assertEquals(LIVING_LAND_RULES_VERSION, land.life?.rules)
+        val large = Timeline.start(terrain, LARGE_LIFE_RULES_VERSION).state
+        assertEquals(LARGE_LIFE_RULES_VERSION, large.rulesVersion)
         assertEquals(0, large.life?.rules)
         // The v13 bytes never carry the new fields.
-        val bytes = TimelineSaveCodec.encode(Timeline.start(terrain, LargeLifeRulesVersion).checkpoint()).decodeToString()
+        val bytes = TimelineSaveCodec.encode(
+            Timeline.start(terrain, LARGE_LIFE_RULES_VERSION).checkpoint(),
+        ).decodeToString()
         assertTrue("\"rules\":" !in bytes.substringAfter("\"life\"") && "wornUntil" !in bytes)
     }
 
     @Test
     fun grazedOutGroundWearsOnlyUnderTheLivingLand() {
-        val older = wild(LargeLifeRulesVersion, 3600)
+        val older = wild(LARGE_LIFE_RULES_VERSION, 3600)
         assertTrue(older.state.patches.all { it.wornUntil == 0L })
-        val land = wild(LivingLandRulesVersion, 3600)
+        val land = wild(LIVING_LAND_RULES_VERSION, 3600)
         assertTrue(land.state.patches.any { it.wornUntil > 0L }, "a Wild island's grazers wear some ground thin")
         // No kind is pressed against its limit: food, not the cap, has the say.
-        val limits = LifeLimits.of(terrain.grid, LivingLandRulesVersion)
-        assertTrue(Species.entries.all { species -> land.state.creatures.count { it.species == species } < limits.of(species) })
+        val limits = LifeLimits.of(terrain.grid, LIVING_LAND_RULES_VERSION)
+        assertTrue(
+            Species.entries.all { species ->
+                land.state.creatures.count { it.species == species } <
+                    limits.of(species)
+            },
+        )
     }
 
     @Test
     fun aLivingLandWorldReplaysSavesAndSharesExactly() = runSimulationTest {
         fun history(): Timeline {
-            val timeline = Timeline.start(terrain, LivingLandRulesVersion, start = WorldStart.Wild)
+            val timeline = Timeline.start(terrain, LIVING_LAND_RULES_VERSION, start = WorldStart.Wild)
             repeat(200) { timeline.advance() }
             val spawn = island.navigation.spawn
             val far = island.reachable.filter { octile(it, spawn) in 110..140 }
@@ -71,12 +78,15 @@ class LivingLandRulesTest {
         }
         val first = history()
         assertEquals(first.state.canonicalHash(), history().state.canonicalHash())
-        assertEquals(LivingLandHash, first.state.canonicalHash())
+        assertEquals(LIVING_LAND_HASH, first.state.canonicalHash())
 
         val bytes = TimelineSaveCodec.encode(first.checkpoint())
         val restored = TimelineSaveCodec.restore(bytes).timeline
         assertEquals(first.state.canonicalHash(), restored.state.canonicalHash())
-        repeat(300) { first.advance(); restored.advance() }
+        repeat(300) {
+            first.advance()
+            restored.advance()
+        }
         assertEquals(first.state.canonicalHash(), restored.state.canonicalHash())
 
         val root = first.checkpoint().branches.first()
@@ -86,7 +96,7 @@ class LivingLandRulesTest {
 
         val decoded = WorldCode.decode(WorldCode.encode(first.checkpoint()))
         assertEquals(first.state.canonicalHash(), decoded.world.timeline.state.canonicalHash())
-        assertEquals(LivingLandRulesVersion, decoded.world.timeline.state.rulesVersion)
+        assertEquals(LIVING_LAND_RULES_VERSION, decoded.world.timeline.state.rulesVersion)
     }
 
     @Test
@@ -95,11 +105,11 @@ class LivingLandRulesTest {
         // Every hunt a pack sets out on starts with its leader rested (rules v14).
         var starts = 0
         fun history(): Timeline {
-            val timeline = Timeline.start(terrain, LivingLandRulesVersion, start = WorldStart.Wild)
+            val timeline = Timeline.start(terrain, LIVING_LAND_RULES_VERSION, start = WorldStart.Wild)
             val spawn = island.navigation.spawn
             val near = island.reachable.filter { octile(it, spawn) in 20..50 }
                 .sortedBy { octile(it, spawn) * 100_000 + island.grid.cellId(it) }
-            for (i in 0 until 6) assertTrue(timeline.place(Species.Wolf, near[i * 3]))
+            for (i in 0..<6) assertTrue(timeline.place(Species.Wolf, near[i * 3]))
             repeat(12_000) {
                 val before = timeline.state
                 timeline.advance()
@@ -108,7 +118,10 @@ class LivingLandRulesTest {
                     if (pack.target == 0L || pack.target == targets[pack.id]) continue
                     val members = before.creatures.filter { it.species == Species.Wolf && it.life?.packId == pack.id }
                     val leader = members.firstOrNull { it.matureAt <= before.tick + 1 } ?: members.first()
-                    assertTrue(leader.life!!.stamina >= HuntStamina, "pack ${pack.id} set out tired at ${timeline.state.tick}")
+                    assertTrue(
+                        leader.life!!.stamina >= HUNT_STAMINA,
+                        "pack ${pack.id} set out tired at ${timeline.state.tick}",
+                    )
                     starts++
                 }
             }
@@ -119,11 +132,11 @@ class LivingLandRulesTest {
         assertTrue(first.state.chronicle!!.events.any { it.kind == WorldEventKind.PackFormed }, "a pack formed")
         assertTrue(first.state.chronicle!!.events.any { it.kind == WorldEventKind.Hunted }, "the wolves made a kill")
         // The pin, identical on every target, is the exactness check; a second run would only double the time.
-        assertEquals(LivingLandPackHash, first.state.canonicalHash())
+        assertEquals(LIVING_LAND_PACK_HASH, first.state.canonicalHash())
     }
 
     private companion object {
-        const val LivingLandHash = "cbfd38cfd8a70d7a"
-        const val LivingLandPackHash = "021006ac9dfae947"
+        const val LIVING_LAND_HASH = "cbfd38cfd8a70d7a"
+        const val LIVING_LAND_PACK_HASH = "021006ac9dfae947"
     }
 }

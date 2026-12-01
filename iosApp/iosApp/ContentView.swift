@@ -5,7 +5,7 @@ import Shared
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Self.Context) -> UIViewController {
         // Shared Kotlin draws the world on this RealityKit stage and the interface over it.
-        MainViewControllerKt.MainViewController(stage: RealityWorldStage())
+        MainViewController_iosKt.mainViewController(stage: RealityWorldStage())
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Self.Context) {}

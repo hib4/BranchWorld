@@ -19,7 +19,6 @@ import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
 import id.branchworld.renderer.diagnostics.DioramaOutput
 import id.branchworld.renderer.diagnostics.FrameTiming
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +30,7 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import kotlin.math.roundToInt
 
 internal class DesktopFrameOutput(private val controller: PreviewController) : DioramaOutput {
     val frame = MutableStateFlow<ImageBitmap?>(null)
@@ -76,6 +76,7 @@ internal class DesktopFrameOutput(private val controller: PreviewController) : D
         target = Target(scene, pass, copy.colorCopy2d)
     }
 
+    @Suppress("TooGenericExceptionCaught") // A 3D start-up failure is shown to the player, never a crash.
     override fun update() {
         val current = target ?: return
         val size = requestedSize.value
@@ -88,14 +89,17 @@ internal class DesktopFrameOutput(private val controller: PreviewController) : D
         current.readback = current.scene.coroutineScope.launch {
             try {
                 val pixels = current.texture.download()
-                if (target !== current || !controller.foreground.value || requestedSize.value != size ||
+                val superseded = target !== current || !controller.foreground.value || requestedSize.value != size
+                val resized =
                     resizeRevision != current.resizeRevision || pixels.width != size.x || pixels.height != size.y
-                ) return@launch
+                if (superseded || resized) {
+                    return@launch
+                }
                 val bytes = ByteArray(pixels.width * pixels.height * 4)
                 (pixels.data as Uint8Buffer).useRaw { it.duplicate().clear().get(bytes) }
                 // The scene fills the viewport. Vulkan blend pipelines can leave translucent
                 // fragment alpha in the attachment even though RGB is already composited.
-                for (alpha in 3 until bytes.size step 4) bytes[alpha] = 0xff.toByte()
+                for (alpha in 3..<bytes.size step 4) bytes[alpha] = 0xff.toByte()
                 val info = ImageInfo(pixels.width, pixels.height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE)
                 Image.makeRaster(info, bytes, pixels.width * 4).use { image ->
                     frame.value = image.toComposeImageBitmap()
@@ -103,7 +107,9 @@ internal class DesktopFrameOutput(private val controller: PreviewController) : D
                 if (!current.reported && controller.status.value == ViewportStatus.Ready) {
                     current.reported = true
                     val elapsed = controller.enteredAt.value?.elapsedNow()?.inWholeMilliseconds
-                    DevLog.info { "BranchWorldRenderer composeAssetFrameMs=$elapsed viewport=${pixels.width}x${pixels.height}" }
+                    DevLog.info {
+                        "BranchWorldRenderer composeAssetFrameMs=$elapsed viewport=${pixels.width}x${pixels.height}"
+                    }
                 }
                 if (current.reported) current.timing.frame()
             } catch (error: CancellationException) {

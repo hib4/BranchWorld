@@ -16,11 +16,11 @@ import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.scene.vertexAttrib
 import de.fabmax.kool.util.Color
 import de.fabmax.kool.util.releaseDelayed
-import id.branchworld.renderer.geometry.CellSize
-import id.branchworld.renderer.geometry.ChunkSize
+import id.branchworld.renderer.geometry.CELL_SIZE
+import id.branchworld.renderer.geometry.CHUNK_SIZE
+import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.scene.facets
-import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.scene.translucentSurface
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.projection.ShapingPose
@@ -82,20 +82,29 @@ internal class ShapingDetails(private val scene: Scene, private val terrain: Ter
 
     private fun regionCenter(region: Int) = terrain.grid.regionCenter(region).let { pairAt(it.x, it.z) }
 
-    private fun pairAt(x: Int, z: Int) = x * CellSize to z * CellSize
+    private fun pairAt(x: Int, z: Int) = x * CELL_SIZE to z * CELL_SIZE
 
     private fun Scene.addShowerCloud() = addColorMesh("Passing silver cloud") {
         generate {
-            for (row in -1..1) for (column in -2..2) {
-                val seed = (row + 2) * (column + 4)
-                if (row != 0 && column == -2 && row == -1) continue
-                val x = column * 0.38f + row * 0.11f
-                val z = row * 0.28f
-                val y = (seed % 5) * 0.034f + if (column == 0) 0.10f else 0f
-                val radius = 0.28f + seed % 5 * 0.038f
-                color = if (row == 1) Color(0.52f, 0.63f, 0.68f, 0.90f)
-                    else Color(0.67f, 0.74f, 0.76f, 0.92f)
-                icoSphere { this.radius = radius; steps = 1; center.set(x, y, z) }
+            for (row in -1..1) {
+                for (column in -2..2) {
+                    val seed = (row + 2) * (column + 4)
+                    if (row != 0 && column == -2 && row == -1) continue
+                    val x = column * 0.38f + row * 0.11f
+                    val z = row * 0.28f
+                    val y = (seed % 5) * 0.034f + if (column == 0) 0.10f else 0f
+                    val radius = 0.28f + seed % 5 * 0.038f
+                    color = if (row == 1) {
+                        Color(0.52f, 0.63f, 0.68f, 0.90f)
+                    } else {
+                        Color(0.67f, 0.74f, 0.76f, 0.92f)
+                    }
+                    icoSphere {
+                        this.radius = radius
+                        steps = 1
+                        center.set(x, y, z)
+                    }
+                }
             }
         }
         shader = KslBlinnPhongShader {
@@ -136,7 +145,7 @@ internal class ShapingDetails(private val scene: Scene, private val terrain: Ter
                     }
                     at(0.100f) to at(0.081f)
                 }
-                ring.indices.forEach { index ->
+                for (index in ring.indices) {
                     val (outer, inner) = ring[index]
                     val (nextOuter, nextInner) = ring[(index + 1) % ring.size]
                     addTriIndices(outer, nextOuter, inner)
@@ -166,8 +175,8 @@ internal class ShapingDetails(private val scene: Scene, private val terrain: Ter
         val material = WetSoilShader()
         val node = addColorMesh("Ground after the shower") {
             generate {
-                for (z in terrain.grid.min..terrain.grid.max step ChunkSize) {
-                    for (x in terrain.grid.min..terrain.grid.max step ChunkSize) {
+                for (z in terrain.grid.min..terrain.grid.max step CHUNK_SIZE) {
+                    for (x in terrain.grid.min..terrain.grid.max step CHUNK_SIZE) {
                         for (face in terrain.facets(x, z)) {
                             if (face.biome == Biome.Beach || face.biome == Biome.RockyUpland) continue
                             fun opacity(p: Vec3f): Float {
@@ -192,9 +201,15 @@ internal class ShapingDetails(private val scene: Scene, private val terrain: Ter
     private data class WetGround(val node: Node, val shader: WetSoilShader)
 }
 
-private class WetSoilShader : KslShader(KslProgram("Wet soil"), PipelineConfig(
-    blendMode = BlendMode.BLEND_MULTIPLY_ALPHA, cullMethod = CullMethod.NO_CULLING, isWriteDepth = false,
-)) {
+private class WetSoilShader :
+    KslShader(
+        KslProgram("Wet soil"),
+        PipelineConfig(
+            blendMode = BlendMode.BLEND_MULTIPLY_ALPHA,
+            cullMethod = CullMethod.NO_CULLING,
+            isWriteDepth = false,
+        ),
+    ) {
     var wetness by uniform1f("uWetness")
 
     init {
@@ -204,7 +219,8 @@ private class WetSoilShader : KslShader(KslProgram("Wet soil"), PipelineConfig(
             val wet = uniformFloat1("uWetness")
             vertexStage {
                 main {
-                    outPosition set camera.viewProjMat * float4Value(vertexAttrib(VertexLayouts.Position.position), 1f.const)
+                    outPosition set
+                        camera.viewProjMat * float4Value(vertexAttrib(VertexLayouts.Position.position), 1f.const)
                     tint.input set vertexAttrib(VertexLayouts.Color.color)
                 }
             }
@@ -213,9 +229,14 @@ private class WetSoilShader : KslShader(KslProgram("Wet soil"), PipelineConfig(
     }
 }
 
-private class ShowerDropShader : KslShader(KslProgram("Falling local rain"), PipelineConfig(
-    cullMethod = CullMethod.NO_CULLING, isWriteDepth = false,
-)) {
+private class ShowerDropShader :
+    KslShader(
+        KslProgram("Falling local rain"),
+        PipelineConfig(
+            cullMethod = CullMethod.NO_CULLING,
+            isWriteDepth = false,
+        ),
+    ) {
     var clock by uniform1f("uShowerTime")
     var column by uniform4f("uShowerColumn")
 
@@ -232,10 +253,15 @@ private class ShowerDropShader : KslShader(KslProgram("Falling local rain"), Pip
                     val fall = float1Var(fract(data.r - time * 1.86f.const), "fall")
                     val edge = max(abs(p.x), abs(p.z))
                     val height = (shower.z - 0.13f.const) * fall + p.y
-                    opacity.input set ((1f.const - smoothStep(0.75f.const, 1f.const, fall)) *
-                        (1f.const - smoothStep(1.10f.const, 1.62f.const, edge)) * data.g * shower.w)
+                    opacity.input set (
+                        (1f.const - smoothStep(0.75f.const, 1f.const, fall)) *
+                            (1f.const - smoothStep(1.10f.const, 1.62f.const, edge)) * data.g * shower.w
+                        )
                     outPosition set camera.viewProjMat * float4Value(
-                        p.x * shower.w + shower.x, height - 0.03f.const, p.z * shower.w + shower.y, 1f.const,
+                        p.x * shower.w + shower.x,
+                        height - 0.03f.const,
+                        p.z * shower.w + shower.y,
+                        1f.const,
                     )
                 }
             }

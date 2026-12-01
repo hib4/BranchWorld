@@ -19,7 +19,7 @@ import id.branchworld.simulation.legacy.canonicalHash
 import id.branchworld.simulation.timeline.BranchSummary
 import id.branchworld.simulation.timeline.ReplayRequest
 
-const val RecentInterventions = 5
+const val RECENT_INTERVENTIONS = 5
 
 data class BranchTreeEntry(val branch: BranchSummary, val depth: Int)
 
@@ -67,11 +67,23 @@ data class HistoryMoment(val tick: Long, val kind: Kind, val intervention: Owned
 
 internal fun WorldCommand.marker(queued: Boolean): InterventionMarker? = when (this) {
     is CallRainRegion -> InterventionMarker(tick, sequence, Intervention.Rain, region, queued)
+
     is ReforestRegion -> InterventionMarker(tick, sequence, Intervention.Reforest, region, queued)
+
     is SupplementForage -> InterventionMarker(tick, sequence, Intervention.Supplement, region, queued)
+
     is EndorsePlan -> InterventionMarker(tick, sequence, Intervention.Plan, -1, queued, option)
+
     is ProtectRegion -> InterventionMarker(tick, sequence, Intervention.Protect, region, queued)
-    is id.branchworld.simulation.command.CutFirebreak -> InterventionMarker(tick, sequence, Intervention.Firebreak, region, queued)
+
+    is id.branchworld.simulation.command.CutFirebreak -> InterventionMarker(
+        tick,
+        sequence,
+        Intervention.Firebreak,
+        region,
+        queued,
+    )
+
     else -> null
 }
 
@@ -119,25 +131,43 @@ data class ComparisonReplay(
         val b = right.replay().engine.state
         val shared = leftEvents.intersect(rightEvents.toSet())
         val echo = livingEcho(left.terrain, a, b)
-        return TimelinePair(left.tick,
+        return TimelinePair(
+            left.tick,
             left.read(a, leftEvents).let { it.copy(projection = it.projection.copy(livingEcho = echo)) },
             right.read(b, rightEvents).let { side ->
-                side.copy(projection = side.projection.copy(livingEcho = echo.copy(sites = echo.sites.map {
-                    it.copy(here = it.other, other = it.here)
-                }, others = a.echoCreatures(left.terrain, except = b))))
+                side.copy(
+                    projection = side.projection.copy(
+                        livingEcho = echo.copy(
+                            sites = echo.sites.map {
+                                it.copy(here = it.other, other = it.here)
+                            },
+                            others = a.echoCreatures(left.terrain, except = b),
+                        ),
+                    ),
+                )
             },
-            leftEvents.filterNot { it in shared }, rightEvents.filterNot { it in shared }, shared.toList())
+            leftEvents.filterNot { it in shared },
+            rightEvents.filterNot { it in shared },
+            shared.toList(),
+        )
     }
 
     private fun ReplayRequest.read(state: EcologyState, events: List<OwnedIntervention>): ComparedBranch {
         val occupied = state.settlements?.sites?.filter { it.residents > 0 }
         return ComparedBranch(
-            state.renderProjection(terrain).copy(branchId = branchId), state.canonicalHash(), state.metrics(),
+            state.renderProjection(terrain).copy(branchId = branchId),
+            state.canonicalHash(),
+            state.metrics(),
             events.asSequence().filter { it.branchId == branchId }.toList()
-                .takeLast(RecentInterventions).asReversed().map { it.marker },
-            occupied?.let { SettlementMetrics(it.sumOf { site -> site.residents.toLong() },
-                it.sumOf { site -> site.food.toLong() }, it.sumOf { site -> site.homes.toLong() },
-                it.sumOf { site -> site.wood.toLong() }) },
+                .takeLast(RECENT_INTERVENTIONS).asReversed().map { it.marker },
+            occupied?.let {
+                SettlementMetrics(
+                    it.sumOf { site -> site.residents.toLong() },
+                    it.sumOf { site -> site.food.toLong() },
+                    it.sumOf { site -> site.homes.toLong() },
+                    it.sumOf { site -> site.wood.toLong() },
+                )
+            },
             state.settlements?.events.orEmpty(),
             state.settlements?.village,
         )

@@ -30,13 +30,13 @@ import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderSource
+import kotlinx.coroutines.runBlocking
 import java.awt.BorderLayout
 import java.awt.Canvas
 import java.awt.event.HierarchyEvent
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
-import kotlinx.coroutines.runBlocking
 
 class DesktopDiorama : WorldViewport {
     private val controller = PreviewController()
@@ -48,10 +48,12 @@ class DesktopDiorama : WorldViewport {
     override fun Viewport(modifier: Modifier, world: WorldRenderSource?) {
         SideEffect { controller.showWorld(world) }
         val frame by output.frame.collectAsState()
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).onSizeChanged { size ->
-            controller.resize(size.width, size.height)
-            output.resize(size)
-        }) {
+        Box(
+            modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).onSizeChanged { size ->
+                controller.resize(size.width, size.height)
+                output.resize(size)
+            },
+        ) {
             // Kool's Vulkan backend needs an AWT peer. The visible viewport is the
             // separately sized offscreen output composited by Compose.
             SwingPanel(
@@ -59,12 +61,19 @@ class DesktopDiorama : WorldViewport {
                 factory = ::createPanel,
             )
             if (world != null) {
-                Box(Modifier.matchParentSize().pointerCameraInput(controller).semantics {
-                    contentDescription = "Island camera. Arrow keys orbit. Shift and arrow keys pan. Plus and minus zoom. Home resets the view."
-                }) {
+                Box(
+                    Modifier.matchParentSize().pointerCameraInput(controller).semantics {
+                        contentDescription =
+                            "Island camera. Arrow keys orbit. Shift and arrow keys pan. Plus and minus zoom. Home resets the view."
+                    },
+                ) {
                     frame?.let {
-                        Image(it, contentDescription = null, modifier = Modifier.matchParentSize(),
-                            contentScale = ContentScale.FillBounds)
+                        Image(
+                            it,
+                            contentDescription = null,
+                            modifier = Modifier.matchParentSize(),
+                            contentScale = ContentScale.FillBounds,
+                        )
                     }
                 }
             }
@@ -78,7 +87,9 @@ class DesktopDiorama : WorldViewport {
     @Composable
     override fun Hud() = PreviewHud(controller)
 
-    fun foreground(visible: Boolean) { controller.foreground.value = visible }
+    fun foreground(visible: Boolean) {
+        controller.foreground.value = visible
+    }
 
     fun close(onClosed: () -> Unit) {
         controller.showWorld(null)
@@ -94,26 +105,31 @@ class DesktopDiorama : WorldViewport {
     private fun createPanel(): JPanel {
         val canvas = Canvas().apply { isFocusable = false }
         canvas.addHierarchyListener { event ->
-            if (subsystem == null && event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && canvas.isShowing) {
+            if (subsystem == null && event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L &&
+                canvas.isShowing
+            ) {
                 startRenderer(canvas)
             }
         }
         return JPanel(BorderLayout()).apply { add(canvas, BorderLayout.CENTER) }
     }
 
+    @Suppress("TooGenericExceptionCaught") // A 3D start-up failure is shown to the player, never a crash.
     private fun startRenderer(canvas: Canvas) {
         val window = SwingWindowSubsystem(providedCanvas = canvas, makeFocusable = false)
         subsystem = window
         thread(name = "branchworld-renderer", isDaemon = true) {
             try {
                 val context = runBlocking {
-                    createContext(KoolConfigJvm(
-                        windowSubsystem = window,
-                        useOpenGlFallback = false,
-                        asyncSceneUpdate = false,
-                        numSamples = 1,
-                        maxFrameRate = 60,
-                    ))
+                    createContext(
+                        KoolConfigJvm(
+                            windowSubsystem = window,
+                            useOpenGlFallback = false,
+                            asyncSceneUpdate = false,
+                            numSamples = 1,
+                            maxFrameRate = 60,
+                        ),
+                    )
                 }
                 DioramaSession(context, controller, output)
                 context.run()

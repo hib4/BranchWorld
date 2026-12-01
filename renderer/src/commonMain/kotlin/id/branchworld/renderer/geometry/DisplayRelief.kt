@@ -19,39 +19,50 @@ internal class DisplayRelief(private val terrain: TerrainMap) {
 
     init {
         val watershed = terrain.watershed
-        fun raw(x: Int, z: Int) = terrain.cornerElevation(x.coerceIn(grid.min, grid.maxCorner), z.coerceIn(grid.min, grid.maxCorner))
+        fun raw(x: Int, z: Int) =
+            terrain.cornerElevation(x.coerceIn(grid.min, grid.maxCorner), z.coerceIn(grid.min, grid.maxCorner))
         // Two passes of a small blur: enough to round shorelines and terraces without moving hills.
         val blurred = FloatArray(across * across) { raw(grid.min + it % across, grid.min + it / across).toFloat() }
         repeat(2) {
             val from = blurred.copyOf()
-            fun at(x: Int, z: Int) = from[index(x.coerceIn(grid.min, grid.maxCorner), z.coerceIn(grid.min, grid.maxCorner))]
-            for (z in grid.min..grid.maxCorner) for (x in grid.min..grid.maxCorner) {
-                var sum = at(x, z) * 4f
-                sum += (at(x - 1, z) + at(x + 1, z) + at(x, z - 1) + at(x, z + 1)) * 2f
-                sum += at(x - 1, z - 1) + at(x + 1, z - 1) + at(x - 1, z + 1) + at(x + 1, z + 1)
-                blurred[index(x, z)] = sum / 16f
-            }
-        }
-        for (z in grid.min..grid.maxCorner) for (x in grid.min..grid.maxCorner) {
-            val own = raw(x, z).toFloat()
-            var coast = own <= 1f
-            var surface = Float.NEGATIVE_INFINITY
-            var lowest = Float.POSITIVE_INFINITY
-            for (dz in -1..0) for (dx in -1..0) {
-                val cell = terrain.cellAt(x + dx, z + dz)
-                if (cell == null || cell.biome == Biome.Water || cell.biome == Biome.Beach) coast = true
-                watershed?.waterAt(x + dx, z + dz)?.let {
-                    surface = maxOf(surface, it.surfaceTwice / 2f)
-                    lowest = minOf(lowest, it.surfaceTwice / 2f)
+            fun at(x: Int, z: Int) =
+                from[index(x.coerceIn(grid.min, grid.maxCorner), z.coerceIn(grid.min, grid.maxCorner))]
+            for (z in grid.min..grid.maxCorner) {
+                for (x in grid.min..grid.maxCorner) {
+                    var sum = at(x, z) * 4f
+                    sum += (at(x - 1, z) + at(x + 1, z) + at(x, z - 1) + at(x, z + 1)) * 2f
+                    sum += at(x - 1, z - 1) + at(x + 1, z - 1) + at(x - 1, z + 1) + at(x + 1, z + 1)
+                    blurred[index(x, z)] = sum / 16f
                 }
             }
-            val ease = blurred[index(x, z)] - own
-            heights[index(x, z)] = when {
-                coast -> own
-                surface == Float.NEGATIVE_INFINITY -> own + ease.coerceIn(-MaxEase, MaxEase)
-                // Banks above the water may slump toward it, rounding the shore; beds stay a step under the surface.
-                own >= surface -> own + ease.coerceIn(-MaxBankEase, 0f)
-                else -> own + ease.coerceIn(-MaxEase, minOf(MaxEase, lowest - 1f - own).coerceAtLeast(0f))
+        }
+        for (z in grid.min..grid.maxCorner) {
+            for (x in grid.min..grid.maxCorner) {
+                val own = raw(x, z).toFloat()
+                var coast = own <= 1f
+                var surface = Float.NEGATIVE_INFINITY
+                var lowest = Float.POSITIVE_INFINITY
+                for (dz in -1..0) {
+                    for (dx in -1..0) {
+                        val cell = terrain.cellAt(x + dx, z + dz)
+                        if (cell == null || cell.biome == Biome.Water || cell.biome == Biome.Beach) coast = true
+                        watershed?.waterAt(x + dx, z + dz)?.let {
+                            surface = maxOf(surface, it.surfaceTwice / 2f)
+                            lowest = minOf(lowest, it.surfaceTwice / 2f)
+                        }
+                    }
+                }
+                val ease = blurred[index(x, z)] - own
+                heights[index(x, z)] = when {
+                    coast -> own
+
+                    surface == Float.NEGATIVE_INFINITY -> own + ease.coerceIn(-MAX_EASE, MAX_EASE)
+
+                    // Banks above the water may slump toward it, rounding the shore; beds stay a step under the surface.
+                    own >= surface -> own + ease.coerceIn(-MAX_BANK_EASE, 0f)
+
+                    else -> own + ease.coerceIn(-MAX_EASE, minOf(MAX_EASE, lowest - 1f - own).coerceAtLeast(0f))
+                }
             }
         }
     }
@@ -69,14 +80,15 @@ internal class DisplayRelief(private val terrain: TerrainMap) {
     }
 
     /** The drawn height of a corner, in elevation steps. */
-    fun corner(x: Int, z: Int): Float = heights[index(x.coerceIn(grid.min, grid.maxCorner), z.coerceIn(grid.min, grid.maxCorner))]
+    fun corner(x: Int, z: Int): Float =
+        heights[index(x.coerceIn(grid.min, grid.maxCorner), z.coerceIn(grid.min, grid.maxCorner))]
 
     companion object {
         /** No corner moves more than this many elevation steps from the rules' own height. */
-        const val MaxEase = 0.8f
+        const val MAX_EASE = 0.8f
 
         /** A bank beside water may sink this many steps, so shores follow a rounded contour instead of the cells. */
-        const val MaxBankEase = 2.2f
+        const val MAX_BANK_EASE = 2.2f
 
         @Volatile
         private var recent: List<DisplayRelief> = emptyList()

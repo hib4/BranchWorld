@@ -47,16 +47,20 @@ class IosDiorama internal constructor(
             })
         }
         Box(modifier.onSizeChanged { controller.resize(it.width, it.height) }) {
-            if (hostsNativeView) UIKitView(
-                factory = { stage.makeView() },
-                modifier = Modifier.matchParentSize(),
-                // Compose handles every gesture, so the shared camera and picking see them; the view only draws.
-                properties = UIKitInteropProperties(interactionMode = null, isNativeAccessibilityEnabled = false),
-            )
+            if (hostsNativeView) {
+                UIKitView(
+                    factory = { stage.makeView() },
+                    modifier = Modifier.matchParentSize(),
+                    // Compose handles every gesture, so the shared camera and picking see them; the view only draws.
+                    properties = UIKitInteropProperties(interactionMode = null, isNativeAccessibilityEnabled = false),
+                )
+            }
             if (world != null) {
-                Box(Modifier.matchParentSize().pointerCameraInput(controller).semantics {
-                    contentDescription = "Island camera. Drag to turn, two fingers to pan, pinch to zoom."
-                })
+                Box(
+                    Modifier.matchParentSize().pointerCameraInput(controller).semantics {
+                        contentDescription = "Island camera. Drag to turn, two fingers to pan, pinch to zoom."
+                    },
+                )
             }
         }
     }
@@ -67,7 +71,9 @@ class IosDiorama internal constructor(
     override fun Hud() = PreviewHud(controller)
 
     /** The app is hidden or shown; nothing is drawn while it is in the background. */
-    fun foreground(visible: Boolean) { controller.foreground.value = visible }
+    fun foreground(visible: Boolean) {
+        controller.foreground.value = visible
+    }
 
     override suspend fun capturePng(): ByteArray? {
         if (!controller.readyForPhoto) return null

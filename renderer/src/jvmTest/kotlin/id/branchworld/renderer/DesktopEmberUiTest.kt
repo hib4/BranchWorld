@@ -27,66 +27,104 @@ class DesktopEmberUiTest {
     @Test
     fun theKeeperCutsAFirebreakBeforeTheStormBreaks() = runDesktopComposeUiTest(width = 1280, height = 800) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         val store = ProfileStore()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport { _, world -> SideEffect { viewport = world } }, saveStore = store))
+                App(
+                    AppServices(
+                        viewport = worldViewport { _, world ->
+                            SideEffect { viewport = world }
+                        },
+                        saveStore = store,
+                    ),
+                )
             }
         }
         developerMode()
         tap("Stories")
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Ember Season").fetchSemanticsNodes().isNotEmpty() }
         // Chapter III is the last card on the shelf.
-        onAllNodesWithText("Begin").fetchSemanticsNodes().size.let { count -> onAllNodesWithText("Begin")[count - 1].performScrollToAndClick() }
+        onAllNodesWithText("Begin").fetchSemanticsNodes().size.let { count ->
+            onAllNodesWithText("Begin")[count - 1].performScrollToAndClick()
+        }
         waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() && viewport?.poses?.value?.fire != null }
         val world = checkNotNull(viewport)
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
         tap("Play")
         // The storm gathers once the woods have cured, and Sedgewick asks the Keeper what to do.
-        waitUntil(timeoutMillis = 40_000) { onAllNodesWithText("A dry storm gathers over Sedgewick").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 40_000) {
+            onAllNodesWithText("A dry storm gathers over Sedgewick").fetchSemanticsNodes().isNotEmpty()
+        }
         assertTrue(world.poses.value.fire!!.storm.size == 2)
         onNodeWithText("Endorse · Keep the old woods").performScrollToAndClick()
         tap("Shape")
         tap("Cut a firebreak")
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("stretches", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("stretches", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         tap("Cut the firebreak")
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Cancel", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("Cancel", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         tap("Close")
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
         tap("Play")
         waitUntil(timeoutMillis = 20_000) { world.poses.value.fire!!.scars.any { it.felled } }
-        assertTrue(world.poses.value.fire!!.stands.isNotEmpty() || world.poses.value.fire!!.scars.count { it.felled } >= 3)
+        assertTrue(
+            world.poses.value.fire!!.stands.isNotEmpty() || world.poses.value.fire!!.scars.count {
+                it.felled
+            } >= 3,
+        )
     }
 
     /** On a phone the Shape sheet keeps the chosen power while the story plays on. */
     @Test
     fun phoneShapeSheetKeepsTheFirebreakChoice() = runDesktopComposeUiTest(width = 411, height = 914) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport { _, world -> SideEffect { viewport = world } }, saveStore = ProfileStore()))
+                App(
+                    AppServices(
+                        viewport = worldViewport { _, world ->
+                            SideEffect { viewport = world }
+                        },
+                        saveStore = ProfileStore(),
+                    ),
+                )
             }
         }
         developerMode()
         tap("Stories")
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Ember Season").fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithText("Begin").fetchSemanticsNodes().size.let { count -> onAllNodesWithText("Begin")[count - 1].performScrollToAndClick() }
+        onAllNodesWithText("Begin").fetchSemanticsNodes().size.let { count ->
+            onAllNodesWithText("Begin")[count - 1].performScrollToAndClick()
+        }
         waitUntil(timeoutMillis = 10_000) { viewport.isStoryIsland() && viewport?.poses?.value?.fire != null }
-        waitUntil(timeoutMillis = 15_000) { onAllNodesWithContentDescription("Play").fetchSemanticsNodes().isNotEmpty() ||
-            onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) {
+            onAllNodesWithContentDescription("Play").fetchSemanticsNodes().isNotEmpty() ||
+                onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty()
+        }
         tap("Play")
-        waitUntil(timeoutMillis = 40_000) { onAllNodesWithText("Endorse · Keep the old woods").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 40_000) {
+            onAllNodesWithText("Endorse · Keep the old woods").fetchSemanticsNodes().isNotEmpty()
+        }
         onNodeWithText("Endorse · Keep the old woods").performScrollToAndClick()
         tap("Shape")
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Cut a firebreak").fetchSemanticsNodes().isNotEmpty() }
         tap("Cut a firebreak")
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("stretches", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("stretches", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         // The sheet holds the clock while the Keeper chooses, and the choice stands.
         waitForIdle()
         onAllNodesWithText("stretches", substring = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
@@ -100,7 +138,7 @@ class DesktopEmberUiTest {
 
     /** A profile in which The Fading Grove and The Last Crossing are closed, so Ember Season is open. */
     private class ProfileStore : WorldSaveStore {
-        private val files = mutableMapOf("profile.json" to Profile.encodeToByteArray())
+        private val files = mutableMapOf("profile.json" to PROFILE.encodeToByteArray())
         override suspend fun read(maxBytes: Int): ByteArray? = null
         override suspend fun write(bytes: ByteArray, replace: Boolean): Boolean = false
         override suspend fun readFile(name: String, maxBytes: Int): ByteArray? = files[name]
@@ -112,9 +150,11 @@ class DesktopEmberUiTest {
     }
 
     private companion object {
-        const val Profile = """{"version":1,"chapters":[""" +
-            """{"chapter":1,"slot":"story-fading-grove.json","branchId":2,"branchName":"Rain","tick":1000,"people":9,"departed":0,"deer":6,"homes":3},""" +
-            """{"chapter":2,"slot":"story-last-crossing.json","branchId":2,"branchName":"Refuge","tick":7200,"people":8,"departed":1,"deer":7,"homes":4}""" +
+        const val PROFILE = """{"version":1,"chapters":[""" +
+            """{"chapter":1,"slot":"story-fading-grove.json","branchId":2,"branchName":"Rain",""" +
+            """"tick":1000,"people":9,"departed":0,"deer":6,"homes":3},""" +
+            """{"chapter":2,"slot":"story-last-crossing.json","branchId":2,"branchName":"Refuge",""" +
+            """"tick":7200,"people":8,"departed":1,"deer":7,"homes":4}""" +
             """],"legacyImported":true}"""
     }
 }

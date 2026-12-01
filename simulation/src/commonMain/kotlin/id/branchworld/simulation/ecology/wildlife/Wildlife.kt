@@ -3,7 +3,7 @@ package id.branchworld.simulation.ecology.wildlife
 import id.branchworld.simulation.core.CreatureHeading
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.SplitMix64
-import id.branchworld.simulation.core.WildlifeRulesVersion
+import id.branchworld.simulation.core.WILDLIFE_RULES_VERSION
 import id.branchworld.simulation.ecology.Creature
 import id.branchworld.simulation.ecology.CreatureAction
 import id.branchworld.simulation.ecology.CreatureTurn
@@ -12,11 +12,11 @@ import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.Goal
 import id.branchworld.simulation.ecology.IslandEcology
-import id.branchworld.simulation.ecology.MaxReserve
+import id.branchworld.simulation.ecology.MAX_RESERVE
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.PatchCellIndex
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.simulation.ecology.environment.DAY_LENGTH
 import id.branchworld.simulation.ecology.environment.GrowingConditions
 import id.branchworld.simulation.ecology.environment.Season
 import id.branchworld.simulation.ecology.environment.availableBrowse
@@ -45,7 +45,8 @@ internal class RangeTurn(val ranges: SeasonalRanges, val disturbed: Set<Int>, va
 }
 
 /** Rules v7. Paths and cover indices are rebuildable from the authoritative tick. */
-internal class Wildlife(private val island: IslandEcology, private val rulesVersion: Int = WildlifeRulesVersion) {
+@Suppress("LargeClass") // Versioned rule owner; splitting it is an architecture change (AGENTS.md 5.1).
+internal class Wildlife(private val island: IslandEcology, private val rulesVersion: Int = WILDLIFE_RULES_VERSION) {
     private val grid = island.grid
     private val terrain = island.terrain
     private val forest = island.reachable.filter { terrain.terrainCell(it).biome == Biome.PineForest }
@@ -55,6 +56,7 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
     private var plantedCover = emptyList<GridCell>()
     private var bareCover: Set<GridCell> = emptySet()
     private var cover = naturalCover
+
     /** Rules v11: the first animal that turned to flee each nearby fire on the last tick. */
     val fledFromFire = mutableMapOf<Int, Creature>()
     private var fireView: FireView? = null
@@ -82,8 +84,15 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
                         abs(mentorDistance - 14) + 2 * (5 - nearestRabbit).coerceAtLeast(0) + browseDistance
                 }.thenBy(grid::cellId),
             )
-            animals.add(Creature(animals.size + 1L, Species.Fox, selected, food = 740,
-                wildlife = WildlifeLife(0, selected, huntUntil = 35 + it * 175L)))
+            animals.add(
+                Creature(
+                    animals.size + 1L,
+                    Species.Fox,
+                    selected,
+                    food = 740,
+                    wildlife = WildlifeLife(0, selected, huntUntil = 35 + it * 175L),
+                ),
+            )
         }
         return state.copy(creatures = animals, nextEntityId = animals.size + 1L, wildlife = WildlifeHistory())
     }
@@ -122,9 +131,11 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
                 continue
             }
             val waypoint = waypoints[animal.id] ?: migration?.takeIf { animal.id == leaderId }
-            val next = act(animal, tick, recharge, patches, state.springs, waypoint,
-                herd, foxes, hunt, random, conditions)
-            if (next.depletedTicks >= SurvivalTicks) {
+            val next = act(
+                animal, tick, recharge, patches, state.springs, waypoint,
+                herd, foxes, hunt, random, conditions,
+            )
+            if (next.depletedTicks >= SURVIVAL_TICKS) {
                 events.add(next.event(tick, WildlifeMilestone.Scarcity))
                 continue
             }
@@ -133,7 +144,9 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
             if (movingRange) {
                 animals.add(next.copy(wildlife = checkNotNull(next.wildlife).copy(home = next.cell)))
                 events.add(next.event(tick, WildlifeMilestone.NewRange))
-            } else animals.add(next)
+            } else {
+                animals.add(next)
+            }
         }
         resolveHunts(animals, events, tick)
         if (range != null && migration != null) arrive(range, animals, migration, tick)
@@ -141,14 +154,24 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         if (tick % 120L == 0L) {
             val occupied = animals.mapTo(HashSet()) { it.cell }
             for (species in Species.entries) {
-                if (nextId < Long.MAX_VALUE && breed(animals, patches, occupied, species, tick, nextId, conditions != null)) {
+                if (nextId < Long.MAX_VALUE &&
+                    breed(animals, patches, occupied, species, tick, nextId, conditions != null)
+                ) {
                     val born = animals.last()
                     occupied.add(born.cell)
                     events.add(born.event(tick, WildlifeMilestone.Birth))
                     if (range != null && species == Species.Deer) {
                         val herdRecord = range.habitat.herd
-                        range.habitat = range.habitat.copy(herd = herdRecord.copy(calves = minOf(herdRecord.calves + 1, 4096)))
-                            .record(RangeEvent(tick, RangeEventKind.CalfBorn, (born.id and Int.MAX_VALUE.toLong()).toInt(), born.cell))
+                        range.habitat =
+                            range.habitat.copy(herd = herdRecord.copy(calves = minOf(herdRecord.calves + 1, 4096)))
+                                .record(
+                                    RangeEvent(
+                                        tick,
+                                        RangeEventKind.CalfBorn,
+                                        (born.id and Int.MAX_VALUE.toLong()).toInt(),
+                                        born.cell,
+                                    ),
+                                )
                     }
                     nextId++
                 }
@@ -171,7 +194,8 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         var passage = turn.habitat.herd
         if (passage.bound != bound) {
             passage = passage.copy(bound = bound, departedAt = tick, arrivedAt = null, pushedThrough = false)
-            turn.habitat = turn.habitat.copy(herd = passage).record(RangeEvent(tick, RangeEventKind.HerdSetOut, bound, herd.cell))
+            turn.habitat =
+                turn.habitat.copy(herd = passage).record(RangeEvent(tick, RangeEventKind.HerdSetOut, bound, herd.cell))
         }
         return if (passage.arrivedAt == null) turn.ranges.anchor(bound) else null
     }
@@ -186,14 +210,25 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
             // Pushing past people and fences scatters the herd and costs it the reserves it needs to breed.
             for ((index, animal) in animals.withIndex()) {
                 if (animal.species == Species.Deer && spacing(animal.cell, leader.cell) <= 8) {
-                    animals[index] = animal.copy(energy = (animal.energy - 200).coerceAtLeast(0), food = (animal.food - 100).coerceAtLeast(0))
+                    animals[index] =
+                        animal.copy(
+                            energy = (animal.energy - 200).coerceAtLeast(0),
+                            food = (animal.food - 100).coerceAtLeast(0),
+                        )
                 }
             }
         }
         if (turn.ranges.arrived(leader.cell, passage.bound)) {
             passage = passage.copy(arrivedAt = tick, crossings = minOf(passage.crossings + 1, 4096))
             turn.habitat = turn.habitat.copy(herd = passage)
-                .record(RangeEvent(tick, RangeEventKind.HerdCrossed, (tick - passage.departedAt).toInt().coerceAtMost(DayLength.toInt()), anchor))
+                .record(
+                    RangeEvent(
+                        tick,
+                        RangeEventKind.HerdCrossed,
+                        (tick - passage.departedAt).toInt().coerceAtMost(DAY_LENGTH.toInt()),
+                        anchor,
+                    ),
+                )
             if (passage.bound == 1 && !turn.quietPasture) {
                 turn.habitat = turn.habitat.record(RangeEvent(tick, RangeEventKind.PastureSettled, 0, anchor))
             }
@@ -226,19 +261,27 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         val exhausted = fox.water <= 140 || fox.energy <= 100 || tick - life.bornAt >= fox.lifespan()
         val pursuing = life.prey != null
         if (pursuing && (prior == null || exhausted || tick >= life.huntUntil)) {
-            return Hunt(life.copy(prey = null, huntUntil = later(tick, HuntRecovery)), null, CreatureAction.Idle)
+            return Hunt(life.copy(prey = null, huntUntil = later(tick, HUNT_RECOVERY)), null, CreatureAction.Idle)
         }
         if (prior != null) {
             val distance = spacing(fox.cell, prior.cell)
-            val action = if (fox.action == CreatureAction.Chasing || distance <= 3 || life.huntUntil - tick <= 18)
-                CreatureAction.Chasing else CreatureAction.Stalking
+            val action = if (fox.action == CreatureAction.Chasing || distance <= 3 || life.huntUntil - tick <= 18) {
+                CreatureAction.Chasing
+            } else {
+                CreatureAction.Stalking
+            }
             return Hunt(life, prior, action)
         }
-        if (tick < life.huntUntil || exhausted || fox.food > 780 || fox.matureAt > tick || fox.goal?.need == Need.Meet) {
+        val resting = tick < life.huntUntil || exhausted || fox.food > 780
+        if (resting || fox.matureAt > tick || fox.goal?.need == Need.Meet) {
             return Hunt(life, null, CreatureAction.Idle)
         }
         val seen = rabbits.filter { it.cell !in cover && spacing(it.cell, fox.cell) <= 11 }
-        val distances = if (seen.isNotEmpty()) island.terrainDistance(fox.cell) else return Hunt(life, null, CreatureAction.Idle)
+        val distances = if (seen.isNotEmpty()) {
+            island.terrainDistance(fox.cell)
+        } else {
+            return Hunt(life, null, CreatureAction.Idle)
+        }
         val target = seen.sortedWith(compareBy<Creature> { distances[grid.cellId(it.cell)] }.thenBy { it.id })
             .firstOrNull { distances[grid.cellId(it.cell)] in 0..12 }
             ?: return Hunt(life, null, CreatureAction.Idle)
@@ -267,16 +310,24 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
             waypoint = (waypoint ?: animal.waypoint)?.takeUnless { it == animal.cell },
             wildlife = pursuit?.life ?: animal.wildlife,
         )
-        val fox = if (tired.species == Species.Rabbit) foxes.firstOrNull {
-            val hunt = hunts.getValue(it.id)
-            hunt.target?.id == tired.id &&
-                (hunt.action == CreatureAction.Chasing || spacing(tired.cell, it.cell) <= 5) ||
-                hunt.target != null && spacing(tired.cell, it.cell) <= 3 &&
-                island.terrainDistance(it.cell)[grid.cellId(tired.cell)] in 0..3
-        } else null
+        val fox = if (tired.species == Species.Rabbit) {
+            foxes.firstOrNull {
+                val hunt = hunts.getValue(it.id)
+                (
+                    hunt.target?.id == tired.id &&
+                        (hunt.action == CreatureAction.Chasing || spacing(tired.cell, it.cell) <= 5)
+                    ) ||
+                    (
+                        hunt.target != null && spacing(tired.cell, it.cell) <= 3 &&
+                            island.terrainDistance(it.cell)[grid.cellId(tired.cell)] in 0..3
+                        )
+            }
+        } else {
+            null
+        }
         val escape = fireView?.let { view -> fireEscape(tired, view, springs) }
         if (escape != null && tired.action != CreatureAction.Fleeing) {
-            fireView?.nearestFire(tired.cell, FireAlarm)?.let { fire -> fledFromFire.getOrPut(fire) { tired } }
+            fireView?.nearestFire(tired.cell, FIRE_ALARM)?.let { fire -> fledFromFire.getOrPut(fire) { tired } }
         }
         val goal = when {
             escape != null -> escape
@@ -285,16 +336,41 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
             else -> decide(tired, tick, recharge, patches, springs, herd, foxes, random, conditions)
         }
         val result = when (goal.need) {
-            Need.Hunt -> travel(tired, goal, tick, checkNotNull(pursuit).action,
-                if (pursuit.action == CreatureAction.Stalking) 3 else 1)
-            Need.Flee -> if (tick % 6L == 0L) tired.copy(action = CreatureAction.Fleeing)
-                else travel(tired, goal, tick, CreatureAction.Fleeing, 1)
+            Need.Hunt -> travel(
+                tired,
+                goal,
+                tick,
+                checkNotNull(pursuit).action,
+                if (pursuit.action == CreatureAction.Stalking) 3 else 1,
+            )
+
+            Need.Flee -> if (tick % 6L == 0L) {
+                tired.copy(action = CreatureAction.Fleeing)
+            } else {
+                travel(tired, goal, tick, CreatureAction.Fleeing, 1)
+            }
+
             else -> when {
-                goal.cell != tired.cell -> travel(tired, goal, tick, CreatureAction.Walking,
-                    if (tired.species == Species.Rabbit) 2 else 3)
+                goal.cell != tired.cell -> travel(
+                    tired,
+                    goal,
+                    tick,
+                    CreatureAction.Walking,
+                    if (tired.species == Species.Rabbit) 2 else 3,
+                )
+
                 goal.need == Need.Food -> eat(tired, tick, patches, conditions != null)
-                goal.need == Need.Water -> tired.copy(water = minOf(MaxReserve, tired.water + 31), action = CreatureAction.Drinking)
-                goal.need == Need.Rest -> tired.copy(energy = minOf(MaxReserve, tired.energy + 29), action = CreatureAction.Resting)
+
+                goal.need == Need.Water -> tired.copy(
+                    water = minOf(MAX_RESERVE, tired.water + 31),
+                    action = CreatureAction.Drinking,
+                )
+
+                goal.need == Need.Rest -> tired.copy(
+                    energy = minOf(MAX_RESERVE, tired.energy + 29),
+                    action = CreatureAction.Resting,
+                )
+
                 else -> tired.copy(action = CreatureAction.Idle)
             }
         }
@@ -312,10 +388,13 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         val turn = range
         val avoiding = if (turn != null && animal.species == Species.Deer) {
             turn.ranges.avoidingField(goal.cell, animal.cell, turn.disturbed)
-        } else null
-        if (turn != null && avoiding == null && animal.id == leaderId && goal.need == Need.Waypoint && turn.disturbed.isNotEmpty() &&
-            grid.cellId(animal.cell) !in turn.disturbed
-        ) turn.forcedLeader = true
+        } else {
+            null
+        }
+        val leading = animal.id == leaderId && goal.need == Need.Waypoint
+        if (turn != null && avoiding == null && leading) {
+            if (turn.disturbed.isNotEmpty() && grid.cellId(animal.cell) !in turn.disturbed) turn.forcedLeader = true
+        }
         val next = island.navigation.step(animal.cell, avoiding ?: island.terrainDistance(goal.cell))
         val heading = when {
             next.x > animal.cell.x -> CreatureHeading.PositiveX
@@ -323,8 +402,12 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
             next.z > animal.cell.z -> CreatureHeading.PositiveZ
             else -> CreatureHeading.NegativeZ
         }
-        return animal.copy(cell = next, heading = heading, action = action,
-            energy = (animal.energy - if (action == CreatureAction.Chasing) 4 else 1).coerceAtLeast(0))
+        return animal.copy(
+            cell = next,
+            heading = heading,
+            action = action,
+            energy = (animal.energy - if (action == CreatureAction.Chasing) 4 else 1).coerceAtLeast(0),
+        )
     }
 
     /**
@@ -332,15 +415,24 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
      * reach, or simply away from them when every bank is close to the fire.
      */
     private fun fireEscape(animal: Creature, view: FireView, springs: List<GridCell>): Goal? {
-        if (view.distance(animal.cell, FireAlarm) > FireAlarm) return null
+        if (view.distance(animal.cell, FIRE_ALARM) > FIRE_ALARM) return null
         val prior = animal.goal
-        if (prior?.need == Need.Flee && prior.cell != animal.cell && view.distance(prior.cell, FireAlarm) > FireAlarm) return prior
+        if (prior?.need == Need.Flee && prior.cell != animal.cell &&
+            view.distance(prior.cell, FIRE_ALARM) > FIRE_ALARM
+        ) {
+            return prior
+        }
         val steps = island.terrainDistance(animal.cell)
-        val bank = springs.filter { steps[grid.cellId(it)] in 1..40 && view.distance(it, FireAlarm) > FireAlarm }
+        val bank = springs.filter { steps[grid.cellId(it)] in 1..40 && view.distance(it, FIRE_ALARM) > FIRE_ALARM }
             .minWithOrNull(compareBy<GridCell> { steps[grid.cellId(it)] }.thenBy(grid::cellId))
         if (bank != null) return Goal(Need.Flee, bank)
-        val away = island.navigation.adjacent(animal.cell).maxWithOrNull(compareBy<GridCell> { view.distance(it, FireAlarm + 2) }
-            .thenBy { -grid.cellId(it) }) ?: return null
+        val away =
+            island.navigation.adjacent(animal.cell).maxWithOrNull(
+                compareBy<GridCell> {
+                    view.distance(it, FIRE_ALARM + 2)
+                }
+                    .thenBy { -grid.cellId(it) },
+            ) ?: return null
         return Goal(Need.Flee, away)
     }
 
@@ -351,12 +443,16 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         val previous = rabbit.goal
         if (previous?.need == Need.Flee && previous.cell in cover &&
             fromFox[grid.cellId(previous.cell)] >= fromRabbit[grid.cellId(previous.cell)]
-        ) return previous
+        ) {
+            return previous
+        }
         val refuge = shelters.asSequence().filter { fromRabbit[grid.cellId(it)] in 1..10 }
-            .minWithOrNull(compareBy<GridCell> {
-                val id = grid.cellId(it)
-                fromRabbit[id] * 3 - fromFox[id].coerceAtMost(12)
-            }.thenBy(grid::cellId))
+            .minWithOrNull(
+                compareBy<GridCell> {
+                    val id = grid.cellId(it)
+                    fromRabbit[id] * 3 - fromFox[id].coerceAtMost(12)
+                }.thenBy(grid::cellId),
+            )
         val escape = refuge ?: island.navigation.adjacent(rabbit.cell)
             .maxByOrNull { fromFox[grid.cellId(it)] } ?: rabbit.cell
         return Goal(Need.Flee, escape)
@@ -373,58 +469,105 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         random: SplitMix64,
         conditions: GrowingConditions?,
     ): Goal {
-        val prior = animal.goal
-        fun wants(need: Need, reserve: Int, start: Int, stop: Int) =
-            reserve <= start || (prior?.need == need && reserve < stop)
-        fun water() = waterGoal(animal, springs, recharge, conditions)
-        fun food() = foodGoal(animal, patches, recharge, herd, conditions)
-        fun rest() = restGoal(animal)
-        // Finish the urgent trip through a recovery reserve. A first bite or sip must not
-        // send an animal straight back to the other resource across the island.
-        if (prior?.need == Need.Water && animal.water < 490 && animal.food > 85) water()?.let { return it }
-        if (prior?.need == Need.Food && animal.food < 490 && animal.water > 90) food()?.let { return it }
-        val foodTicks = animal.food
-        if (animal.water <= 185 && animal.water <= foodTicks) water()?.let { return it }
-        if (foodTicks <= 185) food()?.let { return it }
-        if (animal.water <= 185) water()?.let { return it }
-        if (animal.energy < 130) rest()?.let { return it }
-        animal.waypoint?.let { return Goal(Need.Waypoint, it) }
-        if (wants(Need.Water, animal.water, 395, 900)) water()?.let { return it }
-        if (wants(Need.Food, animal.food, 610, 940)) food()?.let { return it }
-        if (wants(Need.Rest, animal.energy, if (tick % DayLength >= 660) 650 else 350, 920)) rest()?.let { return it }
-        if (animal.species == Species.Fox && foxes.size in 2 until Species.Fox.populationLimit(rulesVersion, grid) &&
+        needGoal(animal, tick, recharge, patches, springs, herd, conditions)?.let { return it }
+        if (animal.species == Species.Fox && foxes.size in 2..<Species.Fox.populationLimit(rulesVersion, grid) &&
             seasonAt(tick) == Season.Wet && readyToBreed(animal, tick)
         ) {
             val den = checkNotNull(foxes.first().wildlife).home
             return Goal(Need.Meet, den)
         }
+        val prior = animal.goal
         if (prior?.need == Need.Roam && prior.cell != animal.cell) return prior
         if (prior?.need == Need.Roam && (tick + animal.id % 90) % 90L != 0L) return prior
-        val home = checkNotNull(animal.wildlife).home
-        val origin = when (animal.species) {
-            Species.Deer -> herd?.cell ?: home
-            else -> home
+        return roamGoal(animal, herd, random)
+    }
+
+    /**
+     * Water, food, rest and the player's waypoint, most urgent first. An urgent trip is finished through a recovery
+     * reserve, so a first bite or sip does not send an animal straight back to the other resource across the island.
+     */
+    private fun needGoal(
+        animal: Creature,
+        tick: Long,
+        recharge: Int,
+        patches: List<ForagePatch>,
+        springs: List<GridCell>,
+        herd: Creature?,
+        conditions: GrowingConditions?,
+    ): Goal? {
+        val prior = animal.goal
+        fun wants(need: Need, reserve: Int, start: Int, stop: Int) =
+            reserve <= start || (prior?.need == need && reserve < stop)
+        fun water() = waterGoal(animal, springs, recharge, conditions)
+        fun food() = foodGoal(animal, patches, recharge, herd, conditions)
+        if (prior?.need == Need.Water && animal.water < 490 && animal.food > 85) water()?.let { return it }
+        if (prior?.need == Need.Food && animal.food < 490 && animal.water > 90) food()?.let { return it }
+        if (animal.water <= 185 && animal.water <= animal.food) water()?.let { return it }
+        if (animal.food <= 185) food()?.let { return it }
+        if (animal.water <= 185) water()?.let { return it }
+        if (animal.energy < 130) restGoal(animal)?.let { return it }
+        animal.waypoint?.let { return Goal(Need.Waypoint, it) }
+        return toppingUpGoal(animal, tick, recharge, patches, springs, herd, conditions)
+    }
+
+    /** Before water, food or rest run low: drink, eat and rest, the night's rest starting earlier. */
+    private fun toppingUpGoal(
+        animal: Creature,
+        tick: Long,
+        recharge: Int,
+        patches: List<ForagePatch>,
+        springs: List<GridCell>,
+        herd: Creature?,
+        conditions: GrowingConditions?,
+    ): Goal? {
+        val prior = animal.goal
+        fun wants(need: Need, reserve: Int, start: Int, stop: Int) =
+            reserve <= start || (prior?.need == need && reserve < stop)
+        if (wants(Need.Water, animal.water, 395, 900)) {
+            waterGoal(animal, springs, recharge, conditions)?.let {
+                return it
+            }
         }
+        if (wants(Need.Food, animal.food, 610, 940)) {
+            foodGoal(animal, patches, recharge, herd, conditions)?.let {
+                return it
+            }
+        }
+        val tired = if (tick % DAY_LENGTH >= 660) 650 else 350
+        if (wants(Need.Rest, animal.energy, tired, 920)) restGoal(animal)?.let { return it }
+        return null
+    }
+
+    /** A new spot in the home range: deer roam around the herd, rabbits stay closer to home than the rest. */
+    private fun roamGoal(animal: Creature, herd: Creature?, random: SplitMix64): Goal {
+        val home = checkNotNull(animal.wildlife).home
+        val origin = if (animal.species == Species.Deer) herd?.cell ?: home else home
         val habitat = when (animal.species) {
             Species.Fox, Species.Wolf -> edges
             else -> island.roamCells(animal.species)
         }
         val radius = if (animal.species == Species.Rabbit) 5 else 8
-        val options = habitat.filter {
-            spacing(it, origin) <= radius && spacing(it, animal.cell) in 1..10
-        }
+        val options = habitat.filter { spacing(it, origin) <= radius && spacing(it, animal.cell) in 1..10 }
         return Goal(Need.Roam, if (options.isEmpty()) origin else options[random.nextBounded(options.size)])
     }
 
-    private fun waterGoal(animal: Creature, springs: List<GridCell>, recharge: Int, conditions: GrowingConditions?): Goal? {
+    private fun waterGoal(
+        animal: Creature,
+        springs: List<GridCell>,
+        recharge: Int,
+        conditions: GrowingConditions?,
+    ): Goal? {
         val prior = animal.goal
         val pool = seasonalPool?.takeIf { animal.species == Species.Deer }
         val sources = if (pool == null) springs else springs + pool
         if (prior?.need == Need.Water && prior.cell in sources) return prior
-        return sources.minWithOrNull(compareBy<GridCell> {
-            val distance = island.terrainDistance(animal.cell)[grid.cellId(it)]
-            distance * 5 - (conditions?.moisture(it) ?: terrain.soilMoisture(it, recharge)) / if (recharge < 64) 5 else 12
-        }.thenBy(grid::cellId))?.let { Goal(Need.Water, it) }
+        return sources.minWithOrNull(
+            compareBy<GridCell> {
+                val distance = island.terrainDistance(animal.cell)[grid.cellId(it)]
+                distance * 5 -
+                    (conditions?.moisture(it) ?: terrain.soilMoisture(it, recharge)) / if (recharge < 64) 5 else 12
+            }.thenBy(grid::cellId),
+        )?.let { Goal(Need.Water, it) }
     }
 
     private fun restGoal(animal: Creature): Goal? {
@@ -435,44 +578,64 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         return island.nearest(distances, shelters)?.let { Goal(Need.Rest, it) }
     }
 
-    private fun foodGoal(animal: Creature, patches: List<ForagePatch>, recharge: Int, herd: Creature?, conditions: GrowingConditions?): Goal? {
+    private fun foodGoal(
+        animal: Creature,
+        patches: List<ForagePatch>,
+        recharge: Int,
+        herd: Creature?,
+        conditions: GrowingConditions?,
+    ): Goal? {
         val prior = animal.goal
         if (prior?.need == Need.Food && patches.getOrNull(patchCells[prior.cell])
                 ?.let { edible(it, animal.species, conditions != null) } == true
-        ) return prior
+        ) {
+            return prior
+        }
         val distance = island.terrainDistance(animal.cell)
         val home = checkNotNull(animal.wildlife).home
         val patch = patches.asSequence().filter { edible(it, animal.species, conditions != null) }
-            .minWithOrNull(compareBy<ForagePatch> {
-                val steps = distance[it.id]
-                val habitat = when (animal.species) {
-                    Species.Rabbit -> {
-                        val sheltered = it.cell in cover || island.navigation.adjacent(it.cell).any(cover::contains)
-                        (if (sheltered) 16 else 0) + if (it.kind == ForageKind.Meadow) 23 else 0
+            .minWithOrNull(
+                compareBy<ForagePatch> {
+                    val steps = distance[it.id]
+                    val habitat = when (animal.species) {
+                        Species.Rabbit -> {
+                            val sheltered = it.cell in cover || island.navigation.adjacent(it.cell).any(cover::contains)
+                            (if (sheltered) 16 else 0) + if (it.kind == ForageKind.Meadow) 23 else 0
+                        }
+
+                        Species.Deer -> (if (it.kind == ForageKind.Browse) 24 else 0) -
+                            spacing(it.cell, herd?.cell ?: home).coerceAtMost(16) * 2
+
+                        Species.Fox, Species.Wolf -> -spacing(it.cell, home).coerceAtMost(20) * 2
                     }
-                    Species.Deer -> (if (it.kind == ForageKind.Browse) 24 else 0) -
-                        spacing(it.cell, herd?.cell ?: home).coerceAtMost(16) * 2
-                    Species.Fox, Species.Wolf -> -spacing(it.cell, home).coerceAtMost(20) * 2
-                }
-                steps * 6 - habitat - it.availableBrowse(conditions != null) / 9 - (conditions?.moisture(it.cell) ?: terrain.soilMoisture(it.cell, recharge)) / 5
-            }.thenBy { it.id })
+                    steps * 6 - habitat - it.availableBrowse(conditions != null) / 9 -
+                        (conditions?.moisture(it.cell) ?: terrain.soilMoisture(it.cell, recharge)) / 5
+                }.thenBy { it.id },
+            )
         return patch?.let { Goal(Need.Food, it.cell) }
     }
 
-    private fun edible(patch: ForagePatch, species: Species, protectRoots: Boolean) = patch.availableBrowse(protectRoots) >= when (species) {
-        Species.Fox, Species.Wolf -> 14
-        else -> 5
-    } && when (species) {
-        Species.Rabbit -> patch.kind == ForageKind.Meadow || patch.availableBrowse(protectRoots) >= 22
-        Species.Fox, Species.Wolf -> patch.kind == ForageKind.Browse
-        Species.Deer -> true
-    }
+    private fun edible(patch: ForagePatch, species: Species, protectRoots: Boolean) =
+        patch.availableBrowse(protectRoots) >= when (species) {
+            Species.Fox, Species.Wolf -> 14
+            else -> 5
+        } && when (species) {
+            Species.Rabbit -> patch.kind == ForageKind.Meadow || patch.availableBrowse(protectRoots) >= 22
+            Species.Fox, Species.Wolf -> patch.kind == ForageKind.Browse
+            Species.Deer -> true
+        }
 
     private fun eat(animal: Creature, tick: Long, patches: MutableList<ForagePatch>, protectRoots: Boolean): Creature {
         val index = patchCells[animal.cell]
         val patch = patches.getOrNull(index)
-        if (patch == null || !edible(patch, animal.species, protectRoots)) return animal.copy(action = CreatureAction.Idle)
-        if (tick % (if (animal.species == Species.Fox) 5L else 4L) != 0L) return animal.copy(action = CreatureAction.Eating)
+        if (patch == null ||
+            !edible(patch, animal.species, protectRoots)
+        ) {
+            return animal.copy(action = CreatureAction.Idle)
+        }
+        if (tick % (if (animal.species == Species.Fox) 5L else 4L) != 0L) {
+            return animal.copy(action = CreatureAction.Eating)
+        }
         val eaten = minOf(patch.availableBrowse(protectRoots), if (animal.species == Species.Fox) 5 else 10)
         val nutrition = when (animal.species) {
             Species.Rabbit -> if (patch.kind == ForageKind.Meadow) 4 else 3
@@ -480,7 +643,7 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
             Species.Fox, Species.Wolf -> 4
         }
         patches[index] = patch.copy(biomass = patch.biomass - eaten)
-        return animal.copy(food = minOf(MaxReserve, animal.food + eaten * nutrition), action = CreatureAction.Eating)
+        return animal.copy(food = minOf(MAX_RESERVE, animal.food + eaten * nutrition), action = CreatureAction.Eating)
     }
 
     private fun resolveHunts(animals: MutableList<Creature>, events: MutableList<WildlifeEvent>, tick: Long) {
@@ -493,18 +656,77 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
             if (prey.cell != fox.cell || prey.cell in cover || !caught.add(prey.id)) continue
             events.removeAll { it.id == prey.id }
             events.add(prey.event(tick, WildlifeMilestone.Caught))
-            animals[index] = fox.copy(food = (fox.food + 410).coerceAtMost(MaxReserve), action = CreatureAction.Eating,
-                goal = null, wildlife = life.copy(prey = null, huntUntil = later(tick, HuntRecovery)))
+            animals[index] = fox.copy(
+                food = (fox.food + 410).coerceAtMost(MAX_RESERVE),
+                action = CreatureAction.Eating,
+                goal = null,
+                wildlife = life.copy(prey = null, huntUntil = later(tick, HUNT_RECOVERY)),
+            )
         }
         if (caught.isNotEmpty()) animals.removeAll { it.id in caught }
         val livingRabbits = animals.filter { it.species == Species.Rabbit }.mapTo(mutableSetOf()) { it.id }
         for ((index, fox) in animals.withIndex()) {
             val life = checkNotNull(fox.wildlife)
             if (life.prey != null && life.prey !in livingRabbits) {
-                animals[index] = fox.copy(action = CreatureAction.Idle, goal = null,
-                    wildlife = life.copy(prey = null, huntUntil = later(tick, HuntRecovery)))
+                animals[index] = fox.copy(
+                    action = CreatureAction.Idle,
+                    goal = null,
+                    wildlife = life.copy(prey = null, huntUntil = later(tick, HUNT_RECOVERY)),
+                )
             }
         }
+    }
+
+    /**
+     * Rules v10: deer calve in the wet season on their quiet pasture. Driven from it, the scattered herd raises at most
+     * one calf late in the rains, and not in two seasons running.
+     */
+    private fun deerMayCalve(turn: RangeTurn, tick: Long, displaced: Boolean): Boolean {
+        if (seasonAt(tick) != Season.Wet) return false
+        if (!displaced) return true
+        val passage = turn.habitat.herd
+        val recentCalf = turn.habitat.log.any {
+            it.kind == RangeEventKind.CalfBorn && it.tick >= passage.departedAt - 2 * DAY_LENGTH
+        }
+        return tick - passage.departedAt >= DAY_LENGTH / 2 && !recentCalf
+    }
+
+    /** A sheltered den close by with enough forage around it, or null when there is none. */
+    private fun denFor(
+        distances: IntArray,
+        patches: List<ForagePatch>,
+        species: Species,
+        protectRoots: Boolean,
+    ): GridCell? {
+        val shelter = island.nearest(distances, shelters) ?: return null
+        if (distances[grid.cellId(shelter)] !in 0..10) return null
+        if (forageNear(distances, patches, species, protectRoots) < 100) return null
+        return shelter
+    }
+
+    /** The edible forage a parent can reach from its den. */
+    private fun forageNear(
+        distances: IntArray,
+        patches: List<ForagePatch>,
+        species: Species,
+        protectRoots: Boolean,
+    ): Int {
+        val forageRadius = if (species == Species.Fox) 17 else 11
+        return patches.sumOf {
+            if (distances[it.id] in 0..forageRadius &&
+                edible(it, species, protectRoots)
+            ) {
+                it.availableBrowse(protectRoots)
+            } else {
+                0
+            }
+        }
+    }
+
+    private fun pairRange(species: Species) = when (species) {
+        Species.Rabbit -> 21
+        Species.Deer -> 15
+        Species.Fox, Species.Wolf -> 38
     }
 
     private fun breed(
@@ -526,41 +748,53 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
         // Rules v10: deer calve in the wet season on their quiet pasture. Driven from it, the scattered herd raises at
         // most one calf late in the rains, and not in two seasons running.
         val displaced = turn != null && species == Species.Deer && !turn.quietPasture
-        if (turn != null && species == Species.Deer) {
-            if (seasonAt(tick) != Season.Wet) return false
-            val passage = turn.habitat.herd
-            if (displaced && (tick - passage.departedAt < DayLength / 2 ||
-                    turn.habitat.log.any { it.kind == RangeEventKind.CalfBorn && it.tick >= passage.departedAt - 2 * DayLength })
-            ) return false
-        }
+        if (turn != null && species == Species.Deer && !deerMayCalve(turn, tick, displaced)) return false
         for (firstIndex in adults) {
             val first = animals[firstIndex]
             if (turn != null && species == Species.Deer && !displaced && !turn.ranges.calving(first.cell)) continue
             val distances = island.terrainDistance(first.cell)
-            val shelter = island.nearest(distances, shelters) ?: continue
-            if (distances[grid.cellId(shelter)] !in 0..10) continue
-            val forageRadius = if (species == Species.Fox) 17 else 11
-            val forage = patches.sumOf { if (distances[it.id] in 0..forageRadius && edible(it, species, protectRoots)) it.availableBrowse(protectRoots) else 0 }
-            if (forage < 100) continue
-            val pairRange = when (species) {
-                Species.Rabbit -> 21
-                Species.Deer -> 15
-                Species.Fox, Species.Wolf -> 38
-            }
-            val secondIndex = adults.firstOrNull { it > firstIndex && distances[grid.cellId(animals[it].cell)] in 0..pairRange }
-                ?: continue
+            val shelter = denFor(distances, patches, species, protectRoots) ?: continue
+            val pairRange = pairRange(species)
+            val secondIndex =
+                adults.firstOrNull { it > firstIndex && distances[grid.cellId(animals[it].cell)] in 0..pairRange }
+                    ?: continue
             val nursery = (listOf(shelter) + island.navigation.adjacent(shelter)).firstOrNull { it !in occupied }
                 ?: continue
-            for (index in listOf(firstIndex, secondIndex)) {
-                val parent = animals[index]
-                animals[index] = parent.copy(food = parent.food - 80, energy = parent.energy - 65,
-                    breedAfter = later(tick, if (species == Species.Rabbit) 530 else 900))
-            }
-            animals.add(Creature(id, species, nursery, food = 790, water = 800, energy = 790,
-                matureAt = later(tick, species.maturityTicks()), wildlife = WildlifeLife(tick, nursery)))
+            raiseYoung(animals, firstIndex, secondIndex, nursery, species, tick, id)
             return true
         }
         return false
+    }
+
+    /** Both parents spend reserves and wait before breeding again; their young is born at the [nursery]. */
+    private fun raiseYoung(
+        animals: MutableList<Creature>,
+        firstIndex: Int,
+        secondIndex: Int,
+        nursery: GridCell,
+        species: Species,
+        tick: Long,
+        id: Long,
+    ) {
+        for (index in listOf(firstIndex, secondIndex)) {
+            val parent = animals[index]
+            animals[index] = parent.copy(
+                food = parent.food - 80,
+                energy = parent.energy - 65,
+                breedAfter = later(tick, if (species == Species.Rabbit) 530 else 900),
+            )
+        }
+        val young = Creature(
+            id,
+            species,
+            nursery,
+            food = 790,
+            water = 800,
+            energy = 790,
+            matureAt = later(tick, species.maturityTicks()),
+            wildlife = WildlifeLife(tick, nursery),
+        )
+        animals.add(young)
     }
 
     private fun readyToBreed(animal: Creature, tick: Long): Boolean {
@@ -577,12 +811,11 @@ internal class Wildlife(private val island: IslandEcology, private val rulesVers
     private data class ReserveThresholds(val food: Int, val water: Int, val energy: Int)
 
     private fun Creature.event(tick: Long, kind: WildlifeMilestone) = WildlifeEvent(tick, id, species, kind, cell)
-
 }
 
-internal const val SurvivalTicks = 100
-private const val FireAlarm = 3
-internal const val HuntRecovery = 360L
+internal const val SURVIVAL_TICKS = 100
+private const val FIRE_ALARM = 3
+internal const val HUNT_RECOVERY = 360L
 
 private fun spacing(a: GridCell, b: GridCell) = abs(a.x - b.x) + abs(a.z - b.z)
 

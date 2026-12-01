@@ -29,9 +29,13 @@ sealed interface HistoryEntry {
         override val tick get() = event.tick
         override val category get() = when (event.kind) {
             WorldEventKind.AnimalsFled -> HistoryCategory.Wildlife
+
             WorldEventKind.HomeBurned, WorldEventKind.HouseholdLeft, WorldEventKind.HouseholdSheltered,
-            WorldEventKind.HomeRebuilt, WorldEventKind.PlanChosen -> HistoryCategory.Village
+            WorldEventKind.HomeRebuilt, WorldEventKind.PlanChosen,
+            -> HistoryCategory.Village
+
             WorldEventKind.KeeperAct -> HistoryCategory.Keeper
+
             else -> HistoryCategory.Land
         }
     }
@@ -41,7 +45,8 @@ sealed interface HistoryEntry {
         override val category get() = HistoryCategory.Village
     }
 
-    data class Settlement(override val branchId: Int, val event: SettlementEvent, val world: SettlementWorld) : HistoryEntry {
+    data class Settlement(override val branchId: Int, val event: SettlementEvent, val world: SettlementWorld) :
+        HistoryEntry {
         override val tick get() = event.tick
         override val category get() = HistoryCategory.Village
     }
@@ -63,7 +68,11 @@ sealed interface HistoryEntry {
 
     data class Moment(override val branchId: Int, val moment: HistoryMoment) : HistoryEntry {
         override val tick get() = moment.tick
-        override val category get() = if (moment.kind == HistoryMoment.Kind.Petition) HistoryCategory.Village else HistoryCategory.Land
+        override val category get() = if (moment.kind == HistoryMoment.Kind.Petition) {
+            HistoryCategory.Village
+        } else {
+            HistoryCategory.Land
+        }
     }
 }
 
@@ -121,8 +130,12 @@ class HistoryBrowser(private val segments: List<HistorySegment>) {
             Triple(entry.tick, kind, entry.event.subject) !in worldKinds
         }.forEach(::add)
         settlements.flatMap { state -> state.events.map { HistoryEntry.Settlement(branch, it, state) } }
-            .filter { segment.owns(it.tick) && (it.event.kind != SettlementEventKind.Founded ||
-                (it.tick to it.event.siteId) !in villageFoundings) }
+            .filter {
+                segment.owns(it.tick) && (
+                    it.event.kind != SettlementEventKind.Founded ||
+                        (it.tick to it.event.siteId) !in villageFoundings
+                    )
+            }
             .distinctBy { it.event }.forEach(::add)
         segment.states.flatMap { it.wildlife?.events.orEmpty() }.filter { segment.owns(it.tick) }
             .distinct().mapTo(this) { HistoryEntry.Wildlife(branch, it) }
@@ -132,6 +145,8 @@ class HistoryBrowser(private val segments: List<HistorySegment>) {
         segment.states.mapNotNull { it.shaping?.warningAt }.filter(segment::owns).distinct()
             .filterNot { tick -> world.any { it.tick == tick && it.kind == WorldEventKind.DryStorm } }
             .mapTo(this) { HistoryEntry.Moment(branch, HistoryMoment(it, HistoryMoment.Kind.Warning)) }
-        if (segment.parentId != null) add(HistoryEntry.Moment(branch, HistoryMoment(segment.start, HistoryMoment.Kind.Fork)))
+        if (segment.parentId != null) {
+            add(HistoryEntry.Moment(branch, HistoryMoment(segment.start, HistoryMoment.Kind.Fork)))
+        }
     }
 }

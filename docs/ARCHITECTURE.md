@@ -56,7 +56,7 @@ Kool draws the world on Desktop (Vulkan), Android (GLES) and the web (WebGL 2). 
 
 `DesktopDiorama` (Vulkan into Compose), `AndroidDiorama` (GLES), `WebDiorama` (WebGL 2 beneath a transparent Compose canvas) and `IosDiorama` (RealityKit in a `UIKitView` beneath Compose) each implement `WorldViewport`. The Kool meshes are built from the shared geometry with the exact vertex data they had before. On iOS, `iosApp/iosApp/World/RealityWorldStage.swift` turns the Kotlin data into RealityKit entities, and `WorldShaders.metal` ports the Kool shaders: lighting, haze, sea, rivers, wind, fire. The shaders convert sRGB to Display P3 and flatten RealityKit's tone curve (iOS 27), so the island matches the other platforms.
 
-`:iosKit` builds the `Shared` framework that the Xcode project links. It holds `MainViewController(stage:)` and the iOS adapters:
+`:iosKit` builds the `Shared` framework that the Xcode project links. It holds `mainViewController(stage:)` (`MainViewController.ios.kt`) and the iOS adapters:
 - `IosWorldSaveStore` keeps saves in Application Support in the shared layout.
 - `IosWorldSounds` plays the cues and the layered soundscape with `AVAudioPlayer` in the ambient audio category, so it mixes with the player's music and follows the silent switch.
 - `IosPhotos` adds photos to the photo library. It asks only for add-only access (`NSPhotoLibraryAddUsageDescription`) and offers the share sheet afterwards.

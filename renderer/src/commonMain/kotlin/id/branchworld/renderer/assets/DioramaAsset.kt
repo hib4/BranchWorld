@@ -8,6 +8,7 @@ internal enum class DioramaAsset(val file: String) {
     Bunny("animal-bunny.glb"),
     Deer("animal-deer.glb"),
     Fox("animal-fox.glb"),
+
     /** Rules v12: the Kenney Cube Pets dog, coated grey as a wolf. */
     Wolf("animal-wolf.glb"),
     ;
@@ -15,4 +16,4 @@ internal enum class DioramaAsset(val file: String) {
     val path: String get() = "diorama/$file"
 }
 
-internal val CreatureClips = listOf("idle", "walk", "run", "eat")
+internal val CREATURE_CLIPS = listOf("idle", "walk", "run", "eat")

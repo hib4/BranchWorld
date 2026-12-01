@@ -48,9 +48,9 @@ internal fun Modifier.pointerCameraInput(controller: PreviewController): Modifie
         true
     }.focusable().onPointerEvent(PointerEventType.Scroll) { event ->
         focus.requestFocus()
-        val delta = event.changes.first().scrollDelta.y / ScrollNotch
+        val delta = event.changes.first().scrollDelta.y / SCROLL_NOTCH
         controller.zoom(exp(-0.12f * delta))
-        event.changes.forEach { it.consume() }
+        for (change in event.changes) change.consume()
     }.onPointerEvent(PointerEventType.Press) { event ->
         if (touch.handle(event, size.width, size.height, density)) return@onPointerEvent
         if (event.buttons.isPrimaryPressed || event.buttons.isSecondaryPressed) {
@@ -62,14 +62,27 @@ internal fun Modifier.pointerCameraInput(controller: PreviewController): Modifie
     }.onPointerEvent(PointerEventType.Move) { event ->
         if (touch.handle(event, size.width, size.height, density)) return@onPointerEvent
         val change = event.changes.first()
-        if (drag.move(change.position, minOf(size.width, size.height))) change.consume()
-        else if (!event.buttons.isPrimaryPressed && !event.buttons.isSecondaryPressed) {
-            controller.hover(change.position.x, change.position.y, size.width.toFloat(), size.height.toFloat(), MousePickRadius * density)
+        if (drag.move(change.position, minOf(size.width, size.height))) {
+            change.consume()
+        } else if (!event.buttons.isPrimaryPressed && !event.buttons.isSecondaryPressed) {
+            controller.hover(
+                change.position.x,
+                change.position.y,
+                size.width.toFloat(),
+                size.height.toFloat(),
+                MOUSE_PICK_RADIUS * density,
+            )
         }
     }.onPointerEvent(PointerEventType.Enter) { event ->
         if (event.isTouch) return@onPointerEvent
         val change = event.changes.first()
-        controller.hover(change.position.x, change.position.y, size.width.toFloat(), size.height.toFloat(), MousePickRadius * density)
+        controller.hover(
+            change.position.x,
+            change.position.y,
+            size.width.toFloat(),
+            size.height.toFloat(),
+            MOUSE_PICK_RADIUS * density,
+        )
     }.onPointerEvent(PointerEventType.Exit) {
         controller.hover(null, null, size.width.toFloat(), size.height.toFloat(), 0f)
     }.onPointerEvent(PointerEventType.Release) { event ->
@@ -78,7 +91,13 @@ internal fun Modifier.pointerCameraInput(controller: PreviewController): Modifie
         if (drag.move(change.position, minOf(size.width, size.height))) change.consume()
         // A press and release that barely moved is a click on the world, not a turn of the camera.
         if (drag.stop() && !drag.panning) {
-            controller.tap(change.position.x, change.position.y, size.width.toFloat(), size.height.toFloat(), MousePickRadius * density)
+            controller.tap(
+                change.position.x,
+                change.position.y,
+                size.width.toFloat(),
+                size.height.toFloat(),
+                MOUSE_PICK_RADIUS * density,
+            )
         }
     }
 }
@@ -105,7 +124,7 @@ private class ViewportDrag(private val controller: PreviewController) {
         val start = previous ?: return false
         if (start == position) return false
         // Small wobbles during a click neither turn the camera nor stop it counting as a click.
-        if (!dragging && (position - checkNotNull(origin)).getDistance() < ClickSlop) return true
+        if (!dragging && (position - checkNotNull(origin)).getDistance() < CLICK_SLOP) return true
         dragging = true
         previous = position
         val delta = (position - start) / side.coerceAtLeast(1).toFloat()
@@ -124,7 +143,7 @@ private class ViewportDrag(private val controller: PreviewController) {
 }
 
 /** One wheel notch in the platform's scroll units: lines on Desktop, CSS pixels in the browser. */
-internal expect val ScrollNotch: Float
+internal expect val SCROLL_NOTCH: Float
 
 private val PointerEvent.isTouch get() = changes.any { it.type == PointerType.Touch }
 
@@ -138,18 +157,26 @@ private class TouchCamera(controller: PreviewController) {
         val down = event.changes.filter { it.pressed }.map { Finger(it.position.x, it.position.y) }
         when (event.type) {
             PointerEventType.Press -> tracker.press(down, event.changes.firstOrNull { it.pressed }?.uptimeMillis ?: 0L)
-            PointerEventType.Move -> tracker.move(down, width, height, TouchSlop * density)
+
+            PointerEventType.Move -> tracker.move(down, width, height, TOUCH_SLOP * density)
+
             PointerEventType.Release -> {
                 val lifted = event.changes.firstOrNull { !it.pressed && it.previousPressed }
-                tracker.release(lifted?.let { Finger(it.position.x, it.position.y) }, down, lifted?.uptimeMillis ?: 0L,
-                    width, height, TouchGestureTracker.PickRadius * density)
+                tracker.release(
+                    lifted?.let { Finger(it.position.x, it.position.y) },
+                    down,
+                    lifted?.uptimeMillis ?: 0L,
+                    width,
+                    height,
+                    TouchGestureTracker.PICK_RADIUS * density,
+                )
             }
         }
-        event.changes.forEach { it.consume() }
+        for (change in event.changes) change.consume()
         return true
     }
 }
 
-private const val ClickSlop = 4f
-private const val TouchSlop = 8f
-private const val MousePickRadius = 16f
+private const val CLICK_SLOP = 4f
+private const val TOUCH_SLOP = 8f
+private const val MOUSE_PICK_RADIUS = 16f

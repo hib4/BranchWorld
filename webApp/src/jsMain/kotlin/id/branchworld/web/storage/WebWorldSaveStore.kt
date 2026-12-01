@@ -38,7 +38,7 @@ internal class IndexedDbStorage : BlobStorage {
         }
         val db = open()
         val done = CompletableDeferred<dynamic>()
-        val request = db.transaction(StoreName, "readonly").objectStore(StoreName).get(key)
+        val request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(key)
         request.onsuccess = { done.complete(request.result) }
         request.onerror = { done.completeExceptionally(SaveStorageUnavailable(request.error?.message as? String)) }
         val value = done.await() ?: return null
@@ -63,8 +63,8 @@ internal class IndexedDbStorage : BlobStorage {
     private suspend fun commit(key: String, bytes: ByteArray, replace: Boolean): Boolean {
         val db = open()
         val done = CompletableDeferred<Boolean>()
-        val transaction = db.transaction(StoreName, "readwrite")
-        val records = transaction.objectStore(StoreName)
+        val transaction = db.transaction(STORE_NAME, "readwrite")
+        val records = transaction.objectStore(STORE_NAME)
         // ByteArray is an Int8Array on Kotlin/JS; store a copy that the caller can no longer change.
         val value = bytes.copyOf().unsafeCast<Int8Array>()
         val request = if (replace) records.put(value, key) else records.add(value, key)
@@ -86,7 +86,7 @@ internal class IndexedDbStorage : BlobStorage {
     @OptIn(ExperimentalEncodingApi::class)
     private fun journal(key: String, bytes: ByteArray): String? = try {
         val token = "${Date.now().toLong()}-${(Random.nextDouble() * 1e9).toLong()}"
-        window.localStorage.setItem(JournalPrefix + key, token + TokenSeparator + Base64.encode(bytes))
+        window.localStorage.setItem(JOURNAL_PREFIX + key, token + TOKEN_SEPARATOR + Base64.encode(bytes))
         token
     } catch (_: Throwable) {
         // A full or blocked localStorage only loses the unload guarantee; IndexedDB still saves.
@@ -95,7 +95,7 @@ internal class IndexedDbStorage : BlobStorage {
 
     @OptIn(ExperimentalEncodingApi::class)
     private fun journaled(key: String): ByteArray? = try {
-        window.localStorage.getItem(JournalPrefix + key)?.substringAfter(TokenSeparator)?.let(Base64::decode)
+        window.localStorage.getItem(JOURNAL_PREFIX + key)?.substringAfter(TOKEN_SEPARATOR)?.let(Base64::decode)
     } catch (_: Throwable) {
         null
     }
@@ -103,44 +103,50 @@ internal class IndexedDbStorage : BlobStorage {
     /** Clears the pending copy unless a newer write has replaced it in the meantime. */
     private fun clearJournal(key: String, token: String) {
         try {
-            val entry = window.localStorage.getItem(JournalPrefix + key) ?: return
-            if (entry.substringBefore(TokenSeparator) == token) window.localStorage.removeItem(JournalPrefix + key)
+            val entry = window.localStorage.getItem(JOURNAL_PREFIX + key) ?: return
+            if (entry.substringBefore(TOKEN_SEPARATOR) == token) window.localStorage.removeItem(JOURNAL_PREFIX + key)
         } catch (_: Throwable) {
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // IndexedDB throws any JavaScript error; the cause is kept.
     private suspend fun open(): dynamic = opening.withLock {
         val existing = database
         if (existing != null) return@withLock existing
         val factory = window.asDynamic().indexedDB ?: throw SaveStorageUnavailable("IndexedDB is not available")
         val done = CompletableDeferred<dynamic>()
         val request = try {
-            factory.open(DatabaseName, DatabaseVersion)
+            factory.open(DATABASE_NAME, DATABASE_VERSION)
         } catch (error: Throwable) {
-            throw SaveStorageUnavailable(error.message)
+            throw SaveStorageUnavailable(error.message, error)
         }
         request.onupgradeneeded = {
             val db = request.result
-            if (!(db.objectStoreNames.contains(StoreName) as Boolean)) db.createObjectStore(StoreName)
+            if (!(db.objectStoreNames.contains(STORE_NAME) as Boolean)) db.createObjectStore(STORE_NAME)
         }
         request.onsuccess = { done.complete(request.result) }
         request.onerror = { done.completeExceptionally(SaveStorageUnavailable(request.error?.message as? String)) }
-        request.onblocked = { done.completeExceptionally(SaveStorageUnavailable("Another BranchWorld tab is upgrading saves")) }
+        request.onblocked =
+            { done.completeExceptionally(SaveStorageUnavailable("Another BranchWorld tab is upgrading saves")) }
         val db = done.await()
         // Another tab with a newer schema asks us to step aside; reopen on the next access.
-        db.onversionchange = { db.close(); database = null }
+        db.onversionchange = {
+            db.close()
+            database = null
+        }
         database = db
         db
     }
 
     private companion object {
-        const val DatabaseName = "branchworld"
-        const val DatabaseVersion = 1
-        const val StoreName = "files"
-        const val JournalPrefix = "branchworld-pending:"
-        const val TokenSeparator = '|'
+        const val DATABASE_NAME = "branchworld"
+        const val DATABASE_VERSION = 1
+        const val STORE_NAME = "files"
+        const val JOURNAL_PREFIX = "branchworld-pending:"
+        const val TOKEN_SEPARATOR = '|'
     }
 }
 
 /** The browser refused storage (private browsing, quota, or a blocked upgrade). */
-internal class SaveStorageUnavailable(message: String?) : Exception(message ?: "Browser storage is unavailable")
+internal class SaveStorageUnavailable(message: String?, cause: Throwable? = null) :
+    Exception(message ?: "Browser storage is unavailable", cause)

@@ -38,12 +38,19 @@ internal object IosPhotos : PhotoSaver {
         val data = png.toNSData()
         val saved = suspendCancellableCoroutine { continuation ->
             PHPhotoLibrary.sharedPhotoLibrary().performChanges({
-                val options = PHAssetResourceCreationOptions().apply { originalFilename = photo.fileName(NSUUID().UUIDString) }
-                PHAssetCreationRequest.creationRequestForAsset().addResourceWithType(PHAssetResourceTypePhoto, data, options)
+                val options = PHAssetResourceCreationOptions().apply {
+                    originalFilename =
+                        photo.fileName(NSUUID().UUIDString)
+                }
+                PHAssetCreationRequest.creationRequestForAsset().addResourceWithType(
+                    PHAssetResourceTypePhoto,
+                    data,
+                    options,
+                )
             }) { success, _ -> continuation.resume(success) }
         }
         // The share action runs from the interface, on the main thread.
-        return if (saved) PhotoResult.Saved(Library) { share(data) } else PhotoResult.CouldNotSave
+        return if (saved) PhotoResult.Saved(LIBRARY) { share(data) } else PhotoResult.CouldNotSave
     }
 
     private suspend fun allowed(): Boolean = suspendCancellableCoroutine { continuation ->
@@ -73,7 +80,7 @@ internal object IosPhotos : PhotoSaver {
     }
 
     /** Where the photo went, as the player knows it. */
-    private const val Library = "your photo library"
+    private const val LIBRARY = "your photo library"
 }
 
 private fun ByteArray.toNSData(): NSData = usePinned { NSData.dataWithBytes(it.addressOf(0), size.toULong()) }

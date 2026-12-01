@@ -2,7 +2,7 @@ package id.branchworld.simulation.save
 
 import id.branchworld.simulation.command.WorldCommand
 import id.branchworld.simulation.command.commandOrder
-import id.branchworld.simulation.core.EnvironmentalRulesVersion
+import id.branchworld.simulation.core.ENVIRONMENTAL_RULES_VERSION
 import id.branchworld.simulation.core.canonicalHash
 import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.ecology.canonicalHash
@@ -25,9 +25,9 @@ internal data class RestoredWorld(val terrain: TerrainMap, val engine: EcologyEn
 class IncompatibleSave : Exception()
 
 internal object WorldSaveCodec {
-    const val MaxBytes = 1_048_576
-    private const val SchemaVersion = 1
-    private const val WorldgenVersion = 1
+    const val MAX_BYTES = 1_048_576
+    private const val SCHEMA_VERSION = 1
+    private const val WORLDGEN_VERSION = 1
     private val json = Json { encodeDefaults = true }
 
     @Serializable
@@ -40,22 +40,28 @@ internal object WorldSaveCodec {
     )
 
     fun encode(checkpoint: WorldCheckpoint): ByteArray {
-        require(checkpoint.world.rulesVersion == EnvironmentalRulesVersion)
-        require(checkpoint.world.terrain.key.worldgenVersion == WorldgenVersion)
+        require(checkpoint.world.rulesVersion == ENVIRONMENTAL_RULES_VERSION)
+        require(checkpoint.world.terrain.key.worldgenVersion == WORLDGEN_VERSION)
         return json.encodeToString(
-            SaveEnvelope(SchemaVersion, EnvironmentalRulesVersion, WorldgenVersion, integrity(checkpoint), checkpoint),
-        ).encodeToByteArray().also { require(it.size <= MaxBytes) }
+            SaveEnvelope(
+                SCHEMA_VERSION,
+                ENVIRONMENTAL_RULES_VERSION,
+                WORLDGEN_VERSION,
+                integrity(checkpoint),
+                checkpoint,
+            ),
+        ).encodeToByteArray().also { require(it.size <= MAX_BYTES) }
     }
 
     fun restore(bytes: ByteArray): RestoredWorld {
-        require(bytes.size in 1..MaxBytes)
+        require(bytes.size in 1..MAX_BYTES)
         val element = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
         val header = element.jsonObject
         val schema = requireNotNull(header["schemaVersion"]?.jsonPrimitive?.intOrNull)
-        if (schema != SchemaVersion) throw IncompatibleSave()
+        if (schema != SCHEMA_VERSION) throw IncompatibleSave()
         val rules = requireNotNull(header["rulesVersion"]?.jsonPrimitive?.intOrNull)
         val worldgen = requireNotNull(header["worldgenVersion"]?.jsonPrimitive?.intOrNull)
-        if (rules != EnvironmentalRulesVersion || worldgen != WorldgenVersion) throw IncompatibleSave()
+        if (rules != ENVIRONMENTAL_RULES_VERSION || worldgen != WORLDGEN_VERSION) throw IncompatibleSave()
         val (world, pending) = json.decodeFromJsonElement<SaveEnvelope>(element).let {
             require(it.integrity == integrity(it.checkpoint))
             it.checkpoint

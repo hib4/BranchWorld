@@ -2,9 +2,9 @@ package id.branchworld.simulation.runtime
 
 import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.engine.EcologyEngine
+import id.branchworld.simulation.legacy.WORLD_TICKS_PER_SECOND
 import id.branchworld.simulation.legacy.WorldEngine
 import id.branchworld.simulation.legacy.WorldState
-import id.branchworld.simulation.legacy.WorldTicksPerSecond
 import id.branchworld.simulation.projection.WorldRenderProjection
 import id.branchworld.simulation.projection.project
 import id.branchworld.simulation.projection.renderProjection
@@ -23,16 +23,13 @@ enum class WorldSpeed(val multiplier: Int, val ticksPerStep: Int = 1) {
     Normal(1),
     Double(2),
     Quadruple(4, 2),
-    Octuple(8, 4);
+    Octuple(8, 4),
+    ;
 
-    val tickInterval: Duration get() = 1.seconds * ticksPerStep / (WorldTicksPerSecond * multiplier)
+    val tickInterval: Duration get() = 1.seconds * ticksPerStep / (WORLD_TICKS_PER_SECOND * multiplier)
 }
 
-class WorldPlayback(
-    val playing: Boolean = false,
-    val speed: WorldSpeed = WorldSpeed.Normal,
-    val stopAt: Long? = null,
-)
+class WorldPlayback(val playing: Boolean = false, val speed: WorldSpeed = WorldSpeed.Normal, val stopAt: Long? = null)
 
 interface ClockSimulation<S> {
     val state: S
@@ -58,8 +55,11 @@ class WorldClock<S>(private val simulation: ClockSimulation<S>) {
 
     fun togglePlaying() {
         val current = settings.value
-        if (current.playing) pause()
-        else if (simulation.tick < Long.MAX_VALUE) settings.value = WorldPlayback(true, current.speed)
+        if (current.playing) {
+            pause()
+        } else if (simulation.tick < Long.MAX_VALUE) {
+            settings.value = WorldPlayback(true, current.speed)
+        }
     }
 
     fun pause() {
@@ -97,7 +97,9 @@ class WorldClock<S>(private val simulation: ClockSimulation<S>) {
                 // A rapid pause and resume still invalidates the wait that was already in flight.
                 if (!isActive() || settings.value !== playback) break
                 var stepped = 0
-                while (stepped < playback.speed.ticksPerStep && simulation.tick < Long.MAX_VALUE && simulation.tick != playback.stopAt) {
+                while (stepped < playback.speed.ticksPerStep && simulation.tick < Long.MAX_VALUE &&
+                    simulation.tick != playback.stopAt
+                ) {
                     simulation.advance()
                     stepped++
                     if (settings.value !== playback) break
@@ -117,8 +119,12 @@ internal fun legacyClock(seed: Long, terrain: TerrainMap? = null): WorldClock<Wo
         override val tick get() = state.tick
         override val seed get() = state.seed
         override fun canSteer(left: Boolean) = engine.steeringTarget(left) != null
-        override fun steer(left: Boolean) { engine.steeringTarget(left)?.let(engine::submitNext) }
-        override fun advance() { engine.advance() }
+        override fun steer(left: Boolean) {
+            engine.steeringTarget(left)?.let(engine::submitNext)
+        }
+        override fun advance() {
+            engine.advance()
+        }
         override fun project(previous: WorldRenderProjection?) = state.renderProjection(previous, terrain)
     })
 }

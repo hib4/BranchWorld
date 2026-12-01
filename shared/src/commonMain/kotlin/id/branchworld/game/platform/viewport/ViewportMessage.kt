@@ -16,12 +16,14 @@ enum class ViewportMessage { Starting, Loading, AssetsFailed, DisplayFailed, Reo
 
 /** The words for [message], from the game's string resources. */
 @Composable
-fun viewportText(message: ViewportMessage): String = stringResource(when (message) {
-    ViewportMessage.Starting -> Res.string.viewport_starting
-    ViewportMessage.Loading -> Res.string.viewport_loading
-    ViewportMessage.AssetsFailed -> Res.string.viewport_assets_failed
-    ViewportMessage.DisplayFailed -> Res.string.viewport_display_failed
-    ViewportMessage.ReopenApp -> Res.string.viewport_reopen_app
-    ViewportMessage.ReloadPage -> Res.string.viewport_reload_page
-    ViewportMessage.BrowserUnsupported -> Res.string.viewport_browser_unsupported
-})
+fun viewportText(message: ViewportMessage): String = stringResource(
+    when (message) {
+        ViewportMessage.Starting -> Res.string.viewport_starting
+        ViewportMessage.Loading -> Res.string.viewport_loading
+        ViewportMessage.AssetsFailed -> Res.string.viewport_assets_failed
+        ViewportMessage.DisplayFailed -> Res.string.viewport_display_failed
+        ViewportMessage.ReopenApp -> Res.string.viewport_reopen_app
+        ViewportMessage.ReloadPage -> Res.string.viewport_reload_page
+        ViewportMessage.BrowserUnsupported -> Res.string.viewport_browser_unsupported
+    },
+)

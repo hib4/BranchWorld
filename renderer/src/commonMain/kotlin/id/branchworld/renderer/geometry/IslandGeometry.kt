@@ -7,12 +7,12 @@ import kotlin.math.sqrt
 // The island's scale in scene units, shared by every renderer backend, picking and the camera.
 
 /** Terrain is meshed in square chunks of this many cells. */
-internal const val ChunkSize = 16
-internal const val CellSize = 0.16f
-internal const val SeaLevel = 0f
+internal const val CHUNK_SIZE = 16
+internal const val CELL_SIZE = 0.16f
+internal const val SEA_LEVEL = 0f
 
 /** Scene height of one terrain elevation step. */
-internal const val ElevationScale = 1f / 32f
+internal const val ELEVATION_SCALE = 1f / 32f
 
 /** A small value vector, kept apart from engine types so geometry, picking and the camera are plain Kotlin. */
 internal data class Point3(val x: Float, val y: Float, val z: Float) {
@@ -26,14 +26,14 @@ internal data class Point3(val x: Float, val y: Float, val z: Float) {
 
 /** The centre of a cell at its own height ([elevationTwice] is twice the cell's elevation). */
 internal fun cellPosition(x: Int, z: Int, elevationTwice: Int) =
-    Point3((x + 0.5f) * CellSize, elevationTwice * (ElevationScale / 2), (z + 0.5f) * CellSize)
+    Point3((x + 0.5f) * CELL_SIZE, elevationTwice * (ELEVATION_SCALE / 2), (z + 0.5f) * CELL_SIZE)
 
 /** The drawn ground height at a scene point: the same two triangles per cell the terrain mesh draws, on the [displayRelief]. */
 internal fun TerrainMap.heightAt(x: Float, z: Float): Float {
-    val cellX = floor(x / CellSize).toInt().coerceIn(grid.min, grid.max)
-    val cellZ = floor(z / CellSize).toInt().coerceIn(grid.min, grid.max)
-    val fx = (x / CellSize - cellX).coerceIn(0f, 1f)
-    val fz = (z / CellSize - cellZ).coerceIn(0f, 1f)
+    val cellX = floor(x / CELL_SIZE).toInt().coerceIn(grid.min, grid.max)
+    val cellZ = floor(z / CELL_SIZE).toInt().coerceIn(grid.min, grid.max)
+    val fx = (x / CELL_SIZE - cellX).coerceIn(0f, 1f)
+    val fz = (z / CELL_SIZE - cellZ).coerceIn(0f, 1f)
     val relief = displayRelief
     val a = relief.corner(cellX, cellZ)
     val b = relief.corner(cellX + 1, cellZ)
@@ -44,5 +44,5 @@ internal fun TerrainMap.heightAt(x: Float, z: Float): Float {
     } else {
         if (fx + fz <= 1f) a + (b - a) * fx + (c - a) * fz else d + (c - d) * (1f - fx) + (b - d) * (1f - fz)
     }
-    return diagonal * ElevationScale
+    return diagonal * ELEVATION_SCALE
 }

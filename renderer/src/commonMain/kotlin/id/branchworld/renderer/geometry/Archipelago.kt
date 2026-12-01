@@ -38,7 +38,7 @@ internal class Islet(
     private val sinYaw = sin(yaw)
 
     /** Past this distance from the centre the floor is open-water deep. */
-    val reach = max(radiusX, radiusZ) * (1.32f * (1f + Shelf))
+    val reach = max(radiusX, radiusZ) * (1.32f * (1f + SHELF))
 
     fun reaches(x0: Float, z0: Float, x1: Float, z1: Float) =
         x + reach > x0 && x - reach < x1 && z + reach > z0 && z - reach < z1
@@ -47,14 +47,14 @@ internal class Islet(
     fun height(px: Float, pz: Float): Float {
         val dx = px - x
         val dz = pz - z
-        if (dx * dx + dz * dz >= reach * reach) return TerrainMap.MinElevation.toFloat()
+        if (dx * dx + dz * dz >= reach * reach) return TerrainMap.MIN_ELEVATION.toFloat()
         val u = (dx * cosYaw + dz * sinYaw) / radiusX
         val v = (-dx * sinYaw + dz * cosYaw) / radiusZ
         val bearing = atan2(v, u)
         val wobble = 1f + 0.15f * sin(3f * bearing + phase[0]) + 0.08f * sin(5f * bearing + phase[1]) +
             0.05f * sin(9f * bearing + phase[2])
         val q = sqrt(u * u + v * v) / wobble
-        if (q >= 1f) return (TerrainMap.MinElevation * ((q - 1f) / Shelf).coerceAtMost(1f))
+        if (q >= 1f) return (TerrainMap.MIN_ELEVATION * ((q - 1f) / SHELF).coerceAtMost(1f))
         val rise = 1f - q * q
         val form = when (kind) {
             IsletKind.Wooded -> rise.pow(1.25f)
@@ -74,7 +74,9 @@ internal class Islet(
         if (low <= 0f || center < 2.2f) return Biome.Beach
         return when (kind) {
             IsletKind.Sandbar -> if (center < 3.5f) Biome.Beach else Biome.Meadow
+
             IsletKind.Rocky -> if (center > peak * 0.28f) Biome.RockyUpland else Biome.Beach
+
             IsletKind.Wooded -> {
                 val grove = sin(cellX * 0.41f + phase[5]) * cos(cellZ * 0.33f + phase[6]) + 0.35f
                 when {
@@ -88,7 +90,7 @@ internal class Islet(
 
     private companion object {
         /** The shelf below the shore spans this fraction of the islet's radius. */
-        const val Shelf = 0.6f
+        const val SHELF = 0.6f
     }
 }
 
@@ -96,7 +98,7 @@ internal class Islet(
 internal class Archipelago(val islets: List<Islet>) {
     /** The sea floor at a scene point outside the island's own grid, in terrain steps. */
     fun height(x: Float, z: Float): Float {
-        var best = TerrainMap.MinElevation.toFloat()
+        var best = TerrainMap.MIN_ELEVATION.toFloat()
         for (islet in islets) if (islet.reaches(x, z, x, z)) best = max(best, islet.height(x, z))
         return best
     }
@@ -110,18 +112,34 @@ internal class Archipelago(val islets: List<Islet>) {
         islets.flatMap { islet ->
             val relief = islet.relief()
             buildList {
-                for (cellZ in relief.z0 until relief.z1) for (cellX in relief.x0 until relief.x1) {
-                    if (relief.biome(cellX, cellZ) != Biome.PineForest) continue
-                    // Stands of pines, close but not touching, as on the island's own woods.
-                    val pattern = (cellX * 73 xor cellZ * 151) and 15
-                    if (pattern > 4 || (cellX * 3 + cellZ) % 3 != 0) continue
-                    val variant = PineVariants[((cellX * 37 xor cellZ * 53) and 15).let { if (it < 7) 0 else if (it < 12) 1 else 2 }]
-                    val px = (cellX + 0.5f) * CellSize
-                    val pz = (cellZ + 0.5f) * CellSize
-                    val variation = 0.82f + ((cellX * 17 + cellZ * 41) and 15) / 38f
-                    val scale = variant.height / variant.sourceHeight * variation
-                    add(PinePlacement(variant, next--, cellX, cellZ, px, relief.surfaceAt(px, pz) + 0.05f * scale, pz,
-                        ((cellX * 131 + cellZ * 71) and 359).toFloat(), scale))
+                for (cellZ in relief.z0..<relief.z1) {
+                    for (cellX in relief.x0..<relief.x1) {
+                        if (relief.biome(cellX, cellZ) != Biome.PineForest) continue
+                        // Stands of pines, close but not touching, as on the island's own woods.
+                        val pattern = (cellX * 73 xor cellZ * 151) and 15
+                        if (pattern > 4 || (cellX * 3 + cellZ) % 3 != 0) continue
+                        val variant = PINE_VARIANTS[
+                            ((cellX * 37 xor cellZ * 53) and 15).let {
+                                if (it < 7) {
+                                    0
+                                } else if (it < 12) {
+                                    1
+                                } else {
+                                    2
+                                }
+                            },
+                        ]
+                        val px = (cellX + 0.5f) * CELL_SIZE
+                        val pz = (cellZ + 0.5f) * CELL_SIZE
+                        val variation = 0.82f + ((cellX * 17 + cellZ * 41) and 15) / 38f
+                        val scale = variant.height / variant.sourceHeight * variation
+                        add(
+                            PinePlacement(
+                                variant, next--, cellX, cellZ, px, relief.surfaceAt(px, pz) + 0.05f * scale, pz,
+                                ((cellX * 131 + cellZ * 71) and 359).toFloat(), scale,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -130,28 +148,28 @@ internal class Archipelago(val islets: List<Islet>) {
 
 /** An islet sampled on the terrain's own cell lattice, so it is drawn with the island's facets and colours. */
 private class IsletRelief(private val islet: Islet) {
-    val x0 = floor((islet.x - islet.reach) / CellSize).toInt()
-    val z0 = floor((islet.z - islet.reach) / CellSize).toInt()
-    val x1 = ceil((islet.x + islet.reach) / CellSize).toInt()
-    val z1 = ceil((islet.z + islet.reach) / CellSize).toInt()
+    val x0 = floor((islet.x - islet.reach) / CELL_SIZE).toInt()
+    val z0 = floor((islet.z - islet.reach) / CELL_SIZE).toInt()
+    val x1 = ceil((islet.x + islet.reach) / CELL_SIZE).toInt()
+    val z1 = ceil((islet.z + islet.reach) / CELL_SIZE).toInt()
     private val across = x1 - x0 + 1
     private val corners = FloatArray(across * (z1 - z0 + 1)) { index ->
-        islet.height((x0 + index % across) * CellSize, (z0 + index / across) * CellSize)
+        islet.height((x0 + index % across) * CELL_SIZE, (z0 + index / across) * CELL_SIZE)
     }
 
     fun corner(x: Int, z: Int): Float = corners[(z - z0) * across + x - x0]
 
     fun biome(x: Int, z: Int): Biome? {
-        if (x !in x0 until x1 || z !in z0 until z1) return null
+        if (x !in x0..<x1 || z !in z0..<z1) return null
         return islet.biome(x, z, corner(x, z), corner(x + 1, z), corner(x, z + 1), corner(x + 1, z + 1))
     }
 
     /** The drawn ground height at a scene point: the same two triangles per cell the mesh draws. */
     fun surfaceAt(px: Float, pz: Float): Float {
-        val cellX = floor(px / CellSize).toInt().coerceIn(x0, x1 - 1)
-        val cellZ = floor(pz / CellSize).toInt().coerceIn(z0, z1 - 1)
-        val fx = (px / CellSize - cellX).coerceIn(0f, 1f)
-        val fz = (pz / CellSize - cellZ).coerceIn(0f, 1f)
+        val cellX = floor(px / CELL_SIZE).toInt().coerceIn(x0, x1 - 1)
+        val cellZ = floor(pz / CELL_SIZE).toInt().coerceIn(z0, z1 - 1)
+        val fx = (px / CELL_SIZE - cellX).coerceIn(0f, 1f)
+        val fz = (pz / CELL_SIZE - cellZ).coerceIn(0f, 1f)
         val a = corner(cellX, cellZ)
         val d = corner(cellX + 1, cellZ + 1)
         val height = if (fx <= fz) {
@@ -161,23 +179,31 @@ private class IsletRelief(private val islet: Islet) {
             val b = corner(cellX + 1, cellZ)
             a + (b - a) * fx + (d - b) * fz
         }
-        return height * ElevationScale
+        return height * ELEVATION_SCALE
     }
 
     fun paint(): SurfaceMesh? {
-        fun point(x: Int, z: Int) = Point3(x * CellSize, corner(x, z) * ElevationScale, z * CellSize)
+        fun point(x: Int, z: Int) = Point3(x * CELL_SIZE, corner(x, z) * ELEVATION_SCALE, z * CELL_SIZE)
         val faces = buildList {
-            for (z in z0 until z1) for (x in x0 until x1) {
-                val biome = biome(x, z) ?: continue
-                val a = point(x, z)
-                val b = point(x + 1, z)
-                val c = point(x, z + 1)
-                val d = point(x + 1, z + 1)
-                add(TerrainFacet(a, c, d, biome))
-                add(TerrainFacet(a, d, b, biome))
+            for (z in z0..<z1) {
+                for (x in x0..<x1) {
+                    val biome = biome(x, z) ?: continue
+                    val a = point(x, z)
+                    val b = point(x + 1, z)
+                    val c = point(x, z + 1)
+                    val d = point(x + 1, z + 1)
+                    add(TerrainFacet(a, c, d, biome))
+                    add(TerrainFacet(a, d, b, biome))
+                }
             }
         }
-        return if (faces.isEmpty()) null else paintLand(faces, null, { x, z -> corner(x.coerceIn(x0, x1), z.coerceIn(z0, z1)) }, ::biome)
+        return if (faces.isEmpty()) {
+            null
+        } else {
+            paintLand(faces, null, { x, z ->
+                corner(x.coerceIn(x0, x1), z.coerceIn(z0, z1))
+            }, ::biome)
+        }
     }
 }
 
@@ -205,13 +231,15 @@ private class SceneryRandom(seed: Long) {
  */
 internal fun archipelagoFor(key: TerrainKey, gridSize: Int): Archipelago {
     val random = SceneryRandom(key.seed * 31 + key.worldgenVersion)
-    val edge = gridSize / 2 * CellSize
-    val kinds = listOf(IsletKind.Wooded, IsletKind.Sandbar, IsletKind.Wooded, IsletKind.Rocky, IsletKind.Wooded,
-        IsletKind.Wooded, IsletKind.Sandbar, IsletKind.Wooded, IsletKind.Rocky, IsletKind.Wooded, IsletKind.Wooded)
+    val edge = gridSize / 2 * CELL_SIZE
+    val kinds = listOf(
+        IsletKind.Wooded, IsletKind.Sandbar, IsletKind.Wooded, IsletKind.Rocky, IsletKind.Wooded,
+        IsletKind.Wooded, IsletKind.Sandbar, IsletKind.Wooded, IsletKind.Rocky, IsletKind.Wooded, IsletKind.Wooded,
+    )
     val start = random.between(0f, 2f * PI.toFloat())
     val islets = mutableListOf<Islet>()
     for ((index, kind) in kinds.withIndex()) {
-        for (attempt in 0 until 8) {
+        for (attempt in 0..<8) {
             val bearing = start + index * 2f * PI.toFloat() / kinds.size + random.between(-0.32f, 0.32f)
             val (radius, peak) = when (kind) {
                 IsletKind.Wooded -> random.between(1.8f, 4.6f) to random.between(18f, 40f)
@@ -226,8 +254,16 @@ internal fun archipelagoFor(key: TerrainKey, gridSize: Int): Archipelago {
             // The near ring leaves open water off the island's own coast; larger islets stand farther out.
             val near = edge + 1.6f + radius * 1.6f
             val distance = near + random.between(0f, 13f) * (0.4f + radius / 7f)
-            val candidate = Islet(kind, cos(bearing) * distance, sin(bearing) * distance, radius, radius * stretch,
-                random.between(0f, PI.toFloat()), peak, phase)
+            val candidate = Islet(
+                kind,
+                cos(bearing) * distance,
+                sin(bearing) * distance,
+                radius,
+                radius * stretch,
+                random.between(0f, PI.toFloat()),
+                peak,
+                phase,
+            )
             // Keep every islet's shelf off the island's grid, and islets from crowding each other.
             val clear = maxOf(abs(candidate.x), abs(candidate.z)) - candidate.reach > edge + 0.6f
             val apart = islets.all { other ->

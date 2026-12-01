@@ -7,10 +7,10 @@ import id.branchworld.simulation.ecology.settlement.SettlementWorld
 import id.branchworld.simulation.terrain.LandmarkKind
 import kotlin.math.abs
 
-private const val MinimumRouteSteps = 24
-private const val PastureRadius = 6
-private const val CalvingRadius = 8
-internal const val DisturbanceRadius = 1
+private const val MINIMUM_ROUTE_STEPS = 24
+private const val PASTURE_RADIUS = 6
+private const val CALVING_RADIUS = 8
+internal const val DISTURBANCE_RADIUS = 1
 
 /**
  * Rules v10 seasonal ranges, rebuilt from terrain alone. The dry-season range is the drinking bank nearest the basin.
@@ -27,11 +27,22 @@ internal class SeasonalRanges(private val island: IslandEcology, springs: List<G
 
     val wet: GridCell = run {
         val fromDry = island.terrainDistance(dry)
+
         // The richest pasture a long walk from the dry-season water: lush in the rains, too far to graze in the dry.
-        fun richness(cell: GridCell) = patches.sumOf { if (spacing(it.cell, cell) <= PastureRadius) it.capacity else 0 }
+        fun richness(cell: GridCell) = patches.sumOf {
+            if (spacing(it.cell, cell) <= PASTURE_RADIUS) {
+                it.capacity
+            } else {
+                0
+            }
+        }
         patches.asSequence().map { it.cell }
-            .filter { fromDry[grid.cellId(it)] >= MinimumRouteSteps }
-            .maxWithOrNull(compareBy<GridCell> { richness(it) }.thenBy { fromDry[grid.cellId(it)] }.thenByDescending(grid::cellId))
+            .filter { fromDry[grid.cellId(it)] >= MINIMUM_ROUTE_STEPS }
+            .maxWithOrNull(
+                compareBy<GridCell> {
+                    richness(it)
+                }.thenBy { fromDry[grid.cellId(it)] }.thenByDescending(grid::cellId),
+            )
             ?: patches.maxWith(compareBy<ForagePatch> { fromDry[it.id] }.thenByDescending { it.id }).cell
     }
 
@@ -52,7 +63,7 @@ internal class SeasonalRanges(private val island: IslandEcology, springs: List<G
 
     fun onRoute(cell: GridCell) = grid.cellId(cell) in routeCells
 
-    fun calving(cell: GridCell) = spacing(cell, wet) <= CalvingRadius
+    fun calving(cell: GridCell) = spacing(cell, wet) <= CALVING_RADIUS
 
     fun arrived(cell: GridCell, bound: Int) = spacing(cell, anchor(bound)) <= 3
 
@@ -79,13 +90,18 @@ internal class SeasonalRanges(private val island: IslandEcology, springs: List<G
 /** Cells deer avoid: every village structure and site centre, with a one-cell margin. */
 internal fun SettlementWorld.disturbedCells(island: IslandEcology): Set<Int> {
     val village = village ?: return emptySet()
-    val sources = village.structures.map { it.cell } + sites.filter { village.active(it.id).isNotEmpty() }.map { it.center }
+    val sources =
+        village.structures.map { it.cell } + sites.filter { village.active(it.id).isNotEmpty() }.map { it.center }
     if (sources.isEmpty()) return emptySet()
     return buildSet {
-        for (source in sources) for (dz in -DisturbanceRadius..DisturbanceRadius) for (dx in -DisturbanceRadius..DisturbanceRadius) {
-            if (abs(dx) + abs(dz) > DisturbanceRadius) continue
-            val cell = GridCell(source.x + dx, source.z + dz)
-            if (island.navigation.contains(cell)) add(island.grid.cellId(cell))
+        for (source in sources) {
+            for (dz in -DISTURBANCE_RADIUS..DISTURBANCE_RADIUS) {
+                for (dx in -DISTURBANCE_RADIUS..DISTURBANCE_RADIUS) {
+                    if (abs(dx) + abs(dz) > DISTURBANCE_RADIUS) continue
+                    val cell = GridCell(source.x + dx, source.z + dz)
+                    if (island.navigation.contains(cell)) add(island.grid.cellId(cell))
+                }
+            }
         }
     }
 }

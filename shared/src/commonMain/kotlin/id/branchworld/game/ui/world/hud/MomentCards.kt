@@ -49,20 +49,25 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 
 /** The turns of a living world worth looking up for: the moments that change what happens next. */
-private val Notable = setOf(
+private val NOTABLE = setOf(
     WorldEventKind.PackFormed, WorldEventKind.FirstLitter, WorldEventKind.Escaped, WorldEventKind.Hunted,
-    WorldEventKind.Vanished, WorldEventKind.Boom, WorldEventKind.Crash, WorldEventKind.Starved, WorldEventKind.FireStarted,
+    WorldEventKind.Vanished, WorldEventKind.Boom, WorldEventKind.Crash, WorldEventKind.Starved,
+    WorldEventKind.FireStarted,
 )
 
 /** At high speed only the turns that reshape the world interrupt. */
-private val NotableWhenFast = setOf(
-    WorldEventKind.PackFormed, WorldEventKind.FirstLitter, WorldEventKind.Vanished, WorldEventKind.Boom,
-    WorldEventKind.Crash, WorldEventKind.FireStarted,
+private val NOTABLE_WHEN_FAST = setOf(
+    WorldEventKind.PackFormed,
+    WorldEventKind.FirstLitter,
+    WorldEventKind.Vanished,
+    WorldEventKind.Boom,
+    WorldEventKind.Crash,
+    WorldEventKind.FireStarted,
 )
 
 /** How long a moment stays on view, and the least time between two. */
-private const val ShownMillis = 7_000L
-private const val GapMillis = 5_000L
+private const val SHOWN_MILLIS = 7_000L
+private const val GAP_MILLIS = 5_000L
 
 /**
  * A small card for each notable moment the world itself produces, with Watch to look at where it happened. Only
@@ -90,33 +95,50 @@ internal fun MomentCard(
     LaunchedEffect(branchId) {
         while (true) {
             val next = snapshotFlow {
-                if (!showing) null
-                else current.lastOrNull { it.id > seen && it.kind in (if (hurried) NotableWhenFast else Notable) }
+                if (!showing) {
+                    null
+                } else {
+                    current.lastOrNull { it.id > seen && it.kind in (if (hurried) NOTABLE_WHEN_FAST else NOTABLE) }
+                }
             }.filterNotNull().first()
             seen = current.maxOf { it.id.toLong() }
             shown = next
             visible = true
-            withTimeoutOrNull(ShownMillis) { snapshotFlow { visible && showing }.first { !it } }
+            withTimeoutOrNull(SHOWN_MILLIS) { snapshotFlow { visible && showing }.first { !it } }
             visible = false
-            delay(GapMillis)
+            delay(GAP_MILLIS)
         }
     }
 
-    AnimatedVisibility(visible && shown != null, modifier, enter = fadeIn() + slideInVertically { -it / 2 },
-        exit = fadeOut() + slideOutVertically { -it / 2 }) {
+    AnimatedVisibility(
+        visible && shown != null,
+        modifier,
+        enter = fadeIn() + slideInVertically { -it / 2 },
+        exit = fadeOut() + slideOutVertically { -it / 2 },
+    ) {
         val event = shown ?: return@AnimatedVisibility
         Board(Modifier.widthIn(max = 420.dp), padding = 10.dp, gap = 6.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f, fill = false)
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                    Text(worldEventLabel(event.kind, event), style = MaterialTheme.typography.titleSmall, color = Wood.Walnut)
-                    Text(dayLabel(event.tick, null), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+                Column(
+                    Modifier.weight(1f, fill = false)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(
+                        worldEventLabel(event.kind, event),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Wood.WALNUT,
+                    )
+                    Text(
+                        dayLabel(event.tick, null),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Wood.WALNUT_SOFT,
+                    )
                 }
                 Block(stringResource(Res.string.moment_watch), {
                     onWatch(WorldCamera.Focus.WildlifeLocation(event.cell.project(terrain)))
                     visible = false
-                }, paint = Wood.Woad, size = BlockSize.Compact, icon = GameIcons.Eye)
-                PegButton(GameIcons.Close, stringResource(Res.string.moment_dismiss), { visible = false })
+                }, paint = Wood.WOAD, size = BlockSize.Compact, icon = GameIcons.EYE)
+                PegButton(GameIcons.CLOSE, stringResource(Res.string.moment_dismiss), { visible = false })
             }
         }
     }

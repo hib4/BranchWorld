@@ -1,14 +1,14 @@
 package id.branchworld.simulation.ecology
 
 import id.branchworld.simulation.command.PlaceCreature
-import id.branchworld.simulation.core.FireRulesVersion
+import id.branchworld.simulation.core.FIRE_RULES_VERSION
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.core.LifeRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.canonicalHash
-import id.branchworld.simulation.ecology.chapters.CrossingSeed
-import id.branchworld.simulation.ecology.chapters.EmberSeed
-import id.branchworld.simulation.ecology.chapters.FadingGroveSeed
+import id.branchworld.simulation.ecology.chapters.CROSSING_SEED
+import id.branchworld.simulation.ecology.chapters.EMBER_SEED
+import id.branchworld.simulation.ecology.chapters.FADING_GROVE_SEED
 import id.branchworld.simulation.ecology.chronicle.WorldEventKind
 import id.branchworld.simulation.ecology.life.Origin
 import id.branchworld.simulation.ecology.life.PlacementCheck
@@ -40,22 +40,27 @@ import kotlin.test.assertTrue
 
 /** Rules v12, the living sandbox: the player sets animals down and every consequence comes from the shared rules. */
 class LifeRulesTest {
-    private fun terrain(seed: Long) = IslandGenerator.generate(TerrainKey(seed, WatershedWorldgenVersion))
+    private fun terrain(seed: Long) = IslandGenerator.generate(TerrainKey(seed, WATERSHED_WORLDGEN_VERSION))
 
     /** Six rabbits on the meadow by the island's heart and three wolves out at the forest's distance. */
     private fun rabbitsAndWolves(engine: EcologyEngine, island: IslandEcology, wolves: Int = 3, rabbits: Int = 6) {
         val spawn = island.navigation.spawn
         val meadow = island.roamCells(Species.Rabbit).sortedBy { octile(it, spawn) }
-        val far = island.reachable.filter { octile(it, spawn) in 110..140 }.sortedBy { octile(it, spawn) * 1000 + cellId(it) }
-        meadow.filterIndexed { index, _ -> index % 5 == 0 }.take(rabbits).forEach { assertTrue(engine.place(Species.Rabbit, it)) }
+        val far = island.reachable.filter { octile(it, spawn) in 110..140 }.sortedBy {
+            octile(it, spawn) * 1000 +
+                cellId(it)
+        }
+        meadow.filterIndexed { index, _ ->
+            index % 5 == 0
+        }.take(rabbits).forEach { assertTrue(engine.place(Species.Rabbit, it)) }
         repeat(wolves) { assertTrue(engine.place(Species.Wolf, far[it * 3])) }
     }
 
     @Test
     fun emptyLandHasTerrainAndPlantsButNoAnimalsVillageOrStory() {
-        val timeline = Timeline.start(terrain(FadingGroveSeed), LifeRulesVersion)
+        val timeline = Timeline.start(terrain(FADING_GROVE_SEED), LIFE_RULES_VERSION)
         val state = timeline.state
-        assertEquals(LifeRulesVersion, state.rulesVersion)
+        assertEquals(LIFE_RULES_VERSION, state.rulesVersion)
         assertTrue(state.creatures.isEmpty())
         assertNull(state.settlements)
         assertNull(state.habitat)
@@ -68,21 +73,24 @@ class LifeRulesTest {
 
     @Test
     fun theWildStartBringsRabbitsDeerAndFoxesButLeavesWolvesToThePlayer() {
-        val timeline = Timeline.start(terrain(CrossingSeed), LifeRulesVersion, start = WorldStart.Wild)
-        val counts = PreLifeSpecies.associateWith { species -> timeline.state.creatures.count { it.species == species } }
+        val timeline = Timeline.start(terrain(CROSSING_SEED), LIFE_RULES_VERSION, start = WorldStart.Wild)
+        val counts = PRE_LIFE_SPECIES.associateWith { species ->
+            timeline.state.creatures.count { it.species == species }
+        }
         assertEquals(mapOf(Species.Rabbit to 8, Species.Deer to 4, Species.Fox to 2), counts)
         assertTrue(timeline.state.creatures.none { it.species == Species.Wolf })
         assertEquals(4, timeline.state.creatures.count { it.species == Species.Rabbit && it.life?.sex == Sex.Female })
         repeat(600) { timeline.advance() }
-        EcologyEngine(terrain(CrossingSeed), timeline.state).validateSavedState()
+        EcologyEngine(terrain(CROSSING_SEED), timeline.state).validateSavedState()
     }
 
     @Test
     fun placementNamesTheReasonItCannotHappen() {
-        val terrain = terrain(EmberSeed)
+        val terrain = terrain(EMBER_SEED)
         val island = IslandEcology(terrain)
-        val engine = EcologyEngine(terrain, rulesVersion = LifeRulesVersion, island = island)
-        val water = (TerrainGrid.Classic.min..TerrainGrid.Classic.min + TerrainGrid.Classic.size - 1).firstNotNullOf { x ->
+        val engine = EcologyEngine(terrain, rulesVersion = LIFE_RULES_VERSION, island = island)
+        val grid = TerrainGrid.CLASSIC
+        val water = (grid.min..<grid.min + grid.size).firstNotNullOf { x ->
             GridCell(x, 0).takeIf { terrain.cellAt(x, 0)?.biome == Biome.Water }
         }
         assertEquals(PlacementCheck.Water, engine.creatureCheck(Species.Rabbit, water))
@@ -102,9 +110,12 @@ class LifeRulesTest {
 
     @Test
     fun earlierRulesRefuseTheLivingHand() {
-        val terrain = terrain(EmberSeed)
-        val engine = EcologyEngine(terrain, rulesVersion = FireRulesVersion)
-        assertEquals(PlacementCheck.NotLiving, engine.creatureCheck(Species.Rabbit, IslandEcology(terrain).navigation.spawn))
+        val terrain = terrain(EMBER_SEED)
+        val engine = EcologyEngine(terrain, rulesVersion = FIRE_RULES_VERSION)
+        assertEquals(
+            PlacementCheck.NotLiving,
+            engine.creatureCheck(Species.Rabbit, IslandEcology(terrain).navigation.spawn),
+        )
         assertFalse(engine.place(Species.Rabbit, IslandEcology(terrain).navigation.spawn))
         assertFalse(engine.submit(PlaceCreature(1, 0, Species.Rabbit, IslandEcology(terrain).navigation.spawn)))
     }
@@ -115,10 +126,10 @@ class LifeRulesTest {
      */
     @Test
     fun rabbitsAndWolvesLiveTheirOwnLivesOnEveryGalleryIsland() {
-        for (seed in listOf(FadingGroveSeed, CrossingSeed, EmberSeed)) {
+        for (seed in listOf(FADING_GROVE_SEED, CROSSING_SEED, EMBER_SEED)) {
             val terrain = terrain(seed)
             val island = IslandEcology(terrain)
-            val engine = EcologyEngine(terrain, rulesVersion = LifeRulesVersion, island = island)
+            val engine = EcologyEngine(terrain, rulesVersion = LIFE_RULES_VERSION, island = island)
             rabbitsAndWolves(engine, island)
             val thoughts = mutableSetOf<ThoughtKind>()
             var fled = false
@@ -127,7 +138,9 @@ class LifeRulesTest {
                 val state = engine.advance()
                 if (state.creatures.any { it.action == CreatureAction.Fleeing }) fled = true
                 if (state.creatures.any { it.action == CreatureAction.Chasing }) chased = true
-                if (state.tick % 20 == 0L) state.renderProjection(terrain).creatures.mapNotNullTo(thoughts) { it.thought?.kind }
+                if (state.tick % 20 == 0L) {
+                    state.renderProjection(terrain).creatures.mapNotNullTo(thoughts) { it.thought?.kind }
+                }
                 if (state.tick % 300 == 0L) engine.validateSavedState()
             }
             val log = checkNotNull(engine.state.chronicle).events.map { it.kind }.toSet()
@@ -137,15 +150,18 @@ class LifeRulesTest {
             assertTrue(fled && chased, "$seed: fled=$fled chased=$chased")
             assertTrue(engine.state.life!!.warrens.isNotEmpty(), "$seed: no warren")
             assertTrue(engine.state.wildlife!!.catches > 0)
-            assertTrue(thoughts.containsAll(listOf(ThoughtKind.Grazing, ThoughtKind.Fleeing, ThoughtKind.Chasing)), "$seed: $thoughts")
+            assertTrue(
+                thoughts.containsAll(listOf(ThoughtKind.Grazing, ThoughtKind.Fleeing, ThoughtKind.Chasing)),
+                "$seed: $thoughts",
+            )
         }
     }
 
     @Test
     fun wolvesWithNothingToHuntStarveAndTheChronicleSaysSo() {
-        val terrain = terrain(CrossingSeed)
+        val terrain = terrain(CROSSING_SEED)
         val island = IslandEcology(terrain)
-        val engine = EcologyEngine(terrain, rulesVersion = LifeRulesVersion, island = island)
+        val engine = EcologyEngine(terrain, rulesVersion = LIFE_RULES_VERSION, island = island)
         rabbitsAndWolves(engine, island, wolves = 2, rabbits = 0)
         repeat(4000) { engine.advance() }
         assertTrue(engine.state.creatures.none { it.species == Species.Wolf })
@@ -158,16 +174,19 @@ class LifeRulesTest {
 
     @Test
     fun removingAnimalsAndClearingPlantsKeepsEveryLedgerBalanced() {
-        val terrain = terrain(FadingGroveSeed)
+        val terrain = terrain(FADING_GROVE_SEED)
         val island = IslandEcology(terrain)
-        val engine = EcologyEngine(terrain, rulesVersion = LifeRulesVersion, island = island)
+        val engine = EcologyEngine(terrain, rulesVersion = LIFE_RULES_VERSION, island = island)
         val spawn = island.navigation.spawn
         val meadow = island.roamCells(Species.Rabbit).sortedBy { octile(it, spawn) }
         assertTrue(engine.place(Species.Rabbit, meadow[0]))
         assertTrue(engine.place(Species.Deer, meadow[4]))
         val bare = meadow.first { cell -> engine.plantCheck(PlantKind.Tree, cell) == PlacementCheck.Ok }
         assertTrue(engine.plant(PlantKind.Tree, bare))
-        val grass = meadow.first { cell -> cell != bare && engine.plantCheck(PlantKind.Meadow, cell) == PlacementCheck.Ok }
+        val grass = meadow.first { cell ->
+            cell != bare &&
+                engine.plantCheck(PlantKind.Meadow, cell) == PlacementCheck.Ok
+        }
         assertTrue(engine.plant(PlantKind.Meadow, grass))
         assertEquals(PlacementCheck.Occupied, engine.plantCheck(PlantKind.Tree, bare))
         repeat(40) { engine.advance() }
@@ -187,15 +206,20 @@ class LifeRulesTest {
     /** The same placements on the same island always give the same world, through saves, replays and share codes. */
     @Test
     fun aLivingWorldReplaysSavesAndSharesExactly() = runSimulationTest {
-        val terrain = terrain(EmberSeed)
+        val terrain = terrain(EMBER_SEED)
         val island = IslandEcology(terrain)
         fun history(): Timeline {
-            val timeline = Timeline.start(terrain, LifeRulesVersion)
+            val timeline = Timeline.start(terrain, LIFE_RULES_VERSION)
             val spawn = island.navigation.spawn
             val meadow = island.roamCells(Species.Rabbit).sortedBy { octile(it, spawn) }
-            meadow.filterIndexed { index, _ -> index % 5 == 0 }.take(4).forEach { assertTrue(timeline.place(Species.Rabbit, it)) }
+            meadow.filterIndexed { index, _ ->
+                index % 5 == 0
+            }.take(4).forEach { assertTrue(timeline.place(Species.Rabbit, it)) }
             repeat(200) { timeline.advance() }
-            val far = island.reachable.filter { octile(it, spawn) in 110..140 }.sortedBy { octile(it, spawn) * 1000 + cellId(it) }
+            val far = island.reachable.filter { octile(it, spawn) in 110..140 }.sortedBy {
+                octile(it, spawn) * 1000 +
+                    cellId(it)
+            }
             assertTrue(timeline.place(Species.Wolf, far[0]))
             assertTrue(timeline.place(Species.Wolf, far[3]))
             repeat(1000) { timeline.advance() }
@@ -204,12 +228,15 @@ class LifeRulesTest {
         val first = history()
         val second = history()
         assertEquals(first.state.canonicalHash(), second.state.canonicalHash())
-        assertEquals(LivingHash, first.state.canonicalHash())
+        assertEquals(LIVING_HASH, first.state.canonicalHash())
 
         val bytes = TimelineSaveCodec.encode(first.checkpoint())
         val restored = TimelineSaveCodec.restore(bytes).timeline
         assertEquals(first.state.canonicalHash(), restored.state.canonicalHash())
-        repeat(300) { first.advance(); restored.advance() }
+        repeat(300) {
+            first.advance()
+            restored.advance()
+        }
         assertEquals(first.state.canonicalHash(), restored.state.canonicalHash())
 
         // Replaying the start with the recorded commands arrives at the same head.
@@ -226,9 +253,9 @@ class LifeRulesTest {
 
     @Test
     fun aRabbitReadsAsWhatItIsDoing() {
-        val terrain = terrain(FadingGroveSeed)
+        val terrain = terrain(FADING_GROVE_SEED)
         val island = IslandEcology(terrain)
-        val engine = EcologyEngine(terrain, rulesVersion = LifeRulesVersion, island = island)
+        val engine = EcologyEngine(terrain, rulesVersion = LIFE_RULES_VERSION, island = island)
         assertTrue(engine.place(Species.Rabbit, island.navigation.spawn))
         engine.advance()
         val arriving = engine.state.renderProjection(terrain).creatures.single()
@@ -238,6 +265,6 @@ class LifeRulesTest {
     }
 
     private companion object {
-        const val LivingHash = "0e8f9645aa123fff"
+        const val LIVING_HASH = "0e8f9645aa123fff"
     }
 }

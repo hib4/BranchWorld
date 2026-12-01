@@ -4,10 +4,12 @@ package id.branchworld.renderer.geometry
 internal class Mat4(val m: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) {
     operator fun times(o: Mat4): Mat4 {
         val r = FloatArray(16)
-        for (col in 0 until 4) for (row in 0 until 4) {
-            var sum = 0f
-            for (k in 0 until 4) sum += m[k * 4 + row] * o.m[col * 4 + k]
-            r[col * 4 + row] = sum
+        for (col in 0..<4) {
+            for (row in 0..<4) {
+                var sum = 0f
+                for (k in 0..<4) sum += m[k * 4 + row] * o.m[col * 4 + k]
+                r[col * 4 + row] = sum
+            }
         }
         return Mat4(r)
     }
@@ -27,16 +29,35 @@ internal class Mat4(val m: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f,
 
     companion object {
         /** Translation × rotation (quaternion x, y, z, w) × scale. */
-        fun trs(tx: Float, ty: Float, tz: Float, qx: Float, qy: Float, qz: Float, qw: Float, sx: Float, sy: Float, sz: Float): Mat4 {
-            val xx = qx * qx; val yy = qy * qy; val zz = qz * qz
-            val xy = qx * qy; val xz = qx * qz; val yz = qy * qz
-            val wx = qw * qx; val wy = qw * qy; val wz = qw * qz
-            return Mat4(floatArrayOf(
-                (1 - 2 * (yy + zz)) * sx, (2 * (xy + wz)) * sx, (2 * (xz - wy)) * sx, 0f,
-                (2 * (xy - wz)) * sy, (1 - 2 * (xx + zz)) * sy, (2 * (yz + wx)) * sy, 0f,
-                (2 * (xz + wy)) * sz, (2 * (yz - wx)) * sz, (1 - 2 * (xx + yy)) * sz, 0f,
-                tx, ty, tz, 1f,
-            ))
+        fun trs(
+            tx: Float,
+            ty: Float,
+            tz: Float,
+            qx: Float,
+            qy: Float,
+            qz: Float,
+            qw: Float,
+            sx: Float,
+            sy: Float,
+            sz: Float,
+        ): Mat4 {
+            val xx = qx * qx
+            val yy = qy * qy
+            val zz = qz * qz
+            val xy = qx * qy
+            val xz = qx * qz
+            val yz = qy * qz
+            val wx = qw * qx
+            val wy = qw * qy
+            val wz = qw * qz
+            return Mat4(
+                floatArrayOf(
+                    (1 - 2 * (yy + zz)) * sx, (2 * (xy + wz)) * sx, (2 * (xz - wy)) * sx, 0f,
+                    (2 * (xy - wz)) * sy, (1 - 2 * (xx + zz)) * sy, (2 * (yz + wx)) * sy, 0f,
+                    (2 * (xz + wy)) * sz, (2 * (yz - wx)) * sz, (1 - 2 * (xx + yy)) * sz, 0f,
+                    tx, ty, tz, 1f,
+                ),
+            )
         }
     }
 }

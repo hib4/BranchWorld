@@ -15,14 +15,14 @@ import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.scene.vertexAttrib
 import de.fabmax.kool.util.Color
 import de.fabmax.kool.util.releaseDelayed
-import id.branchworld.renderer.geometry.CellSize
-import id.branchworld.renderer.scene.cellPosition
-import id.branchworld.renderer.geometry.heightAt
-import id.branchworld.renderer.scene.addSurface
-import id.branchworld.renderer.geometry.lightningBolt
-import id.branchworld.renderer.geometry.fireScars
-import id.branchworld.renderer.geometry.fireFront
+import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.fallenPines
+import id.branchworld.renderer.geometry.fireFront
+import id.branchworld.renderer.geometry.fireScars
+import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.geometry.lightningBolt
+import id.branchworld.renderer.scene.addSurface
+import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.scene.translucentSurface
 import id.branchworld.simulation.ecology.fire.Succession
 import id.branchworld.simulation.projection.FirePose
@@ -54,7 +54,8 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
         if (previous !== fire) {
             val burning = fire?.burning.orEmpty()
             val oldBurning = previous?.burning.orEmpty()
-            val footprintChanged = burning.size != oldBurning.size || burning.indices.any { burning[it].tile != oldBurning[it].tile }
+            val footprintChanged =
+                burning.size != oldBurning.size || burning.indices.any { burning[it].tile != oldBurning[it].tile }
             if (fire?.scars != previous?.scars || footprintChanged) {
                 scars = replace(scars, fire?.takeIf { it.scars.isNotEmpty() }?.let { scene.addScars(it) })
             }
@@ -65,9 +66,17 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
             }
             if (fire?.stands != previous?.stands) {
                 val downed = fire?.stands.orEmpty().filterValues { it == Succession.Ash || it == Succession.Meadow }
-                stumps = replace(stumps, downed.takeIf { it.isNotEmpty() }?.let {
-                    scene.addStumps(it.keys, fire?.scars.orEmpty().filter { scar -> scar.felled }.map { scar -> scar.tile }.toSet())
-                })
+                stumps = replace(
+                    stumps,
+                    downed.takeIf { it.isNotEmpty() }?.let {
+                        scene.addStumps(
+                            it.keys,
+                            fire?.scars.orEmpty().filter { scar ->
+                                scar.felled
+                            }.map { scar -> scar.tile }.toSet(),
+                        )
+                    },
+                )
             }
             val gathering = fire?.storm.orEmpty()
             if (gathering != previous?.storm.orEmpty()) {
@@ -80,7 +89,7 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
         if (scars != null) scarShader.light = sunlight
         if (flames != null && smoke != null) {
             val direction = checkNotNull(fire).wind
-            val drift = Vec2f(StepX[direction] * 0.30f, StepZ[direction] * 0.30f)
+            val drift = Vec2f(stepX[direction] * 0.30f, stepZ[direction] * 0.30f)
             flameShader.clock = if (reducedMotion) 0.4f else seconds
             flameShader.wind = drift
             smokeShader.clock = if (reducedMotion) 0.6f else seconds
@@ -90,7 +99,7 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
         storm?.transform?.setIdentity()?.translate(if (reducedMotion) 0f else sin(seconds * 0.31f) * 0.05f, 0f, 0f)
     }
 
-    private fun FirePose?.visibleStrike() = this?.lightning?.takeIf { lightningAge < LightningVisibleTicks }
+    private fun FirePose?.visibleStrike() = this?.lightning?.takeIf { lightningAge < LIGHTNING_VISIBLE_TICKS }
 
     private fun replace(old: Node?, next: Node?): Node? {
         old?.let {
@@ -122,11 +131,15 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
                 val puffs = if (compact) 3 else 4
                 repeat(puffs) { index ->
                     val seed = tile.tile * 19 + index * 23
-                    val wx = (tile.ground.x + 1f) * CellSize
-                    val wz = (tile.ground.z + 1f) * CellSize
+                    val wx = (tile.ground.x + 1f) * CELL_SIZE
+                    val wz = (tile.ground.z + 1f) * CELL_SIZE
                     val base = terrain.heightAt(wx, wz).coerceAtLeast(0f) + 0.30f
                     color = Color((seed % 89) / 89f, 0.6f + tile.intensity / 10f, 0f, 1f)
-                    icoSphere { radius = 0.11f + (seed % 4) * 0.03f; steps = 1; center.set(wx + (index % 2) * 0.05f, base, wz) }
+                    icoSphere {
+                        radius = 0.11f + (seed % 4) * 0.03f
+                        steps = 1
+                        center.set(wx + (index % 2) * 0.05f, base, wz)
+                    }
                 }
             }
         }
@@ -147,8 +160,14 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
             val first = points.first().let { cellPosition(it.x, it.z, it.elevationTwice) }
             val last = points.last().let { cellPosition(it.x, it.z, it.elevationTwice) }
             val crest = maxOf(first.y, last.y, 0f) + 1.34f
-            val count = if (points.size == 1) 7 else if (compact) 12 else 16
-            for (index in 0 until count) {
+            val count = if (points.size == 1) {
+                7
+            } else if (compact) {
+                12
+            } else {
+                16
+            }
+            for (index in 0..<count) {
                 val blend = index.toFloat() / (count - 1)
                 val roll = sin(blend * PI).toFloat()
                 val x = first.x + (last.x - first.x) * blend + (blend - 0.5f) * 0.72f
@@ -183,15 +202,21 @@ internal class FireDetails(private val scene: Scene, private val terrain: Terrai
     }
 
     private companion object {
-        const val LightningVisibleTicks = 12
-        val StepX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
-        val StepZ = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
+        const val LIGHTNING_VISIBLE_TICKS = 12
+        val stepX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
+        val stepZ = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
     }
 }
 
-private class ScarShader : KslShader(KslProgram("Fire succession"), PipelineConfig(
-    blendMode = BlendMode.BLEND_MULTIPLY_ALPHA, cullMethod = CullMethod.NO_CULLING, isWriteDepth = false,
-)) {
+private class ScarShader :
+    KslShader(
+        KslProgram("Fire succession"),
+        PipelineConfig(
+            blendMode = BlendMode.BLEND_MULTIPLY_ALPHA,
+            cullMethod = CullMethod.NO_CULLING,
+            isWriteDepth = false,
+        ),
+    ) {
     var light by uniform1f("uScarLight", 0.8f)
 
     init {
@@ -213,8 +238,12 @@ private class ScarShader : KslShader(KslProgram("Fire succession"), PipelineConf
                 main {
                     val p = ground.output
                     val drift = sin(p.x * 19f.const + p.y * 17f.const) * 2.3f.const
-                    val daub = float1Var(sin(p.x * 66f.const + p.y * 19f.const + drift) * cos(p.y * 51f.const - p.x * 17f.const), "daub")
-                    val local = float2Var(fract(p / (2 * CellSize).const) - float2Value(0.5f, 0.5f), "tileLocal")
+                    val daub =
+                        float1Var(
+                            sin(p.x * 66f.const + p.y * 19f.const + drift) * cos(p.y * 51f.const - p.x * 17f.const),
+                            "daub",
+                        )
+                    val local = float2Var(fract(p / (2 * CELL_SIZE).const) - float2Value(0.5f, 0.5f), "tileLocal")
                     val edgeMask = round(mask.output)
                     val lowMask = edgeMask - floor(edgeMask * 0.5f.const) * 2f.const
                     val low = max(-local, float2Value(0f, 0f)) * lowMask
@@ -229,9 +258,15 @@ private class ScarShader : KslShader(KslProgram("Fire succession"), PipelineConf
     }
 }
 
-private class FlameShader : KslShader(KslProgram("Flame tongues"), PipelineConfig(
-    blendMode = BlendMode.BLEND_ADDITIVE, cullMethod = CullMethod.NO_CULLING, isWriteDepth = false,
-)) {
+private class FlameShader :
+    KslShader(
+        KslProgram("Flame tongues"),
+        PipelineConfig(
+            blendMode = BlendMode.BLEND_ADDITIVE,
+            cullMethod = CullMethod.NO_CULLING,
+            isWriteDepth = false,
+        ),
+    ) {
     var clock by uniform1f("uFireTime")
     var wind by uniform2f("uAshWind")
 
@@ -257,7 +292,10 @@ private class FlameShader : KslShader(KslProgram("Flame tongues"), PipelineConfi
                     val fade = data.a + spark * (1f.const - age) * smoothStep(0f.const, 0.14f.const, age)
                     heat.input set float3Value(tip, data.b, fade)
                     outPosition set camera.viewProjMat * float4Value(
-                        p.x + lick + travel * wind.x, height, p.z + sway + travel * wind.y, 1f.const,
+                        p.x + lick + travel * wind.x,
+                        height,
+                        p.z + sway + travel * wind.y,
+                        1f.const,
                     )
                 }
             }
@@ -267,17 +305,31 @@ private class FlameShader : KslShader(KslProgram("Flame tongues"), PipelineConfi
                     val ember = float3Value(0.78f, 0.16f, 0.03f)
                     val amber = float3Value(1f, 0.55f, 0.10f)
                     val pale = float3Value(1f, 0.90f, 0.55f)
-                    val color = mix(mix(ember, amber, smoothStep(0f.const, 0.45f.const, tip)), pale, smoothStep(0.55f.const, 1f.const, tip))
-                    colorOutput(color * (1.05f.const + heat.output.y * 0.45f.const), (1f.const - tip * tip) * heat.output.z)
+                    val color =
+                        mix(
+                            mix(ember, amber, smoothStep(0f.const, 0.45f.const, tip)),
+                            pale,
+                            smoothStep(0.55f.const, 1f.const, tip),
+                        )
+                    colorOutput(
+                        color * (1.05f.const + heat.output.y * 0.45f.const),
+                        (1f.const - tip * tip) * heat.output.z,
+                    )
                 }
             }
         }
     }
 }
 
-private class SmokeShader : KslShader(KslProgram("Rising smoke"), PipelineConfig(
-    blendMode = BlendMode.BLEND_MULTIPLY_ALPHA, cullMethod = CullMethod.NO_CULLING, isWriteDepth = false,
-)) {
+private class SmokeShader :
+    KslShader(
+        KslProgram("Rising smoke"),
+        PipelineConfig(
+            blendMode = BlendMode.BLEND_MULTIPLY_ALPHA,
+            cullMethod = CullMethod.NO_CULLING,
+            isWriteDepth = false,
+        ),
+    ) {
     var clock by uniform1f("uSmokeTime")
     var wind by uniform2f("uSmokeWind")
 
@@ -294,7 +346,9 @@ private class SmokeShader : KslShader(KslProgram("Rising smoke"), PipelineConfig
                     val age = float1Var(fract(time * 0.22f.const + data.r), "puffAge")
                     val climb = age * 1.9f.const
                     fade.input set (1f.const - age) * smoothStep(0f.const, 0.12f.const, age) * data.g
-                    outPosition set camera.viewProjMat * float4Value(p.x + drift.x * age, p.y + climb, p.z + drift.y * age, 1f.const)
+                    outPosition set
+                        camera.viewProjMat *
+                        float4Value(p.x + drift.x * age, p.y + climb, p.z + drift.y * age, 1f.const)
                 }
             }
             fragmentStage { main { colorOutput(float3Value(0.24f, 0.22f, 0.21f), fade.output * 0.55f.const) } }

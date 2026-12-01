@@ -61,7 +61,7 @@ internal fun crossingConcern(state: EcologyState): StringResource? {
 internal fun KeeperGuide(text: StringResource, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Board(modifier.widthIn(max = 340.dp).semantics { liveRegion = LiveRegionMode.Polite }, padding = 14.dp) {
         Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
-        Block(stringResource(Res.string.guide_ok), onDismiss, paint = Wood.BeechLight, size = BlockSize.Small)
+        Block(stringResource(Res.string.guide_ok), onDismiss, paint = Wood.BEECH_LIGHT, size = BlockSize.Small)
     }
 }
 
@@ -76,20 +76,42 @@ internal fun ChapterClosing(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoardSheet(stringResource(Res.string.close_title, stringResource(story.title)), modifier.fillMaxWidth(), onClose = onCancel) {
+    BoardSheet(
+        stringResource(Res.string.close_title, stringResource(story.title)),
+        modifier.fillMaxWidth(),
+        onClose = onCancel,
+    ) {
         ScrollColumn(spacing = 10.dp) {
-            Text(stringResource(Res.string.close_intro), style = MaterialTheme.typography.bodyMedium, color = Wood.WalnutSoft)
+            Text(
+                stringResource(Res.string.close_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Wood.WALNUT_SOFT,
+            )
             for (outcome in outcomes.sortedByDescending { it.branch.id == activeBranch }) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(historyTitle(outcome.branch.name), style = MaterialTheme.typography.titleLarge)
                         if (outcome.branch.id == activeBranch) Peg(stringResource(Res.string.close_current))
                     }
-                    Text(dayLabel(outcome.tick, null), style = MaterialTheme.typography.labelMedium, color = Wood.WalnutSoft)
-                    for (line in outcomeLines(story.chapter, outcome)) Text(line, style = MaterialTheme.typography.bodyMedium)
-                    Block(stringResource(Res.string.close_choose), { onChoose(outcome) }, Modifier.padding(top = 4.dp),
-                        paint = Wood.BeechLight,
-                        icon = GameIcons.Seal, size = BlockSize.Small)
+                    Text(
+                        dayLabel(outcome.tick, null),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Wood.WALNUT_SOFT,
+                    )
+                    for (line in outcomeLines(story.chapter, outcome)) {
+                        Text(line, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Block(
+                        stringResource(Res.string.close_choose),
+                        { onChoose(outcome) },
+                        Modifier.padding(top = 4.dp),
+                        paint = Wood.BEECH_LIGHT,
+                        icon = GameIcons.SEAL,
+                        size = BlockSize.Small,
+                    )
                 }
             }
         }
@@ -102,14 +124,19 @@ internal fun outcomeLines(chapter: Chapter, outcome: ChapterOutcome): List<Strin
     add(stringResource(Res.string.outcome_people, outcome.people, outcome.homes))
     add(stringResource(if (outcome.settlements > 1) Res.string.outcome_two_places else Res.string.outcome_one_place))
     val departures = outcome.departed.toList().filter { it.second > 0 }.sortedBy { it.first.ordinal }
-    if (departures.isEmpty()) add(stringResource(Res.string.outcome_nobody_left)) else {
+    if (departures.isEmpty()) {
+        add(stringResource(Res.string.outcome_nobody_left))
+    } else {
         val causes = departures.map { (cause, count) ->
-            stringResource(when (cause) {
-                Hardship.Thirst -> Res.string.outcome_cause_thirst
-                Hardship.Hunger -> Res.string.outcome_cause_hunger
-                Hardship.Crowding -> Res.string.outcome_cause_crowding
-                Hardship.Fire -> Res.string.outcome_cause_fire
-            }, count)
+            stringResource(
+                when (cause) {
+                    Hardship.Thirst -> Res.string.outcome_cause_thirst
+                    Hardship.Hunger -> Res.string.outcome_cause_hunger
+                    Hardship.Crowding -> Res.string.outcome_cause_crowding
+                    Hardship.Fire -> Res.string.outcome_cause_fire
+                },
+                count,
+            )
         }
         add(stringResource(Res.string.outcome_left, causes.joinToString(", ")))
     }
@@ -119,37 +146,86 @@ internal fun outcomeLines(chapter: Chapter, outcome: ChapterOutcome): List<Strin
         add(stringResource(Res.string.outcome_ember_recovering, outcome.regrowingGround))
         outcome.emberPlan?.let { add(stringResource(Res.string.outcome_ember_plan, stringResource(it.title()))) }
     } else if (chapter == Chapter.LastCrossing) {
-        add(if (outcome.calves > 0) stringResource(Res.string.outcome_calves, outcome.calves) else stringResource(Res.string.outcome_no_calves))
+        add(
+            if (outcome.calves > 0) {
+                stringResource(Res.string.outcome_calves, outcome.calves)
+            } else {
+                stringResource(Res.string.outcome_no_calves)
+            },
+        )
         add(stringResource(if (outcome.refuges > 0) Res.string.outcome_refuge else Res.string.outcome_no_refuge))
     } else {
         add(stringResource(if (outcome.well) Res.string.outcome_well else Res.string.outcome_no_well))
-        add(if (outcome.groves > 0) stringResource(Res.string.outcome_groves, outcome.groves) else stringResource(Res.string.outcome_no_groves))
+        add(
+            if (outcome.groves > 0) {
+                stringResource(Res.string.outcome_groves, outcome.groves)
+            } else {
+                stringResource(Res.string.outcome_no_groves)
+            },
+        )
     }
     add(stringResource(Res.string.outcome_wildlife, outcome.deer, outcome.rabbits, outcome.foxes))
     if (chapter != Chapter.EmberSeason) {
-        add(outcome.growthPlan?.let { stringResource(Res.string.outcome_plan, stringResource(it.title())) }
-            ?: stringResource(Res.string.outcome_no_plan))
-        add(stringResource(when {
-            outcome.growthPlan == null && outcome.waterPlan == null -> Res.string.outcome_no_answer
-            outcome.keeperChose -> Res.string.outcome_keeper
-            else -> Res.string.outcome_village
-        }))
+        add(
+            outcome.growthPlan?.let { stringResource(Res.string.outcome_plan, stringResource(it.title())) }
+                ?: stringResource(Res.string.outcome_no_plan),
+        )
+        add(
+            stringResource(
+                when {
+                    outcome.growthPlan == null && outcome.waterPlan == null -> Res.string.outcome_no_answer
+                    outcome.keeperChose -> Res.string.outcome_keeper
+                    else -> Res.string.outcome_village
+                },
+            ),
+        )
     }
 }
 
 /** After closing: what opened, and where to go next. */
 @Composable
-internal fun ChapterClosed(story: Story, branchName: String, onNext: (() -> Unit)?, onStay: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ChapterClosed(
+    story: Story,
+    branchName: String,
+    onNext: (() -> Unit)?,
+    onStay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Board(modifier.widthIn(max = 420.dp), padding = 20.dp) {
-        Text(stringResource(Res.string.close_done), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+        Text(
+            stringResource(Res.string.close_done),
+            Modifier.semantics {
+                heading()
+            },
+            style = MaterialTheme.typography.displaySmall,
+        )
         Text(stringResource(Res.string.close_remembered, branchName), style = MaterialTheme.typography.bodyLarge)
-        story.next?.let { Text(stringResource(Res.string.close_unlocked, stringResource(it.title)), color = Wood.Walnut,
-            style = MaterialTheme.typography.titleMedium) }
+        story.next?.let {
+            Text(
+                stringResource(Res.string.close_unlocked, stringResource(it.title)),
+                color = Wood.WALNUT,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val next = story.next
-            if (next != null && onNext != null) Block(stringResource(Res.string.close_begin_next, stringResource(next.title)), onNext,
-                paint = chapterPaint(next.chapter), icon = GameIcons.Play)
-            Block(stringResource(Res.string.close_keep), onStay, paint = if (onNext == null) chapterPaint(story.chapter) else Wood.BeechLight)
+            if (next != null && onNext != null) {
+                Block(
+                    stringResource(Res.string.close_begin_next, stringResource(next.title)),
+                    onNext,
+                    paint = chapterPaint(next.chapter),
+                    icon = GameIcons.PLAY,
+                )
+            }
+            Block(
+                stringResource(Res.string.close_keep),
+                onStay,
+                paint = if (onNext == null) {
+                    chapterPaint(story.chapter)
+                } else {
+                    Wood.BEECH_LIGHT
+                },
+            )
         }
     }
 }

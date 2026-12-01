@@ -1,11 +1,11 @@
 package id.branchworld.simulation.ecology
 
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.core.LargeLifeRulesVersion
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
-import id.branchworld.simulation.core.LifeRulesVersion
-import id.branchworld.simulation.ecology.chapters.EmberSeed
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
+import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.ecology.chapters.EMBER_SEED
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.ecology.life.octile
 import id.branchworld.simulation.engine.EcologyEngine
@@ -23,38 +23,44 @@ import kotlin.test.assertTrue
 
 /** Rules v13: the living sandbox on a world generator 3 island, twice as wide and long. */
 class LargeLifeRulesTest {
-    private fun terrain(seed: Long) = IslandGenerator.generate(TerrainKey(seed, LargeWatershedWorldgenVersion))
+    private fun terrain(seed: Long) = IslandGenerator.generate(TerrainKey(seed, LARGE_WATERSHED_WORLDGEN_VERSION))
 
     @Test
     fun aLargeIslandIsALivingWorldWithRoomForMoreLife() {
-        for (seed in IslandSeeds) {
+        for (seed in ISLAND_SEEDS) {
             val terrain = terrain(seed)
-            val wild = Timeline.start(terrain, LargeLifeRulesVersion, start = WorldStart.Wild)
-            assertEquals(LargeLifeRulesVersion, wild.state.rulesVersion)
+            val wild = Timeline.start(terrain, LARGE_LIFE_RULES_VERSION, start = WorldStart.Wild)
+            assertEquals(LARGE_LIFE_RULES_VERSION, wild.state.rulesVersion)
             val count = wild.state.creatures.groupingBy { it.species }.eachCount()
             assertEquals(mapOf(Species.Rabbit to 14, Species.Deer to 7, Species.Fox to 3), count, "seed=$seed")
             // Three times the wild forage of the classic island.
-            val classic = Timeline.start(IslandGenerator.generate(TerrainKey(seed, 2)), LifeRulesVersion)
+            val classic = Timeline.start(IslandGenerator.generate(TerrainKey(seed, 2)), LIFE_RULES_VERSION)
             assertEquals(classic.state.patches.size * 3, wild.state.patches.size, "seed=$seed")
         }
         // Rules v13 runs only on world generator 3 islands, and v12 only on the classic ones.
-        assertFailsWith<IllegalArgumentException> { Timeline.start(terrain(EmberSeed), LifeRulesVersion) }
+        assertFailsWith<IllegalArgumentException> { Timeline.start(terrain(EMBER_SEED), LIFE_RULES_VERSION) }
         assertFailsWith<IllegalArgumentException> {
-            Timeline.start(IslandGenerator.generate(TerrainKey(EmberSeed, 2)), LargeLifeRulesVersion)
+            Timeline.start(IslandGenerator.generate(TerrainKey(EMBER_SEED, 2)), LARGE_LIFE_RULES_VERSION)
         }
     }
 
     @Test
     fun animalsCanBeSetDownAcrossTheWholeIsland() {
-        val terrain = terrain(EmberSeed)
+        val terrain = terrain(EMBER_SEED)
         val island = IslandEcology(terrain)
-        val engine = EcologyEngine(terrain, rulesVersion = LargeLifeRulesVersion, island = island)
+        val engine = EcologyEngine(terrain, rulesVersion = LARGE_LIFE_RULES_VERSION, island = island)
         val grid = terrain.grid
         // Cells beyond the classic island's square are real land now.
-        val outer = island.reachable.filter { !TerrainGrid.Classic.contains(it) }
+        val outer = island.reachable.filter { !TerrainGrid.CLASSIC.contains(it) }
         assertTrue(outer.size > island.reachable.size / 2)
         val corners = listOf(
-            outer.minBy { it.x + it.z }, outer.maxBy { it.x + it.z }, outer.minBy { it.x - it.z }, outer.maxBy { it.x - it.z },
+            outer.minBy { it.x + it.z },
+            outer.maxBy { it.x + it.z },
+            outer.minBy { it.x - it.z },
+            outer.maxBy {
+                it.x -
+                    it.z
+            },
         )
         for (cell in corners) assertTrue(engine.place(Species.Rabbit, cell), "$cell")
         repeat(30) { engine.advance() }
@@ -68,13 +74,15 @@ class LargeLifeRulesTest {
     /** The same placements on the same large island always give the same world, through saves, replays and codes. */
     @Test
     fun aLargeLivingWorldReplaysSavesAndSharesExactly() = runSimulationTest {
-        val terrain = terrain(EmberSeed)
+        val terrain = terrain(EMBER_SEED)
         val island = IslandEcology(terrain)
         fun history(): Timeline {
-            val timeline = Timeline.start(terrain, LargeLifeRulesVersion)
+            val timeline = Timeline.start(terrain, LARGE_LIFE_RULES_VERSION)
             val spawn = island.navigation.spawn
             val meadow = island.roamCells(Species.Rabbit).sortedBy { octile(it, spawn) }
-            meadow.filterIndexed { index, _ -> index % 5 == 0 }.take(6).forEach { assertTrue(timeline.place(Species.Rabbit, it)) }
+            meadow.filterIndexed { index, _ ->
+                index % 5 == 0
+            }.take(6).forEach { assertTrue(timeline.place(Species.Rabbit, it)) }
             repeat(200) { timeline.advance() }
             val far = island.reachable.filter { octile(it, spawn) in 110..140 }
                 .sortedBy { octile(it, spawn) * 100_000 + island.grid.cellId(it) }
@@ -88,12 +96,15 @@ class LargeLifeRulesTest {
         val first = history()
         val second = history()
         assertEquals(first.state.canonicalHash(), second.state.canonicalHash())
-        assertEquals(LargeLivingHash, first.state.canonicalHash())
+        assertEquals(LARGE_LIVING_HASH, first.state.canonicalHash())
 
         val bytes = TimelineSaveCodec.encode(first.checkpoint())
         val restored = TimelineSaveCodec.restore(bytes).timeline
         assertEquals(first.state.canonicalHash(), restored.state.canonicalHash())
-        repeat(300) { first.advance(); restored.advance() }
+        repeat(300) {
+            first.advance()
+            restored.advance()
+        }
         assertEquals(first.state.canonicalHash(), restored.state.canonicalHash())
 
         val root = first.checkpoint().branches.first()
@@ -104,21 +115,21 @@ class LargeLifeRulesTest {
         val code = WorldCode.encode(first.checkpoint())
         val decoded = WorldCode.decode(code)
         assertEquals(first.state.canonicalHash(), decoded.world.timeline.state.canonicalHash())
-        assertEquals(LargeLifeRulesVersion, decoded.world.timeline.state.rulesVersion)
+        assertEquals(LARGE_LIFE_RULES_VERSION, decoded.world.timeline.state.rulesVersion)
     }
 
     @Test
     fun largeIslandDigestsArePinned() {
-        val digests = IslandSeeds.map { "0x" + terrain(it).digest.toString(16) }
-        assertEquals(LargeDigests, digests)
+        val digests = ISLAND_SEEDS.map { "0x" + terrain(it).digest.toString(16) }
+        assertEquals(LARGE_DIGESTS, digests)
         // Cells are addressed from the large grid's own corner.
-        val grid = terrain(EmberSeed).grid
+        val grid = terrain(EMBER_SEED).grid
         assertEquals(GridCell(-64, -64), grid.cell(0))
         assertEquals(GridCell(63, 63), grid.cell(grid.area - 1))
     }
 
     private companion object {
-        const val LargeLivingHash = "40db5dd8f7f462e6"
-        val LargeDigests = listOf("0xc032073a15137fca", "0xa9554eff9fc9d111", "0x32b03a7e0d8a07c0")
+        const val LARGE_LIVING_HASH = "40db5dd8f7f462e6"
+        val LARGE_DIGESTS = listOf("0xc032073a15137fca", "0xa9554eff9fc9d111", "0x32b03a7e0d8a07c0")
     }
 }

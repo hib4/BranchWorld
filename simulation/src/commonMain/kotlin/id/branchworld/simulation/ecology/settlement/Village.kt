@@ -3,11 +3,11 @@ package id.branchworld.simulation.ecology.settlement
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.environment.Season
 import id.branchworld.simulation.ecology.settlement.Hardship
+import id.branchworld.simulation.ecology.settlement.PETITION_TURNS
 import id.branchworld.simulation.ecology.settlement.Petition
 import id.branchworld.simulation.ecology.settlement.PetitionKind
-import id.branchworld.simulation.ecology.settlement.PetitionTurns
 import id.branchworld.simulation.ecology.settlement.PlanOption
-import id.branchworld.simulation.ecology.settlement.SettlementTurn
+import id.branchworld.simulation.ecology.settlement.SETTLEMENT_TURN
 import id.branchworld.simulation.ecology.settlement.Structure
 import id.branchworld.simulation.ecology.settlement.StructureKind
 import id.branchworld.simulation.ecology.settlement.VillageEvent
@@ -19,17 +19,17 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
-internal const val VillageLots = 6
-internal const val HomeCapacity9 = 3
-internal const val UpgradedCapacity = 5
-internal const val MaximumHouseholds = 8
-internal const val MaximumMembers = 6
-internal const val ChronicleLimit = 64
-internal const val LeaveHardship = 3
-internal const val PetitionTurns = 2
+internal const val VILLAGE_LOTS = 6
+internal const val HOME_CAPACITY_9 = 3
+internal const val UPGRADED_CAPACITY = 5
+internal const val MAXIMUM_HOUSEHOLDS = 8
+internal const val MAXIMUM_MEMBERS = 6
+internal const val CHRONICLE_LIMIT = 64
+internal const val LEAVE_HARDSHIP = 3
+internal const val PETITION_TURNS = 2
 
 /** Family names are proper nouns, so they stay in shared data instead of localized resources. */
-val HouseholdNames = listOf(
+val HOUSEHOLD_NAMES = listOf(
     "Alder", "Wren", "Thorn", "Hazel", "Rook", "Fenn", "Bramble", "Linden",
     "Sorrel", "Teal", "Birch", "Rowan", "Marsh", "Holloway", "Pell", "Quill",
 )
@@ -39,34 +39,71 @@ enum class Trade(val code: Int) { Farmer(1), Forager(2), Woodcutter(3), Mason(4)
 
 @Serializable
 enum class VillageTask(internal val code: Int) {
-    Farming(1), Gathering(2), Woodcutting(3), Quarrying(4), Building(5), HaulingWater(6), Settling(7), Idle(8),
+    Farming(1),
+    Gathering(2),
+    Woodcutting(3),
+    Quarrying(4),
+    Building(5),
+    HaulingWater(6),
+    Settling(7),
+    Idle(8),
 }
 
 @Serializable
-enum class Hardship(val code: Int) { Thirst(1), Hunger(2), Crowding(3), /** Rules v11: the home burned and no other roof was free. */ Fire(4) }
+enum class Hardship(val code: Int) {
+    Thirst(1),
+    Hunger(2),
+    Crowding(3),
+
+    /** Rules v11: the home burned and no other roof was free. */
+    Fire(4),
+}
 
 @Serializable
 enum class StructureKind(internal val code: Int) { Home(1), Field(2), Well(3), Clearing(4) }
 
 @Serializable
-enum class PetitionKind(val code: Int) { Water(1), Growth(2), /** Rules v11: a dry storm gathers over the woods. */ Ember(3) }
+enum class PetitionKind(val code: Int) {
+    Water(1),
+    Growth(2),
+
+    /** Rules v11: a dry storm gathers over the woods. */
+    Ember(3),
+}
 
 @Serializable
 enum class PlanOption(val code: Int, val petition: PetitionKind) {
-    Well(1, PetitionKind.Water), RiverFlats(2, PetitionKind.Water),
-    ClearWoods(3, PetitionKind.Growth), BuildWithin(4, PetitionKind.Growth),
+    Well(1, PetitionKind.Water),
+    RiverFlats(2, PetitionKind.Water),
+    ClearWoods(3, PetitionKind.Growth),
+    BuildWithin(4, PetitionKind.Growth),
+
     /** Rules v10: settle the herd's wet-season pasture. */
     Pasture(5, PetitionKind.Growth),
+
     /** Rules v11: fell the pines and clear the brush around the homes before the storm breaks. */
     FellAroundHomes(6, PetitionKind.Ember),
+
     /** Rules v11: keep the old woods standing. */
     KeepGrove(7, PetitionKind.Ember),
 }
 
 @Serializable
 enum class VillageEventKind(internal val code: Int) {
-    Founded(1), HouseholdArrived(2), HouseholdLeft(3), MemberBorn(4), WorkBegun(5), WorkCompleted(6),
-    PetitionRaised(7), PlanChosen(8), HamletFounded(9), FieldGrazed(10), FieldFlooded(11), Thirst(12), Hunger(13),
+    Founded(1),
+    HouseholdArrived(2),
+    HouseholdLeft(3),
+    MemberBorn(4),
+    WorkBegun(5),
+    WorkCompleted(6),
+    PetitionRaised(7),
+    PlanChosen(8),
+    HamletFounded(9),
+    FieldGrazed(10),
+    FieldFlooded(11),
+    Thirst(12),
+    Hunger(13),
+
     /** Rules v11: a home burned. [VillageEvent.subject] is the structure. */
     HomeBurned(14),
 }
@@ -154,8 +191,11 @@ data class VillageState(
     fun active(siteId: Int) = households.filter { it.siteId == siteId && it.active }
     fun openPetition(): Petition? = petitions.firstOrNull { it.open }
     fun chosen(option: PlanOption) = petitions.any { it.choice == option }
-    fun capacity(siteId: Int) = structures.filter { it.siteId == siteId && it.kind == StructureKind.Home && it.completedAt != null }
-        .sumOf { if (it.level >= 2 && it.complete) UpgradedCapacity else HomeCapacity9 }
+    fun capacity(siteId: Int) = structures.filter {
+        it.siteId == siteId && it.kind == StructureKind.Home &&
+            it.completedAt != null
+    }
+        .sumOf { if (it.level >= 2 && it.complete) UPGRADED_CAPACITY else HOME_CAPACITY_9 }
     fun fields(siteId: Int) = structures.filter {
         it.siteId == siteId && (it.kind == StructureKind.Field || it.kind == StructureKind.Clearing) && it.complete
     }
@@ -165,8 +205,14 @@ data class VillageState(
 /** Ember Season: the village asks whether to fell the woods around its homes before the storm breaks. */
 internal fun VillageState.raiseEmberPetition(siteId: Int, tick: Long): VillageState {
     if (openPetition() != null || petitions.any { it.kind == PetitionKind.Ember }) return this
-    val petition = Petition(nextId, PetitionKind.Ember, siteId, tick, tick + PetitionTurns * SettlementTurn,
-        listOf(PlanOption.FellAroundHomes, PlanOption.KeepGrove))
+    val petition = Petition(
+        nextId,
+        PetitionKind.Ember,
+        siteId,
+        tick,
+        tick + PETITION_TURNS * SETTLEMENT_TURN,
+        listOf(PlanOption.FellAroundHomes, PlanOption.KeepGrove),
+    )
     return copy(petitions = petitions + petition, nextId = nextId + 1)
         .record(VillageEvent(tick, VillageEventKind.PetitionRaised, siteId, petition.id, PetitionKind.Ember.code))
 }

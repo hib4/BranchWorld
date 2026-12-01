@@ -45,8 +45,10 @@ class LivingSandboxDeviceTest {
             val size = screen()
             // Finger taps over the middle of the island: water and cliffs say no, land takes a rabbit.
             val spots = buildList {
-                for (row in 0 until 5) for (column in 0 until 5) {
-                    add(size.first * (0.22f + column * 0.14f) to size.second * (0.30f + row * 0.07f))
+                for (row in 0..<5) {
+                    for (column in 0..<5) {
+                        add(size.first * (0.22f + column * 0.14f) to size.second * (0.30f + row * 0.07f))
+                    }
                 }
             }
             // Accessibility counts lag behind the screen, so tap a fixed set of spots and then wait for the count.
@@ -88,7 +90,7 @@ class LivingSandboxDeviceTest {
             if (node == null) return
             val spoken = node.contentDescription?.toString()?.trim().orEmpty()
             if (spoken.startsWith("$plural ")) count = spoken.removePrefix("$plural ").trim().toIntOrNull() ?: count
-            for (index in 0 until node.childCount) walk(node.getChild(index))
+            for (index in 0..<node.childCount) walk(node.getChild(index))
         }
         walk(input.rootInActiveWindow)
         return count
@@ -98,7 +100,7 @@ class LivingSandboxDeviceTest {
         fun walk(node: AccessibilityNodeInfo?) {
             if (node == null) return
             if (node.text != null || node.contentDescription != null) add("${node.text}|${node.contentDescription}")
-            for (index in 0 until node.childCount) walk(node.getChild(index))
+            for (index in 0..<node.childCount) walk(node.getChild(index))
         }
         walk(input.rootInActiveWindow)
     }.joinToString("; ")
@@ -117,13 +119,14 @@ class LivingSandboxDeviceTest {
         SystemClock.sleep(800)
     }
 
-    private fun labelOf(node: AccessibilityNodeInfo) = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+    private fun labelOf(node: AccessibilityNodeInfo) =
+        (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
 
     private fun all(matches: (String) -> Boolean): List<AccessibilityNodeInfo> = buildList {
         fun walk(node: AccessibilityNodeInfo?) {
             if (node == null) return
             if (node.isVisibleToUser && matches(labelOf(node))) add(node)
-            for (index in 0 until node.childCount) walk(node.getChild(index))
+            for (index in 0..<node.childCount) walk(node.getChild(index))
         }
         walk(input.rootInActiveWindow)
     }

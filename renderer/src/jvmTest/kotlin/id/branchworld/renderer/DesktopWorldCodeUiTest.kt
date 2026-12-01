@@ -23,25 +23,34 @@ class DesktopWorldCodeUiTest {
     @Test
     fun atlasImportAndTimelineShareReplayTheSameCode() = runDesktopComposeUiTest(width = 900, height = 750) {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         var viewport: WorldRenderSource? = null
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport { _, world -> SideEffect { viewport = world } }, saveStore = MemoryStore))
+                App(
+                    AppServices(
+                        viewport = worldViewport { _, world ->
+                            SideEffect { viewport = world }
+                        },
+                        saveStore = MemoryStore,
+                    ),
+                )
             }
         }
         waitUntil(timeoutMillis = 10_000) { viewport != null }
         tap("My worlds")
         tap("Enter a world code")
-        onNode(hasSetTextAction()).performTextReplacement(Fixture)
+        onNode(hasSetTextAction()).performTextReplacement(FIXTURE)
         tap("Open shared world")
         waitUntil(timeoutMillis = 12_000) {
             viewport?.poses?.value?.let { it.tick == 525L && it.branchId == 2 } == true
         }
         tap("Timeline")
         tap("Share this world")
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(Fixture).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(FIXTURE).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private object MemoryStore : WorldSaveStore {
@@ -57,6 +66,6 @@ class DesktopWorldCodeUiTest {
     }
 
     private companion object {
-        const val Fixture = "BW1-0410P-0Z4WG-SG600-0H020-00C80-GA020-800C0-03004-000G2-00300-18T15-R8FH3-GFC1J-AM30"
+        const val FIXTURE = "BW1-0410P-0Z4WG-SG600-0H020-00C80-GA020-800C0-03004-000G2-00300-18T15-R8FH3-GFC1J-AM30"
     }
 }

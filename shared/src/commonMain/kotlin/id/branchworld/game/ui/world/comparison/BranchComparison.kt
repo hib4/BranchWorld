@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,13 +84,13 @@ import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.ui.components.Board
 import id.branchworld.game.ui.legacy.label
 import id.branchworld.game.ui.world.hud.label
-import id.branchworld.game.ui.world.title
 import id.branchworld.game.ui.world.inspector.description
 import id.branchworld.game.ui.world.inspector.label
 import id.branchworld.game.ui.world.timeline.TimelineScrubber
 import id.branchworld.game.ui.world.timeline.label
 import id.branchworld.game.ui.world.timeline.submitTickOnEnter
-import id.branchworld.simulation.core.ShapingRulesVersion
+import id.branchworld.game.ui.world.title
+import id.branchworld.simulation.core.SHAPING_RULES_VERSION
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.projection.ComparedBranch
 import id.branchworld.simulation.projection.inTreeOrder
@@ -117,10 +118,20 @@ internal fun ComparisonHeader(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showBranchPickers) {
-                BranchPicker(stringResource(Res.string.comparison_left, view.left.title()), order, view.left.id, view.right.id) {
+                BranchPicker(
+                    stringResource(Res.string.comparison_left, view.left.title()),
+                    order,
+                    view.left.id,
+                    view.right.id,
+                ) {
                     island.selectComparison(it, view.right.id)
                 }
-                BranchPicker(stringResource(Res.string.comparison_right, view.right.title()), order, view.right.id, view.left.id) {
+                BranchPicker(
+                    stringResource(Res.string.comparison_right, view.right.title()),
+                    order,
+                    view.right.id,
+                    view.left.id,
+                ) {
                     island.selectComparison(view.left.id, it)
                 }
             }
@@ -128,23 +139,37 @@ internal fun ComparisonHeader(
         }
         if (view.pair != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !view.showRight, onClick = { island.showComparisonSide(false) },
-                    label = { Text(stringResource(Res.string.comparison_select_left)) })
-                FilterChip(selected = view.showRight, onClick = { island.showComparisonSide(true) },
-                    label = { Text(stringResource(Res.string.comparison_select_right)) })
+                FilterChip(
+                    selected = !view.showRight,
+                    onClick = { island.showComparisonSide(false) },
+                    label = { Text(stringResource(Res.string.comparison_select_left)) },
+                )
+                FilterChip(
+                    selected = view.showRight,
+                    onClick = { island.showComparisonSide(true) },
+                    label = { Text(stringResource(Res.string.comparison_select_right)) },
+                )
             }
             val side = if (view.showRight) view.right else view.left
-            Text(if (diagnostics || island.key.rules < ShapingRulesVersion) {
-                stringResource(Res.string.comparison_viewing, side.title(), view.pair.tick.toString())
-            } else stringResource(Res.string.shape_compare_viewing, side.title()))
+            Text(
+                if (diagnostics || island.key.rules < SHAPING_RULES_VERSION) {
+                    stringResource(Res.string.comparison_viewing, side.title(), view.pair.tick.toString())
+                } else {
+                    stringResource(Res.string.shape_compare_viewing, side.title())
+                },
+            )
         }
     }
 }
 
 @Composable
 internal fun BranchPicker(
-    label: String, branches: List<BranchSummary>, selected: Int, opposite: Int,
-    showTicks: Boolean = true, onSelect: (Int) -> Unit,
+    label: String,
+    branches: List<BranchSummary>,
+    selected: Int,
+    opposite: Int,
+    showTicks: Boolean = true,
+    onSelect: (Int) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -155,10 +180,16 @@ internal fun BranchPicker(
                     text = {
                         Column {
                             Text(branch.title())
-                            if (showTicks) Text(
-                                stringResource(Res.string.timeline_range, branch.start.toString(), branch.head.toString()),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            if (showTicks) {
+                                Text(
+                                    stringResource(
+                                        Res.string.timeline_range,
+                                        branch.start.toString(),
+                                        branch.head.toString(),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                         }
                     },
                     enabled = branch.id != selected && branch.id != opposite,
@@ -177,11 +208,21 @@ internal fun ComparisonOverlay(view: ComparisonView, modifier: Modifier = Modifi
     val message = when {
         view.range.isEmpty() -> {
             val earlier = if (view.left.head < view.right.head) view.left else view.right
-            if (diagnostics) stringResource(Res.string.comparison_disjoint, earlier.title(), view.range.first.toString())
-            else stringResource(Res.string.shape_compare_disjoint, earlier.title())
+            if (diagnostics) {
+                stringResource(Res.string.comparison_disjoint, earlier.title(), view.range.first.toString())
+            } else {
+                stringResource(Res.string.shape_compare_disjoint, earlier.title())
+            }
         }
+
         view.failed -> stringResource(Res.string.timeline_seek_failed)
-        view.pair == null -> if (diagnostics) stringResource(Res.string.comparison_loading, view.tick.toString()) else stringResource(Res.string.shape_compare_loading)
+
+        view.pair == null -> if (diagnostics) {
+            stringResource(Res.string.comparison_loading, view.tick.toString())
+        } else {
+            stringResource(Res.string.shape_compare_loading)
+        }
+
         else -> return
     }
     Board(modifier, padding = 12.dp) {
@@ -201,28 +242,36 @@ internal fun ComparisonDetails(island: IslandLoad.Ready, view: ComparisonView, d
         target?.let(island::compareAt)
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val showTicks = diagnostics || island.key.rules < ShapingRulesVersion
-        if (showTicks) Text(stringResource(Res.string.comparison_ticks, view.range.first.toString(), view.range.last.toString()))
-        TimelineScrubber(view.range, tick, enabled = true, showTicks = showTicks, onSeek = island::compareAt)
-        if (showTicks) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { if (it.length <= 19 && it.all { char -> char in '0'..'9' }) input = it },
-                modifier = Modifier.widthIn(max = 175.dp).submitTickOnEnter {
-                    if (target == null) false else {
-                        seek()
-                        true
-                    }
-                },
-                label = { Text(stringResource(Res.string.timeline_tick_entry)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { if (target != null) seek() }),
+        val showTicks = diagnostics || island.key.rules < SHAPING_RULES_VERSION
+        if (showTicks) {
+            Text(
+                stringResource(Res.string.comparison_ticks, view.range.first.toString(), view.range.last.toString()),
             )
-            OutlinedButton(
-                enabled = target != null,
-                onClick = ::seek,
-            ) { Text(stringResource(Res.string.timeline_seek)) }
+        }
+        TimelineScrubber(view.range, tick, enabled = true, showTicks = showTicks, onSeek = island::compareAt)
+        if (showTicks) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { if (it.length <= 19 && it.all { char -> char in '0'..'9' }) input = it },
+                    modifier = Modifier.widthIn(max = 175.dp).submitTickOnEnter {
+                        if (target == null) {
+                            false
+                        } else {
+                            seek()
+                            true
+                        }
+                    },
+                    label = { Text(stringResource(Res.string.timeline_tick_entry)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { if (target != null) seek() }),
+                )
+                OutlinedButton(
+                    enabled = target != null,
+                    onClick = ::seek,
+                ) { Text(stringResource(Res.string.timeline_seek)) }
+            }
         }
         val pair = view.pair ?: return@Column
         ComparisonTable(view, pair.left, pair.right)
@@ -234,8 +283,13 @@ internal fun ComparisonDetails(island: IslandLoad.Ready, view: ComparisonView, d
 @Composable
 internal fun ComparisonTable(view: ComparisonView, left: ComparedBranch, right: ComparedBranch) {
     val labels = listOf(
-        Res.string.comparison_saplings, Res.string.comparison_browse, Res.string.comparison_forage,
-        Res.string.comparison_rabbits, Res.string.comparison_deer, Res.string.comparison_births, Res.string.comparison_deaths,
+        Res.string.comparison_saplings,
+        Res.string.comparison_browse,
+        Res.string.comparison_forage,
+        Res.string.comparison_rabbits,
+        Res.string.comparison_deer,
+        Res.string.comparison_births,
+        Res.string.comparison_deaths,
     )
     val leftValues = left.metrics.values()
     val rightValues = right.metrics.values()
@@ -247,7 +301,14 @@ internal fun ComparisonTable(view: ComparisonView, left: ComparedBranch, right: 
         BoxWithConstraints(Modifier.padding(12.dp)) {
             val compact = maxWidth < 420.dp || LocalDensity.current.fontScale >= 1.3f
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricRow("", view.left.title(), view.right.title(), stringResource(Res.string.comparison_delta), compact, header = true)
+                MetricRow(
+                    "",
+                    view.left.title(),
+                    view.right.title(),
+                    stringResource(Res.string.comparison_delta),
+                    compact,
+                    header = true,
+                )
                 HorizontalDivider()
                 val firstShape = left.projection.shaping
                 val secondShape = right.projection.shaping
@@ -273,10 +334,28 @@ internal fun ComparisonTable(view: ComparisonView, left: ComparedBranch, right: 
                 if (leftWildlife != null && rightWildlife != null) {
                     val foxDelta = rightWildlife.foxes - leftWildlife.foxes
                     val catchDelta = rightWildlife.catches - leftWildlife.catches
-                    MetricRow(stringResource(Res.string.comparison_foxes), leftWildlife.foxes.toString(),
-                        rightWildlife.foxes.toString(), if (foxDelta > 0) "+$foxDelta" else foxDelta.toString(), compact)
-                    MetricRow(stringResource(Res.string.comparison_catches), leftWildlife.catches.toString(),
-                        rightWildlife.catches.toString(), if (catchDelta > 0) "+$catchDelta" else catchDelta.toString(), compact)
+                    MetricRow(
+                        stringResource(Res.string.comparison_foxes),
+                        leftWildlife.foxes.toString(),
+                        rightWildlife.foxes.toString(),
+                        if (foxDelta > 0) {
+                            "+$foxDelta"
+                        } else {
+                            foxDelta.toString()
+                        },
+                        compact,
+                    )
+                    MetricRow(
+                        stringResource(Res.string.comparison_catches),
+                        leftWildlife.catches.toString(),
+                        rightWildlife.catches.toString(),
+                        if (catchDelta > 0) {
+                            "+$catchDelta"
+                        } else {
+                            catchDelta.toString()
+                        },
+                        compact,
+                    )
                 }
                 // Living worlds: the wolves the player set down and their pups.
                 val leftLife = left.projection.life
@@ -285,8 +364,13 @@ internal fun ComparisonTable(view: ComparisonView, left: ComparedBranch, right: 
                     val first = leftLife.census[Species.Wolf] ?: 0
                     val second = rightLife.census[Species.Wolf] ?: 0
                     val change = second - first
-                    MetricRow(stringResource(Res.string.species_wolves), first.toString(), second.toString(),
-                        if (change > 0) "+$change" else change.toString(), compact)
+                    MetricRow(
+                        stringResource(Res.string.species_wolves),
+                        first.toString(),
+                        second.toString(),
+                        if (change > 0) "+$change" else change.toString(),
+                        compact,
+                    )
                 }
                 val a = left.settlement
                 val b = right.settlement
@@ -298,7 +382,17 @@ internal fun ComparisonTable(view: ComparisonView, left: ComparedBranch, right: 
                         Triple(Res.string.comparison_homes, a.homes, b.homes),
                     )) {
                         val change = second - first
-                        MetricRow(stringResource(label), first.toString(), second.toString(), if (change > 0) "+$change" else change.toString(), compact)
+                        MetricRow(
+                            stringResource(label),
+                            first.toString(),
+                            second.toString(),
+                            if (change > 0) {
+                                "+$change"
+                            } else {
+                                change.toString()
+                            },
+                            compact,
+                        )
                     }
                 }
             }
@@ -307,14 +401,31 @@ internal fun ComparisonTable(view: ComparisonView, left: ComparedBranch, right: 
 }
 
 @Composable
-private fun ComparisonValue(label: org.jetbrains.compose.resources.StringResource, left: Int, right: Int, compact: Boolean) {
+private fun ComparisonValue(
+    label: org.jetbrains.compose.resources.StringResource,
+    left: Int,
+    right: Int,
+    compact: Boolean,
+) {
     val change = right - left
-    MetricRow(stringResource(label), left.toString(), right.toString(),
-        if (change > 0) "+$change" else change.toString(), compact)
+    MetricRow(
+        stringResource(label),
+        left.toString(),
+        right.toString(),
+        if (change > 0) "+$change" else change.toString(),
+        compact,
+    )
 }
 
 @Composable
-private fun MetricRow(label: String, left: String, right: String, delta: String, compact: Boolean, header: Boolean = false) {
+private fun MetricRow(
+    label: String,
+    left: String,
+    right: String,
+    delta: String,
+    compact: Boolean,
+    header: Boolean = false,
+) {
     val style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium
     Column {
         if (compact && label.isNotEmpty()) Text(label, style = style)
@@ -328,21 +439,42 @@ private fun MetricRow(label: String, left: String, right: String, delta: String,
 }
 
 @Composable
-private fun ComparisonEvents(island: IslandLoad.Ready, branch: BranchSummary, side: ComparedBranch, view: ComparisonView) {
-    Text(stringResource(Res.string.comparison_events, branch.title()), style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.semantics { heading() })
+private fun ColumnScope.ComparisonEvents(
+    island: IslandLoad.Ready,
+    branch: BranchSummary,
+    side: ComparedBranch,
+    view: ComparisonView,
+) {
+    Text(
+        stringResource(Res.string.comparison_events, branch.title()),
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.semantics { heading() },
+    )
     val wildlifeMoments = side.projection.wildlife?.moments.orEmpty().filter { it.tick > branch.start }.takeLast(3)
     val welfare = side.projection.shaping?.welfare
-    if (welfare?.firstShortage != null) Text(stringResource(Res.string.shape_shortage_event), style = MaterialTheme.typography.bodySmall)
-    if (welfare?.firstRecovery != null) Text(stringResource(Res.string.shape_recovered_event), style = MaterialTheme.typography.bodySmall)
-    if (side.events.isEmpty() && wildlifeMoments.isEmpty() && side.settlementEvents.isEmpty() && welfare?.firstShortage == null) {
+    if (welfare?.firstShortage != null) {
+        Text(stringResource(Res.string.shape_shortage_event), style = MaterialTheme.typography.bodySmall)
+    }
+    if (welfare?.firstRecovery != null) {
+        Text(stringResource(Res.string.shape_recovered_event), style = MaterialTheme.typography.bodySmall)
+    }
+    if (side.events.isEmpty() && wildlifeMoments.isEmpty() && side.settlementEvents.isEmpty() &&
+        welfare?.firstShortage == null
+    ) {
         Text(stringResource(Res.string.comparison_no_events))
     }
-    for (milestone in side.settlementEvents) Text(milestone.label(island.key.rules < ShapingRulesVersion), style = MaterialTheme.typography.bodySmall)
+    for (milestone in side.settlementEvents) {
+        Text(
+            milestone.label(island.key.rules < SHAPING_RULES_VERSION),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     for (moment in wildlifeMoments) Text(moment.description(), style = MaterialTheme.typography.bodySmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (marker in side.events) {
-            OutlinedButton(onClick = { island.inspectComparisonEvent(branch.id, marker) }) { Text(marker.label(island.key.rules < ShapingRulesVersion)) }
+            OutlinedButton(onClick = {
+                island.inspectComparisonEvent(branch.id, marker)
+            }) { Text(marker.label(island.key.rules < SHAPING_RULES_VERSION)) }
         }
     }
     if (view.event?.branchId == branch.id) {

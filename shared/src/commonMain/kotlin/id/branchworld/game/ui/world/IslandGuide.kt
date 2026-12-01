@@ -1,6 +1,7 @@
 package id.branchworld.game.ui.world
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -30,8 +31,8 @@ import branchworld.shared.generated.resources.stone_headwaters
 import branchworld.shared.generated.resources.stone_lake
 import branchworld.shared.generated.resources.tarn_outlet
 import branchworld.shared.generated.resources.wet_season
-import id.branchworld.simulation.core.WatershedWorldgenVersion
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.ecology.environment.Season
 import id.branchworld.simulation.projection.BankCondition
 import id.branchworld.simulation.projection.WatershedPose
@@ -43,18 +44,23 @@ import org.jetbrains.compose.resources.stringResource
 
 internal fun islandTitle(key: TerrainKey) = when {
     // The gallery islands keep their names whether drawn at the classic size (v2) or the large one (v3).
-    key.worldgenVersion >= WatershedWorldgenVersion && key.seed == IslandSeeds[1] -> Res.string.cairnwater
-    key.worldgenVersion >= WatershedWorldgenVersion && key.seed == IslandSeeds[2] -> Res.string.heron_reach
-    key.seed == IslandSeeds.first() -> Res.string.fading_grove
+    key.worldgenVersion >= WATERSHED_WORLDGEN_VERSION && key.seed == ISLAND_SEEDS[1] -> Res.string.cairnwater
+
+    key.worldgenVersion >= WATERSHED_WORLDGEN_VERSION && key.seed == ISLAND_SEEDS[2] -> Res.string.heron_reach
+
+    key.seed == ISLAND_SEEDS.first() -> Res.string.fading_grove
+
     else -> Res.string.other_island
 }
 
 @Composable
-internal fun LandscapeGuide(watershed: Watershed, pose: WatershedPose, onFocus: (LandmarkKind) -> Unit) {
+internal fun ColumnScope.LandscapeGuide(watershed: Watershed, pose: WatershedPose, onFocus: (LandmarkKind) -> Unit) {
     var selected by rememberSaveable(watershed.landscape) { mutableStateOf(LandmarkKind.Basin.name) }
     val current = LandmarkKind.valueOf(selected)
-    Text(stringResource(if (pose.season == Season.Dry) Res.string.dry_season else Res.string.wet_season),
-        style = MaterialTheme.typography.titleSmall)
+    Text(
+        stringResource(if (pose.season == Season.Dry) Res.string.dry_season else Res.string.wet_season),
+        style = MaterialTheme.typography.titleSmall,
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (landmark in watershed.landmarks) {
             FilterChip(selected = current == landmark.kind, onClick = {
@@ -78,11 +84,13 @@ private fun landmarkName(landscape: IslandLandscape, kind: LandmarkKind) = when 
         IslandLandscape.Tarn -> Res.string.stone_headwaters
         IslandLandscape.Marsh -> Res.string.salt_headwaters
     }
+
     LandmarkKind.Basin -> when (landscape) {
         IslandLandscape.Valley -> Res.string.hollow_bend
         IslandLandscape.Tarn -> Res.string.stone_lake
         IslandLandscape.Marsh -> Res.string.heron_marsh
     }
+
     LandmarkKind.Estuary -> when (landscape) {
         IslandLandscape.Valley -> Res.string.reed_estuary
         IslandLandscape.Tarn -> Res.string.tarn_outlet

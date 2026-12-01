@@ -4,23 +4,29 @@ import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.settlement.record
 import kotlinx.serialization.Serializable
 
-internal const val RangeLogLimit = 32
-internal const val MaximumRefuges = 4
+internal const val RANGE_LOG_LIMIT = 32
+internal const val MAXIMUM_REFUGES = 4
+
 /** Grazing ticks a herd adds to a settlement's fields when it pushes through. */
-internal const val TrampledGrazing = 16
+internal const val TRAMPLED_GRAZING = 16
 
 @Serializable
 enum class RangeEventKind(internal val code: Int) {
     /** The herd leader set out for the season's range. [RangeEvent.detail] is the range: 1 wet, 2 dry. */
     HerdSetOut(1),
+
     /** The herd reached its range along an undisturbed way. [RangeEvent.detail] is the ticks spent travelling. */
     HerdCrossed(2),
+
     /** No undisturbed way existed, so the herd pushed through a settlement. [RangeEvent.detail] is the site id. */
     HerdPushedThrough(3),
+
     /** A calf was born on the wet-season meadow. [RangeEvent.detail] is the calf's id modulo 2^31. */
     CalfBorn(4),
+
     /** The Keeper declared a refuge. [RangeEvent.detail] is the region. */
     RefugeDeclared(5),
+
     /** The herd reached a wet-season pasture that a settlement now disturbs, so it cannot calve there. */
     PastureSettled(6),
 }
@@ -53,5 +59,5 @@ data class HabitatState(
     fun protects(region: Int) = refuges.any { it.region == region }
 
     fun record(event: RangeEvent): HabitatState =
-        copy(log = if (log.size < RangeLogLimit) log + event else log.drop(1) + event)
+        copy(log = if (log.size < RANGE_LOG_LIMIT) log + event else log.drop(1) + event)
 }

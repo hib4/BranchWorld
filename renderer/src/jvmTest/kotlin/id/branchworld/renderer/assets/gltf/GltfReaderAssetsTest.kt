@@ -8,7 +8,7 @@ import de.fabmax.kool.math.Vec3f
 import de.fabmax.kool.modules.gltf.GltfFile
 import de.fabmax.kool.modules.gltf.GltfLoadConfig
 import de.fabmax.kool.util.Uint8BufferImpl
-import id.branchworld.renderer.assets.CreatureClips
+import id.branchworld.renderer.assets.CREATURE_CLIPS
 import id.branchworld.renderer.assets.DioramaAsset
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -23,8 +23,11 @@ import kotlin.test.assertTrue
 class GltfReaderAssetsTest {
     private val folder = File("src/commonMain/resources/diorama")
 
-    private fun read(file: File): GltfModel = if (file.extension == "glb") GltfReader.readGlb(file.readBytes())
-        else GltfReader.readGltf(file.readText()) { uri -> File(file.parentFile, uri).readBytes() }
+    private fun read(file: File): GltfModel = if (file.extension == "glb") {
+        GltfReader.readGlb(file.readBytes())
+    } else {
+        GltfReader.readGltf(file.readText()) { uri -> File(file.parentFile, uri).readBytes() }
+    }
 
     @Test
     fun everyShippedModelReadsIntoWellFormedTriangles() {
@@ -36,14 +39,17 @@ class GltfReaderAssetsTest {
             assertTrue(model.meshes.isNotEmpty(), file.name)
             for (primitive in model.meshes.flatMap { it.primitives }) {
                 assertEquals(0, primitive.indices.size % 3, file.name)
-                assertTrue(primitive.indices.all { it in 0 until primitive.vertexCount }, file.name)
+                assertTrue(primitive.indices.all { it in 0..<primitive.vertexCount }, file.name)
                 assertEquals(primitive.vertexCount * 3, primitive.normals?.size, file.name)
                 primitive.texCoords?.let { assertEquals(primitive.vertexCount * 2, it.size, file.name) }
                 primitive.material?.let { assertTrue(it in model.materials.indices, file.name) }
             }
             for (image in model.images) {
-                if (image.uri != null) assertTrue(File(file.parentFile, image.uri).isFile, "${file.name} ${image.uri}")
-                else assertTrue(image.bytes!!.isNotEmpty(), file.name)
+                if (image.uri != null) {
+                    assertTrue(File(file.parentFile, image.uri).isFile, "${file.name} ${image.uri}")
+                } else {
+                    assertTrue(image.bytes!!.isNotEmpty(), file.name)
+                }
             }
             for (skin in model.skins) {
                 assertEquals(skin.joints.size * 16, skin.inverseBindMatrices?.size, file.name)
@@ -57,7 +63,12 @@ class GltfReaderAssetsTest {
     fun animalsCarryEveryClipTheMotionPlaysAndTheirColourMap() {
         for (asset in listOf(DioramaAsset.Bunny, DioramaAsset.Deer, DioramaAsset.Fox, DioramaAsset.Wolf)) {
             val model = read(File(folder, asset.file))
-            for (clip in CreatureClips) assertTrue(assertNotNull(model.clip(clip), "$asset $clip").duration > 0f, "$asset $clip")
+            for (clip in CREATURE_CLIPS) {
+                assertTrue(
+                    assertNotNull(model.clip(clip), "$asset $clip").duration > 0f,
+                    "$asset $clip",
+                )
+            }
             assertEquals("Textures/colormap.png", model.images.single().uri)
             assertEquals(0, model.materials.single().baseColorImage)
         }
@@ -67,9 +78,15 @@ class GltfReaderAssetsTest {
     fun samplingAtAKeyframeReturnsThatKeyframe() {
         val model = read(File(folder, DioramaAsset.Fox.file))
         val values = FloatArray(4)
-        for (clip in model.clips) for (channel in clip.channels) for (key in channel.times.indices) {
-            ClipSampler.sample(channel, channel.times[key], values)
-            for (i in 0 until channel.width) assertEquals(channel.values[key * channel.width + i], values[i], 1e-5f)
+        for (clip in model.clips) {
+            for (channel in clip.channels) {
+                for (key in channel.times.indices) {
+                    ClipSampler.sample(channel, channel.times[key], values)
+                    for (i in 0..<channel.width) {
+                        assertEquals(channel.values[key * channel.width + i], values[i], 1e-5f)
+                    }
+                }
+            }
         }
     }
 
@@ -81,8 +98,10 @@ class GltfReaderAssetsTest {
             val ours = GltfReader.readGlb(bytes)
             val sampler = ClipSampler(ours)
             val kool = runBlocking { GltfFile(Uint8BufferImpl(ByteBuffer.wrap(bytes)), asset.path).getOrThrow() }
-                .makeModel(GltfLoadConfig(loadAnimations = true, applyTransforms = false, mergeMeshesByMaterial = false))
-            for (clipName in CreatureClips) {
+                .makeModel(
+                    GltfLoadConfig(loadAnimations = true, applyTransforms = false, mergeMeshesByMaterial = false),
+                )
+            for (clipName in CREATURE_CLIPS) {
                 val clip = ours.clip(clipName)!!
                 val index = kool.animations.indexOfFirst { it.name == clipName && it.duration > 0f }
                 assertEquals(clip.duration, kool.animations[index].duration, 1e-5f)
@@ -99,9 +118,14 @@ class GltfReaderAssetsTest {
                         compared++
                         val expected = koolNode.transform.matrixF
                         val actual = pose[node].matrix()
-                        for (row in 0 until 4) for (col in 0 until 4) {
-                            val (e, a) = expected[row, col] to actual[row, col]
-                            assertTrue(abs(e - a) < 2e-4f, "$asset $clipName t=$time node $name [$row,$col]: $e vs $a")
+                        for (row in 0..<4) {
+                            for (col in 0..<4) {
+                                val (e, a) = expected[row, col] to actual[row, col]
+                                assertTrue(
+                                    abs(e - a) < 2e-4f,
+                                    "$asset $clipName t=$time node $name [$row,$col]: $e vs $a",
+                                )
+                            }
                         }
                     }
                     // The body, four legs and the animated root must all have been checked.

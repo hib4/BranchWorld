@@ -13,9 +13,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.lifecycle.Lifecycle
@@ -72,22 +72,33 @@ class DesktopOnboardingUiTest {
 
     private fun ComposeUiTest.launch(store: MemoryStore): Harness {
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         val app = Harness()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                App(AppServices(viewport = worldViewport(present = { app.controller.present(it) }) { modifier, projection ->
-                    SideEffect {
-                        app.controller.showWorld(projection)
-                        app.world = projection
-                    }
-                    Box(modifier.onSizeChanged {
-                        app.width = it.width.toFloat()
-                        app.height = it.height.toFloat()
-                        app.controller.resize(it.width, it.height)
-                    }.testTag("viewport").pointerCameraInput(app.controller))
-                }, saveStore = store))
+                App(
+                    AppServices(
+                        viewport = worldViewport(present = {
+                            app.controller.present(it)
+                        }) { modifier, projection ->
+                            SideEffect {
+                                app.controller.showWorld(projection)
+                                app.world = projection
+                            }
+                            Box(
+                                modifier.onSizeChanged {
+                                    app.width = it.width.toFloat()
+                                    app.height = it.height.toFloat()
+                                    app.controller.resize(it.width, it.height)
+                                }.testTag("viewport").pointerCameraInput(app.controller),
+                            )
+                        },
+                        saveStore = store,
+                    ),
+                )
             }
         }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("New world").fetchSemanticsNodes().isNotEmpty() }
@@ -104,7 +115,8 @@ class DesktopOnboardingUiTest {
         return checkNotNull(app.world)
     }
 
-    private fun ComposeUiTest.shows(text: String) = onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun ComposeUiTest.shows(text: String) =
+        onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun ComposeUiTest.awaitText(text: String, millis: Long = 10_000) {
         try {
@@ -121,17 +133,36 @@ class DesktopOnboardingUiTest {
         val pose = app.controller.camera.value
         fun screen(cell: GridCell): Pair<Float, Float>? {
             val center = cellPosition(cell.x, cell.z, source.terrain.cellAt(cell.x, cell.z)!!.elevationTwice)
-            return pose.screenPoint(Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z), app.width, app.height)
+            return pose.screenPoint(
+                Point3(center.x, source.terrain.heightAt(center.x, center.z), center.z),
+                app.width,
+                app.height,
+            )
         }
         val aim = app.width * 0.58f to app.height * 0.45f
-        val open = IslandEcology(source.terrain).roamCells(Species.Rabbit).filter { source.terrain.cellAt(it.x, it.z)!!.walkable }
+        val open = IslandEcology(source.terrain).roamCells(Species.Rabbit).filter {
+            source.terrain.cellAt(it.x, it.z)!!.walkable
+        }
             .mapNotNull { cell -> screen(cell)?.let { cell to it } }
             // Only cells the real picking lands on from here: a hill in front would take the click instead.
-            .filter { (cell, at) -> app.controller.pick(at.first, at.second, app.width, app.height, 0f)?.ground?.let { it.x == cell.x && it.z == cell.z } == true }
+            .filter { (cell, at) ->
+                app.controller.pick(at.first, at.second, app.width, app.height, 0f)?.ground?.let {
+                    it.x ==
+                        cell.x &&
+                        it.z == cell.z
+                } ==
+                    true
+            }
             .map { (cell, at) -> cell to hypot(at.first - aim.first, at.second - aim.second) }
             .filter { it.second < app.width * 0.2f }.sortedBy { it.second }.map { it.first }
         return open.fold(emptyList<GridCell>()) { chosen, cell ->
-            if (chosen.size < count && chosen.all { abs(it.x - cell.x) + abs(it.z - cell.z) >= 3 }) chosen + cell else chosen
+            if (chosen.size < count &&
+                chosen.all { abs(it.x - cell.x) + abs(it.z - cell.z) >= 3 }
+            ) {
+                chosen + cell
+            } else {
+                chosen
+            }
         }
     }
 
@@ -139,8 +170,11 @@ class DesktopOnboardingUiTest {
     private fun ComposeUiTest.clickCell(app: Harness, source: WorldRenderSource, x: Int, z: Int) {
         val terrain = source.terrain
         val center = cellPosition(x, z, terrain.cellAt(x, z)!!.elevationTwice)
-        val (px, py) = app.controller.camera.value.screenPoint(Point3(center.x, terrain.heightAt(center.x, center.z), center.z),
-            app.width, app.height)!!
+        val (px, py) = app.controller.camera.value.screenPoint(
+            Point3(center.x, terrain.heightAt(center.x, center.z), center.z),
+            app.width,
+            app.height,
+        )!!
         onNodeWithTag("viewport").performMouseInput {
             moveTo(Offset(px, py))
             press(MouseButton.Primary)
@@ -251,7 +285,7 @@ class DesktopOnboardingUiTest {
         awaitText("Another history", 20_000)
         tap("Close")
         awaitText("The world is yours")
-        waitUntil(timeoutMillis = 5_000) { store.profile.contains("\"status\":\"Completed\"") }
+        waitUntil(timeoutMillis = 5_000) { store.profile.contains(""""status":"Completed"""") }
         tap("Off you go")
         waitUntil(timeoutMillis = 5_000) { !shows("The world is yours") }
         // The view is the rewound moment, before anything was set down; the tour changed nothing on the way.
@@ -269,7 +303,7 @@ class DesktopOnboardingUiTest {
             awaitText("Look around")
             tap("Skip tour")
             waitUntil(timeoutMillis = 5_000) { !shows("Look around") }
-            waitUntil(timeoutMillis = 5_000) { store.profile.contains("\"status\":\"Skipped\"") }
+            waitUntil(timeoutMillis = 5_000) { store.profile.contains(""""status":"Skipped"""") }
         }
         runDesktopComposeUiTest(width = 1280, height = 800) {
             launch(store)
@@ -300,7 +334,7 @@ class DesktopOnboardingUiTest {
             // Leaving for the title keeps the world and the tour's place in it.
             tap("Menu")
             tap("Return to home")
-            waitUntil(timeoutMillis = 5_000) { store.profile.contains("\"step\":\"meet\"") }
+            waitUntil(timeoutMillis = 5_000) { store.profile.contains(""""step":"meet"""") }
         }
         runDesktopComposeUiTest(width = 1280, height = 800) {
             val app = launch(store)

@@ -1,6 +1,6 @@
 package id.branchworld.game.platform
 
-class WebPlatform : Platform {
+private class WebPlatform : Platform {
     override val name: String = "Web"
 }
 

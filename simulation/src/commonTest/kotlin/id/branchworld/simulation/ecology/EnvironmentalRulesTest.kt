@@ -3,9 +3,9 @@ package id.branchworld.simulation.ecology
 import id.branchworld.simulation.command.ReforestRegion
 import id.branchworld.simulation.command.SetDestination
 import id.branchworld.simulation.command.SupplementForage
-import id.branchworld.simulation.core.EnvironmentalRulesVersion
+import id.branchworld.simulation.core.ENVIRONMENTAL_RULES_VERSION
 import id.branchworld.simulation.core.canonicalHash
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.ecology.environment.Weather
 import id.branchworld.simulation.engine.EcologyEngine
 import id.branchworld.simulation.legacy.canonicalHash
@@ -23,17 +23,17 @@ import kotlin.test.assertTrue
 class EnvironmentalRulesTest {
     @Test
     fun checkpointAndReversedAdmissionReplayMatchAcrossThreeSeeds() {
-        for ((seed, hashes) in GoldenHashes) {
+        for ((seed, hashes) in GOLDEN_HASHES) {
             val terrain = IslandGenerator.generate(TerrainKey(seed))
-            val live = EcologyEngine(terrain, rulesVersion = EnvironmentalRulesVersion)
-            val replay = EcologyEngine(terrain, rulesVersion = EnvironmentalRulesVersion)
+            val live = EcologyEngine(terrain, rulesVersion = ENVIRONMENTAL_RULES_VERSION)
+            val replay = EcologyEngine(terrain, rulesVersion = ENVIRONMENTAL_RULES_VERSION)
             val region = live.inspectRegions().indexOfFirst { it.canPlant }
             val commands = listOf(
                 SetDestination(1, 0, 1, assertNotNull(live.steeringTarget(left = true))),
                 ReforestRegion(301, 0, region),
                 SupplementForage(301, 1, region),
             )
-            assertFalse(live.submit(ReforestRegion(1, 0, RegionCount)))
+            assertFalse(live.submit(ReforestRegion(1, 0, REGION_COUNT)))
             commands.forEach { assertTrue(live.submit(it)) }
             assertFalse(live.submit(SupplementForage(301, 0, region)))
             commands.reversed().forEach { assertTrue(replay.submit(it)) }
@@ -57,7 +57,7 @@ class EnvironmentalRulesTest {
     @Test
     fun rainDoublesActualGrowthAndDaylightFollowsTick() {
         val terrain = IslandGenerator.generate(TerrainKey(104729))
-        val live = EcologyEngine(terrain, rulesVersion = EnvironmentalRulesVersion)
+        val live = EcologyEngine(terrain, rulesVersion = ENVIRONMENTAL_RULES_VERSION)
         val dry = live.advanceTo(299)
         assertEquals(Weather.Dry, dry.environment?.weather)
         assertEquals(Weather.Rain, live.advance().environment?.weather)
@@ -75,7 +75,10 @@ class EnvironmentalRulesTest {
 
         val patch = dry.patches.first().copy(biomass = 20)
         val control = dry.copy(patches = listOf(patch), creatures = emptyList())
-        val dryResult = EcologyEngine(terrain, control.copy(environment = dry.environment?.copy(nextChange = 301))).advance()
+        val dryResult = EcologyEngine(
+            terrain,
+            control.copy(environment = dry.environment?.copy(nextChange = 301)),
+        ).advance()
         val rainResult = EcologyEngine(terrain, control).advance()
         assertEquals(patch.regrowth.toLong(), dryResult.ledger.regrown - dry.ledger.regrown)
         assertEquals(patch.regrowth * 2L, rainResult.ledger.regrown - dry.ledger.regrown)
@@ -85,7 +88,7 @@ class EnvironmentalRulesTest {
     @Test
     fun interventionsChangeRealForageAndDeerEatPlantedBrowse() {
         val terrain = IslandGenerator.generate(TerrainKey(104729))
-        val control = EcologyEngine(terrain, rulesVersion = EnvironmentalRulesVersion)
+        val control = EcologyEngine(terrain, rulesVersion = ENVIRONMENTAL_RULES_VERSION)
         val checkpoint = control.advanceTo(300)
         val region = 6 // B3
         val trees = EcologyEngine(terrain, checkpoint)
@@ -103,7 +106,9 @@ class EnvironmentalRulesTest {
         assertEquals(supplemented - unchanged, supply.state.ledger.introduced.toInt())
         assertTrue(supplemented > unchanged && supplemented - unchanged <= 120)
         assertTrue(trees.state.renderProjection(terrain).forage.any { it.planted })
-        println("INTERVENTIONS,301,$region,$before,$unchanged,${planted.size},${trees.state.ledger.introduced},$supplemented")
+        println(
+            "INTERVENTIONS,301,$region,$before,$unchanged,${planted.size},${trees.state.ledger.introduced},$supplemented",
+        )
 
         repeat(599) {
             val prior = trees.state
@@ -118,19 +123,20 @@ class EnvironmentalRulesTest {
         error("No deer consumed the newly planted browse by tick 900")
     }
 
-    private fun grazingPlanted(prior: EcologyState, after: EcologyState): Creature? = after.creatures.firstOrNull { animal ->
-        animal.species == Species.Deer && animal.action == CreatureAction.Eating &&
-            after.patches.any { patch ->
-                patch.planted && patch.cell == animal.cell &&
-                    patch.biomass < (prior.patches.firstOrNull { it.cell == patch.cell }?.biomass ?: 0)
-            }
-    }
+    private fun grazingPlanted(prior: EcologyState, after: EcologyState): Creature? =
+        after.creatures.firstOrNull { animal ->
+            animal.species == Species.Deer && animal.action == CreatureAction.Eating &&
+                after.patches.any { patch ->
+                    patch.planted && patch.cell == animal.cell &&
+                        patch.biomass < (prior.patches.firstOrNull { it.cell == patch.cell }?.biomass ?: 0)
+                }
+        }
 
     @Test
     fun threeSeedEcologiesStayBoundedForTenThousandTicks() {
-        for (seed in IslandSeeds) {
+        for (seed in ISLAND_SEEDS) {
             val terrain = IslandGenerator.generate(TerrainKey(seed))
-            val engine = EcologyEngine(terrain, rulesVersion = EnvironmentalRulesVersion)
+            val engine = EcologyEngine(terrain, rulesVersion = ENVIRONMENTAL_RULES_VERSION)
             val start = engine.state.patches.sumOf { it.biomass }
             val region = engine.inspectRegions().indexOfFirst { it.canPlant }
             assertTrue(engine.submit(ReforestRegion(301, 0, region)))
@@ -138,11 +144,19 @@ class EnvironmentalRulesTest {
             repeat(10_000) {
                 val state = engine.advance()
                 assertTrue(state.patches.all { it.biomass in 0..it.capacity })
-                for (species in LegacySpecies) assertTrue(state.creatures.count { it.species == species } in 1..MaxPerSpecies)
-                assertEquals(start + state.ledger.introduced + state.ledger.regrown - state.ledger.consumed,
-                    state.patches.sumOf { it.biomass }.toLong())
+                for (species in LEGACY_SPECIES) {
+                    assertTrue(state.creatures.count { it.species == species } in 1..MAX_PER_SPECIES)
+                }
+                assertEquals(
+                    start + state.ledger.introduced + state.ledger.regrown - state.ledger.consumed,
+                    state.patches.sumOf { it.biomass }.toLong(),
+                )
             }
-            println("ENVIRONMENT_LONG,$seed,${engine.state.creatures.groupingBy { it.species }.eachCount()},${engine.state.patches.sumOf { it.biomass }}")
+            println(
+                "ENVIRONMENT_LONG,$seed,${engine.state.creatures.groupingBy {
+                    it.species
+                }.eachCount()},${engine.state.patches.sumOf { it.biomass }}",
+            )
         }
     }
 
@@ -152,7 +166,7 @@ class EnvironmentalRulesTest {
     }
 
     private companion object {
-        val GoldenHashes = mapOf(
+        val GOLDEN_HASHES = mapOf(
             104729L to listOf("b5f4de1f7a287385", "fa5c5e4499205d37", "8ccda88b601ba261", "33e4fbb96e965e96"),
             271828L to listOf("ebb9ae14855fe4a2", "8c481cf0d1454316", "770900245139c668", "8f8b438fcf783c7e"),
             424242L to listOf("02c833498263081a", "98abfd030a0b6957", "5261c5bc3f9ae40a", "68d2273e116636d8"),

@@ -4,9 +4,9 @@ import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.onboarding.FirstWorldTour
 import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.storage.WorldSaveStore
-import id.branchworld.simulation.core.LargeLifeRulesVersion
-import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
-import id.branchworld.simulation.core.LivingLandRulesVersion
+import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
+import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
+import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.ecology.life.WorldStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,9 +32,13 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
     suspend fun load(beforePublish: (PlayerProfile) -> Unit = {}) {
         if (current.value != null) return
         var loaded = store?.let { files ->
-            val bytes = try { files.readFile(ProfileFile, MaxProfileBytes) } catch (_: Exception) { null }
+            val bytes = try {
+                files.readFile(PROFILE_FILE, MAX_PROFILE_BYTES)
+            } catch (_: Exception) {
+                null
+            }
             PlayerProfileCodec.decode(bytes) ?: PlayerProfile().also {
-                if (bytes != null) runCatching { files.writeFile(UnreadableProfileFile, bytes) }
+                if (bytes != null) runCatching { files.writeFile(UNREADABLE_PROFILE_FILE, bytes) }
             }
         } ?: PlayerProfile()
         if (store != null && !loaded.legacyImported) {
@@ -43,13 +47,16 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
         }
         // A player who already made worlds before the tour existed is offered it, not walked into it. Once only, so a
         // tour asked for again from Settings still begins after a restart.
-        if (!loaded.seen(TourSettled)) {
-            loaded = loaded.copy(onboarding = FirstWorldTour.settle(loaded.onboarding, hasWorlds = loaded.worlds.isNotEmpty()))
-                .see(TourSettled)
+        if (!loaded.seen(TOUR_SETTLED)) {
+            loaded =
+                loaded.copy(
+                    onboarding = FirstWorldTour.settle(loaded.onboarding, hasWorlds = loaded.worlds.isNotEmpty()),
+                )
+                    .see(TOUR_SETTLED)
         }
         beforePublish(loaded)
         current.value = loaded
-        store?.let { runCatching { it.writeFile(ProfileFile, PlayerProfileCodec.encode(loaded)) } }
+        store?.let { runCatching { it.writeFile(PROFILE_FILE, PlayerProfileCodec.encode(loaded)) } }
     }
 
     fun update(change: (PlayerProfile) -> PlayerProfile) {
@@ -61,17 +68,29 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
         val number = current.value?.nextWorld ?: 1
         val slot = "world-$number.json"
         update {
-            it.copy(nextWorld = number + 1).visit(AtlasEntry(slot, seed, LargeWatershedWorldgenVersion, LivingLandRulesVersion, name = name, start = start.code))
+            it.copy(
+                nextWorld = number + 1,
+            ).visit(
+                AtlasEntry(
+                    slot,
+                    seed,
+                    LARGE_WATERSHED_WORLDGEN_VERSION,
+                    LIVING_LAND_RULES_VERSION,
+                    name = name,
+                    start = start.code,
+                ),
+            )
         }
         return IslandSessionKey.living(seed, slot, start)
     }
 
     /** Writes every change after the first load, for as long as the caller keeps collecting. */
+    @Suppress("TooGenericExceptionCaught") // An unreadable or unwritable save is reported, never a crash.
     suspend fun keepWritten() {
         val files = store ?: return
         current.filterNotNull().distinctUntilChanged().drop(1).conflate().collect { latest ->
             try {
-                files.writeFile(ProfileFile, PlayerProfileCodec.encode(latest))
+                files.writeFile(PROFILE_FILE, PlayerProfileCodec.encode(latest))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -81,9 +100,9 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
     }
 
     private companion object {
-        const val UnreadableProfileFile = "profile-unreadable.json"
+        const val UNREADABLE_PROFILE_FILE = "profile-unreadable.json"
 
         /** Marks a profile whose tour status has been settled for a player who had worlds before the tour. */
-        const val TourSettled = "tour-settled"
+        const val TOUR_SETTLED = "tour-settled"
     }
 }

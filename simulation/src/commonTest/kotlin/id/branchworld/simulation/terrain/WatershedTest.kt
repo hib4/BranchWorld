@@ -1,7 +1,7 @@
 package id.branchworld.simulation.terrain
 
-import id.branchworld.simulation.core.WatershedRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.WATERSHED_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.canonicalHash
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.IslandEcology
@@ -31,7 +31,7 @@ class WatershedTest {
         val digests = mutableSetOf<ULong>()
         val seeds = gallery + (-24L..24L).toList() + listOf(Long.MIN_VALUE, Long.MAX_VALUE)
         for (seed in seeds) {
-            val key = TerrainKey(seed, WatershedWorldgenVersion)
+            val key = TerrainKey(seed, WATERSHED_WORLDGEN_VERSION)
             val terrain = IslandGenerator.generate(key)
             val watershed = assertNotNull(terrain.watershed, "seed=$seed")
             assertTrue(digests.add(terrain.digest))
@@ -42,14 +42,20 @@ class WatershedTest {
             assertEquals(2, watershed.drinkingBanks.size)
             assertTrue(reachable.size >= 350, "seed=$seed")
             for ((x, z) in watershed.drinkingBanks) assertTrue(reachable.any { it.x == x && it.z == z })
-            for (z in TerrainGrid.Classic.min..TerrainGrid.Classic.max) for (x in TerrainGrid.Classic.min..TerrainGrid.Classic.max) {
-                val tile = watershed.waterAt(x, z) ?: continue
-                assertEquals(1, abs(x - tile.downstreamX) + abs(z - tile.downstreamZ))
-                val target = watershed.waterAt(tile.downstreamX, tile.downstreamZ)
-                if (target == null) {
-                    assertTrue(assertNotNull(terrain.cellAt(tile.downstreamX, tile.downstreamZ)).elevationTwice <= 0)
-                } else assertTrue(target.surfaceTwice <= tile.surfaceTwice)
-                assertTrue(terrain.cellAt(x, z)?.walkable == false)
+            for (z in TerrainGrid.CLASSIC.min..TerrainGrid.CLASSIC.max) {
+                for (x in TerrainGrid.CLASSIC.min..TerrainGrid.CLASSIC.max) {
+                    val tile = watershed.waterAt(x, z) ?: continue
+                    assertEquals(1, abs(x - tile.downstreamX) + abs(z - tile.downstreamZ))
+                    val target = watershed.waterAt(tile.downstreamX, tile.downstreamZ)
+                    if (target == null) {
+                        assertTrue(
+                            assertNotNull(terrain.cellAt(tile.downstreamX, tile.downstreamZ)).elevationTwice <= 0,
+                        )
+                    } else {
+                        assertTrue(target.surfaceTwice <= tile.surfaceTwice)
+                    }
+                    assertTrue(terrain.cellAt(x, z)?.walkable == false)
+                }
             }
             for (landmark in watershed.landmarks) {
                 var x = landmark.x
@@ -59,14 +65,20 @@ class WatershedTest {
                 var tile = watershed.waterAt(x, z)
                 assertNotNull(tile)
                 while (tile != null) {
-                    assertTrue(length++ < TerrainGrid.Classic.size * TerrainGrid.Classic.size, "drainage cycle on seed=$seed")
+                    assertTrue(
+                        length++ < TerrainGrid.CLASSIC.size * TerrainGrid.CLASSIC.size,
+                        "drainage cycle on seed=$seed",
+                    )
                     assertTrue(tile.surfaceTwice <= previous, "upstream step on seed=$seed")
                     previous = tile.surfaceTwice
                     x = tile.downstreamX
                     z = tile.downstreamZ
                     tile = watershed.waterAt(x, z)
                 }
-                assertTrue(assertNotNull(terrain.cellAt(x, z)).elevationTwice <= 0, "outlet on dry ground for seed=$seed")
+                assertTrue(
+                    assertNotNull(terrain.cellAt(x, z)).elevationTwice <= 0,
+                    "outlet on dry ground for seed=$seed",
+                )
             }
         }
         val landscapes = gallery.map { assertNotNull(IslandGenerator.generate(TerrainKey(it, 2)).watershed).landscape }
@@ -76,7 +88,7 @@ class WatershedTest {
     @Test
     fun dryBanksRecoverAndFeedTheEcologyAfterRain() {
         val terrain = IslandGenerator.generate(TerrainKey(104729, 2))
-        val engine = EcologyEngine(terrain, rulesVersion = WatershedRulesVersion)
+        val engine = EcologyEngine(terrain, rulesVersion = WATERSHED_RULES_VERSION)
         val start = engine.state
         repeat(299) { engine.advance() }
         val dry = engine.state
@@ -90,8 +102,10 @@ class WatershedTest {
         assertTrue(rain.ledger.regrown - dry.ledger.regrown > 0)
         val field = assertNotNull(rain.settlements?.sites?.firstOrNull()).field
         val economy = SettlementEconomy(IslandEcology(terrain))
-        assertTrue(economy.cropYield(field, 3, Weather.Rain, recharge) >
-            economy.cropYield(field, 3, Weather.Dry, dry.environment?.recharge))
+        assertTrue(
+            economy.cropYield(field, 3, Weather.Rain, recharge) >
+                economy.cropYield(field, 3, Weather.Dry, dry.environment?.recharge),
+        )
         repeat(1_200 - 479) { engine.advance() }
         assertEquals(Season.Wet, seasonAt(engine.state.tick))
         engine.validateSavedState()
@@ -100,7 +114,7 @@ class WatershedTest {
     @Test
     fun saveAndReplayPreserveBothHistoriesAcrossRain() = runSimulationTest {
         val terrain = IslandGenerator.generate(TerrainKey(104729, 2))
-        val timeline = Timeline.start(terrain, WatershedRulesVersion)
+        val timeline = Timeline.start(terrain, WATERSHED_RULES_VERSION)
         repeat(900) { timeline.advance() }
         val untouched = timeline.state.canonicalHash()
         timeline.show(assertNotNull(timeline.seek(1, 260)).replay())
@@ -124,5 +138,4 @@ class WatershedTest {
         val wrongVersion = bytes.decodeToString().replaceFirst("\"worldgenVersion\":2", "\"worldgenVersion\":1")
         assertFailsWith<IncompatibleSave> { TimelineSaveCodec.restore(wrongVersion.encodeToByteArray()) }
     }
-
 }

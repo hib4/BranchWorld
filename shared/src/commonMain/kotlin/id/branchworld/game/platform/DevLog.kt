@@ -7,6 +7,7 @@ package id.branchworld.game.platform
 object DevLog {
     /** Set by a development launch, such as the desktop app with -Dbranchworld.dev=true. */
     var forced: Boolean = false
+
     /** Follows the player's developer mode. */
     var developer: Boolean = false
     val verbose: Boolean get() = forced || developer
@@ -16,7 +17,13 @@ object DevLog {
     }
 
     fun warn(message: String, error: Throwable? = null) {
-        val cause = error?.let { if (verbose) "\n" + it.stackTraceToString() else ": ${it::class.simpleName} ${it.message.orEmpty()}".trimEnd() }
+        val cause = error?.let {
+            if (verbose) {
+                "\n${it.stackTraceToString()}"
+            } else {
+                ": ${it::class.simpleName} ${it.message.orEmpty()}".trimEnd()
+            }
+        }
         println(message + cause.orEmpty())
     }
 }

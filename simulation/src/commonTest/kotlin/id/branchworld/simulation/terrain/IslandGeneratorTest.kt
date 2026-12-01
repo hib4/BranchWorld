@@ -1,7 +1,7 @@
 package id.branchworld.simulation.terrain
 
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,15 +14,15 @@ import kotlin.test.assertTrue
 class IslandGeneratorTest {
     @Test
     fun terrainAndPropsRepeatForEachVersionedSeed() {
-        for ((seed, digest) in TerrainDigests) {
+        for ((seed, digest) in TERRAIN_DIGESTS) {
             val map = IslandGenerator.generate(TerrainKey(seed))
             val repeat = IslandGenerator.generate(map.key)
             assertEquals(digest, map.digest, "seed=$seed")
             assertEquals(map.digest, repeat.digest)
             assertEquals(map.propCount, repeat.propCount)
-            for (index in 0 until map.propCount) assertEquals(map.prop(index), repeat.prop(index))
-            for (z in TerrainGrid.Classic.min..TerrainGrid.Classic.maxCorner) {
-                for (x in TerrainGrid.Classic.min..TerrainGrid.Classic.maxCorner) {
+            for (index in 0..<map.propCount) assertEquals(map.prop(index), repeat.prop(index))
+            for (z in TerrainGrid.CLASSIC.min..TerrainGrid.CLASSIC.maxCorner) {
+                for (x in TerrainGrid.CLASSIC.min..TerrainGrid.CLASSIC.maxCorner) {
                     assertEquals(map.cornerElevation(x, z), repeat.cornerElevation(x, z))
                     assertEquals(map.cellAt(x, z), repeat.cellAt(x, z))
                 }
@@ -33,22 +33,30 @@ class IslandGeneratorTest {
 
     @Test
     fun presetIslandsHaveDifferentCoastlinesAndUsableBiomes() {
-        val maps = IslandSeeds.map { IslandGenerator.generate(TerrainKey(it)) }
+        val maps = ISLAND_SEEDS.map { IslandGenerator.generate(TerrainKey(it)) }
         val land = maps.map { map ->
             val biomes = mutableSetOf<Biome>()
             val landCells = mutableSetOf<GridCell>()
-            for (i in TerrainGrid.Classic.min..TerrainGrid.Classic.maxCorner) {
-                assertTrue(map.cornerElevation(TerrainGrid.Classic.min, i) < 0 && map.cornerElevation(TerrainGrid.Classic.maxCorner, i) < 0)
-                assertTrue(map.cornerElevation(i, TerrainGrid.Classic.min) < 0 && map.cornerElevation(i, TerrainGrid.Classic.maxCorner) < 0)
+            for (i in TerrainGrid.CLASSIC.min..TerrainGrid.CLASSIC.maxCorner) {
+                assertTrue(
+                    map.cornerElevation(TerrainGrid.CLASSIC.min, i) < 0 &&
+                        map.cornerElevation(TerrainGrid.CLASSIC.maxCorner, i) < 0,
+                )
+                assertTrue(
+                    map.cornerElevation(i, TerrainGrid.CLASSIC.min) < 0 &&
+                        map.cornerElevation(i, TerrainGrid.CLASSIC.maxCorner) < 0,
+                )
             }
-            for (z in TerrainGrid.Classic.min..TerrainGrid.Classic.max) {
-                for (x in TerrainGrid.Classic.min..TerrainGrid.Classic.max) {
+            for (z in TerrainGrid.CLASSIC.min..TerrainGrid.CLASSIC.max) {
+                for (x in TerrainGrid.CLASSIC.min..TerrainGrid.CLASSIC.max) {
                     val cell = assertNotNull(map.cellAt(x, z))
                     val corners = listOf(
-                        map.cornerElevation(x, z), map.cornerElevation(x + 1, z),
-                        map.cornerElevation(x, z + 1), map.cornerElevation(x + 1, z + 1),
+                        map.cornerElevation(x, z),
+                        map.cornerElevation(x + 1, z),
+                        map.cornerElevation(x, z + 1),
+                        map.cornerElevation(x + 1, z + 1),
                     )
-                    assertTrue(corners.all { it in TerrainMap.MinElevation..TerrainMap.MaxElevation })
+                    assertTrue(corners.all { it in TerrainMap.MIN_ELEVATION..TerrainMap.MAX_ELEVATION })
                     assertTrue(cell.moisture in 0..255 && cell.temperature in 0..255)
                     assertEquals(corners.first() + corners.last(), cell.elevationTwice)
                     assertEquals(corners.min() > 0, cell.land)
@@ -65,7 +73,7 @@ class IslandGeneratorTest {
             landCells
         }
         for (i in land.indices) {
-            for (j in i + 1 until land.size) {
+            for (j in i + 1..<land.size) {
                 val union = land[i] union land[j]
                 val overlap = land[i] intersect land[j]
                 assertTrue((union.size - overlap.size) * 100 >= union.size * 15, "coastlines $i and $j are too similar")
@@ -75,9 +83,9 @@ class IslandGeneratorTest {
 
     @Test
     fun propsFitTheirBiomesAndNavigationAvoidsThem() {
-        for (seed in IslandSeeds) {
+        for (seed in ISLAND_SEEDS) {
             val map = IslandGenerator.generate(TerrainKey(seed))
-            val props = (0 until map.propCount).map(map::prop)
+            val props = (0..<map.propCount).map(map::prop)
             assertEquals(PropKind.entries.toSet(), props.map { it.kind }.toSet())
             for ((index, prop) in props.withIndex()) {
                 val cell = assertNotNull(map.cellAt(prop.x, prop.z))
@@ -90,7 +98,7 @@ class IslandGeneratorTest {
             for (target in listOf(assertNotNull(route.west), assertNotNull(route.east))) {
                 val path = route.distancesTo(target)
                 var cell = route.spawn
-                repeat(path[TerrainGrid.Classic.cellIndex(cell.x, cell.z)]) {
+                repeat(path[TerrainGrid.CLASSIC.cellIndex(cell.x, cell.z)]) {
                     val next = route.step(cell, path)
                     assertTrue(map.canStep(cell.x, cell.z, next.x, next.z))
                     cell = next
@@ -111,7 +119,7 @@ class IslandGeneratorTest {
     }
 
     private companion object {
-        val TerrainDigests = mapOf(
+        val TERRAIN_DIGESTS = mapOf(
             104729L to 0xcb401f464692a079uL,
             271828L to 0xf1cc9009a8937ff7uL,
             424242L to 0x98e715eca2a3de11uL,

@@ -1,6 +1,6 @@
 package id.branchworld.renderer.motion
 
-import id.branchworld.renderer.geometry.CellSize
+import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.cellPosition
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.simulation.core.CreatureHeading
@@ -21,10 +21,12 @@ class CreatureMotionTest {
     private val terrain = IslandGenerator.generate(TerrainKey(104729L))
 
     private fun landCell(): GroundPoint {
-        for (z in -10..10) for (x in -10..10) {
-            val cell = terrain.cellAt(x, z) ?: continue
-            if (cell.elevationTwice > 2 && terrain.cellAt(x + 1, z)?.let { it.elevationTwice > 2 } == true) {
-                return GroundPoint(x, z, cell.elevationTwice)
+        for (z in -10..10) {
+            for (x in -10..10) {
+                val cell = terrain.cellAt(x, z) ?: continue
+                if (cell.elevationTwice > 2 && terrain.cellAt(x + 1, z)?.let { it.elevationTwice > 2 } == true) {
+                    return GroundPoint(x, z, cell.elevationTwice)
+                }
             }
         }
         error("No land near the centre")
@@ -38,16 +40,30 @@ class CreatureMotionTest {
         val start = landCell()
         val next = GroundPoint(start.x + 1, start.z, terrain.cellAt(start.x + 1, start.z)!!.elevationTwice)
         val motion = CreatureMotion(Species.Rabbit, terrain) { 1f }
-        motion.retarget(0, pose(start, CreatureAction.Idle), interpolate = false, reducedMotion = false, nearVillage = 1f, dropIn = false)
+        motion.retarget(
+            0,
+            pose(start, CreatureAction.Idle),
+            interpolate = false,
+            reducedMotion = false,
+            nearVillage = 1f,
+            dropIn = false,
+        )
         assertEquals(cellPosition(start.x, start.z, start.elevationTwice).x, motion.x)
         assertEquals("idle", motion.clip)
-        motion.retarget(1, pose(next, CreatureAction.Walking), interpolate = true, reducedMotion = false, nearVillage = 1f, dropIn = false)
+        motion.retarget(
+            1,
+            pose(next, CreatureAction.Walking),
+            interpolate = true,
+            reducedMotion = false,
+            nearVillage = 1f,
+            dropIn = false,
+        )
         assertEquals("walk", motion.clip)
         // A rabbit walks half a cell per tick: at 20 ticks a second, a cell takes a tenth of a second.
         repeat(5) { motion.animate(0.01f, 20f, reducedMotion = false) }
         val target = cellPosition(next.x, next.z, next.elevationTwice)
         val halfway = hypot(target.x - motion.x, target.z - motion.z)
-        assertTrue(halfway in CellSize * 0.4f..CellSize * 0.6f, "Half a cell left after half the time: $halfway")
+        assertTrue(halfway in CELL_SIZE * 0.4f..CELL_SIZE * 0.6f, "Half a cell left after half the time: $halfway")
         repeat(20) { motion.animate(0.01f, 20f, reducedMotion = false) }
         assertTrue(abs(target.x - motion.x) < 1e-4f)
         assertEquals(terrain.heightAt(motion.x, motion.z), motion.y)
@@ -58,7 +74,14 @@ class CreatureMotionTest {
     fun reducedMotionJumpsStraightToTheCellAndHoldsTheClip() {
         val start = landCell()
         val motion = CreatureMotion(Species.Wolf, terrain) { 2f }
-        motion.retarget(3, pose(start, CreatureAction.Chasing), interpolate = false, reducedMotion = true, nearVillage = 1f, dropIn = false)
+        motion.retarget(
+            3,
+            pose(start, CreatureAction.Chasing),
+            interpolate = false,
+            reducedMotion = true,
+            nearVillage = 1f,
+            dropIn = false,
+        )
         assertEquals("run", motion.clip)
         motion.animate(0.5f, 20f, reducedMotion = true)
         assertEquals(0f, motion.clipPhase)

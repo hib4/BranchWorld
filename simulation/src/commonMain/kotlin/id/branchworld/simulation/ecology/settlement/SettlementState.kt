@@ -1,19 +1,19 @@
 package id.branchworld.simulation.ecology.settlement
 
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.ecology.environment.LowBankStage
-import id.branchworld.simulation.ecology.settlement.SettlementTurn
+import id.branchworld.simulation.ecology.environment.LOW_BANK_STAGE
+import id.branchworld.simulation.ecology.settlement.SETTLEMENT_TURN
+import id.branchworld.simulation.ecology.settlement.STOCK_LIMIT
 import id.branchworld.simulation.ecology.settlement.SettlementWorld
-import id.branchworld.simulation.ecology.settlement.StockLimit
 import id.branchworld.simulation.ecology.settlement.VillageState
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
-const val SettlementTurn = 60L
-internal const val HomeCapacity = 4
-internal const val MaximumHomes = 4
-internal const val StockLimit = 256
+const val SETTLEMENT_TURN = 60L
+internal const val HOME_CAPACITY = 4
+internal const val MAXIMUM_HOMES = 4
+internal const val STOCK_LIMIT = 256
 
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
@@ -60,7 +60,7 @@ data class SettlementWelfare(
 ) {
     fun collect(tick: Long, residents: Int, stage: Int, extra: Int = 0): SettlementWelfare {
         val demand = residents * 2
-        val supply = residents * (if (stage >= LowBankStage) 3 else 1) + extra
+        val supply = residents * (if (stage >= LOW_BANK_STAGE) 3 else 1) + extra
         val balance = water + supply - demand
         return copy(
             water = balance.coerceIn(0, demand * 2),
@@ -76,16 +76,15 @@ data class SettlementLabor(val farm: Int = 0, val wood: Int = 0, val stone: Int 
 
 @Serializable
 enum class SettlementEventKind(internal val code: Int) {
-    Founded(1), Shortage(2), Expanded(3), Relocated(4), Abandoned(5),
+    Founded(1),
+    Shortage(2),
+    Expanded(3),
+    Relocated(4),
+    Abandoned(5),
 }
 
 @Serializable
-data class SettlementEvent(
-    val tick: Long,
-    val siteId: Int,
-    val kind: SettlementEventKind,
-    val amount: Int = 0,
-)
+data class SettlementEvent(val tick: Long, val siteId: Int, val kind: SettlementEventKind, val amount: Int = 0)
 
 internal fun SettlementWorld.reservedCells(): List<GridCell> {
     val base = sites.flatMap { listOf(it.center, it.field) + it.lots }
@@ -97,5 +96,13 @@ internal fun SettlementWorld.reservedCells(): List<GridCell> {
 internal fun SettlementWorld.giveWood(amount: Int): SettlementWorld {
     if (amount <= 0) return this
     val index = sites.indexOfFirst { it.residents > 0 }.takeIf { it >= 0 } ?: return this
-    return copy(sites = sites.mapIndexed { i, site -> if (i == index) site.copy(wood = minOf(StockLimit, site.wood + amount)) else site })
+    return copy(
+        sites = sites.mapIndexed { i, site ->
+            if (i == index) {
+                site.copy(wood = minOf(STOCK_LIMIT, site.wood + amount))
+            } else {
+                site
+            }
+        },
+    )
 }

@@ -1,6 +1,5 @@
 package id.branchworld.simulation.ecology.life
 
-import id.branchworld.simulation.ecology.environment.availableBrowse
 import id.branchworld.simulation.core.CreatureHeading
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.Creature
@@ -9,15 +8,16 @@ import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.Goal
 import id.branchworld.simulation.ecology.IslandEcology
-import id.branchworld.simulation.ecology.MaxReserve
+import id.branchworld.simulation.ecology.MAX_RESERVE
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.chronicle.KeeperAct
 import id.branchworld.simulation.ecology.chronicle.WorldChronicle
 import id.branchworld.simulation.ecology.chronicle.WorldEventKind
+import id.branchworld.simulation.ecology.environment.availableBrowse
 import id.branchworld.simulation.ecology.fire.FireView
 import id.branchworld.simulation.ecology.settlement.record
-import id.branchworld.simulation.ecology.wildlife.SurvivalTicks
+import id.branchworld.simulation.ecology.wildlife.SURVIVAL_TICKS
 import id.branchworld.simulation.ecology.wildlife.WildlifeEvent
 import id.branchworld.simulation.ecology.wildlife.WildlifeHistory
 import id.branchworld.simulation.ecology.wildlife.WildlifeLife
@@ -27,7 +27,18 @@ import id.branchworld.simulation.ecology.wildlife.lifespan
 import id.branchworld.simulation.ecology.wildlife.maturityTicks
 
 /** Why the player cannot set something down at a cell. */
-enum class PlacementCheck { Ok, Water, Unreachable, Unsuitable, Occupied, Burning, SpeciesFull, IslandFull, PlantsFull, NotLiving }
+enum class PlacementCheck {
+    Ok,
+    Water,
+    Unreachable,
+    Unsuitable,
+    Occupied,
+    Burning,
+    SpeciesFull,
+    IslandFull,
+    PlantsFull,
+    NotLiving,
+}
 
 /** The rules-v12 creature step's result. The engine builds the ledger from the explicit counts. */
 internal class LifeTurn(
@@ -47,6 +58,7 @@ internal data class Arrival(val species: Species, val cell: GridCell)
  * Rules v12 creature behaviour. Every animal decides from what it can perceive on the previous tick, so the order in
  * which creatures are processed never changes a decision; random choices are counter-based [lifeRoll]s.
  */
+@Suppress("LargeClass") // Versioned rule owner; splitting it is an architecture change (AGENTS.md 5.1).
 internal class LifeRules(island: IslandEcology, rules: Int) {
     private val ground = LifeGround(island, rules)
     private val grid = island.grid
@@ -68,64 +80,130 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
         removals: List<Long>,
         arrivals: List<Arrival>,
         chronicleIn: WorldChronicle,
-    ): LifeTurn {
+    ): LifeTurn = LifeTick(previous, tick, recharge, patches, fire, arrivals, chronicleIn).run(removals)
+
+    /**
+     * One tick of rules v12 life. The phases run in a fixed order: the player's lifting out, packs, pack hunts, every
+     * animal's action, catches, digging, births, the player's arrivals, the chronicle, and the census.
+     */
+    private inner class LifeTick(
+        val previous: EcologyState,
+        val tick: Long,
+        val recharge: Int,
+        val patches: MutableList<ForagePatch>,
+        val fire: FireView?,
+        val arrivals: List<Arrival>,
+        chronicleIn: WorldChronicle,
+    ) {
         var life = checkNotNull(previous.life)
         var chronicle = chronicleIn
         val events = mutableListOf<WildlifeEvent>()
-        ground.begin(previous.terrain.key.seed, patches, fire?.bare ?: emptySet(), life.warrens)
-
-        val removed = removals.toSet()
-        val start = previous.creatures.filter { animal ->
-            if (animal.id !in removed) true else {
-                events.add(animal.event(tick, WildlifeMilestone.Removed))
-                false
-            }
-        }
-        val byId = start.associateBy { it.id }
-
-        // Packs: drop the dead, dissolve lone survivors, then let lone wolves join or form packs.
+        var start: List<Creature> = emptyList()
+        var byId: Map<Long, Creature> = emptyMap()
         val packOf = HashMap<Long, Int>()
-        for (animal in start) if (animal.species == Species.Wolf) packOf[animal.id] = checkNotNull(animal.life).packId
-        var packs = life.packs.filter { pack -> packOf.values.count { it == pack.id } >= 2 }
-        val kept = packs.mapTo(HashSet()) { it.id }
-        for ((id, pack) in packOf) if (pack != 0 && pack !in kept) packOf[id] = 0
-        for (wolf in start.filter { it.species == Species.Wolf && packOf[it.id] == 0 && it.matureAt <= tick }) {
-            if (packOf[wolf.id] != 0) continue
-            val joined = packs.firstOrNull { pack ->
-                val members = packOf.filterValues { it == pack.id }.keys
-                members.size < PackLimit && members.any { chebyshev(byId.getValue(it).cell, wolf.cell) <= PackReach }
-            }
-            if (joined != null) {
-                packOf[wolf.id] = joined.id
-                continue
-            }
-            if (packs.size >= ground.limits.packs) continue
-            val partner = start.firstOrNull {
-                it.id != wolf.id && it.species == Species.Wolf && packOf[it.id] == 0 && it.matureAt <= tick &&
-                    chebyshev(it.cell, wolf.cell) <= PackReach
-            } ?: continue
-            val pack = Pack(life.nextPackId, tick, ground.denFor(wolf.cell, partner.cell, packs))
-            packs = (packs + pack).sortedBy { it.id }
-            life = life.copy(nextPackId = life.nextPackId + 1)
-            packOf[wolf.id] = pack.id
-            packOf[partner.id] = pack.id
-            val placedWolves = chronicle.events.lastOrNull { it.kind == WorldEventKind.KeeperAct &&
-                it.detail == KeeperAct.Place.code && it.subject == Species.Wolf.canonicalId }?.ref
-            chronicle = chronicle.record(tick, WorldEventKind.PackFormed, pack.den, pack.id, 2, listOfNotNull(placedWolves)).first
-        }
-        fun membersOf(pack: Int) = start.filter { it.species == Species.Wolf && packOf[it.id] == pack }
+        var packs: List<Pack> = emptyList()
+        val animals = ArrayList<Creature>(previous.creatures.size + arrivals.size + 8)
+        val diggings = mutableListOf<GridCell>()
+        var died = 0L
+        val deaths = mutableListOf<Creature>()
+        var warrens: List<Warren> = emptyList()
+        var nextId = previous.nextEntityId
+        var born = 0L
+        var placed = 0L
+        var census: List<Census> = emptyList()
 
-        // Pack hunts are decided once per pack from what any member can see.
-        packs = packs.map { pack ->
+        fun run(removals: List<Long>): LifeTurn {
+            ground.begin(previous.terrain.key.seed, patches, fire?.bare ?: emptySet(), life.warrens)
+            liftOut(removals)
+            byId = start.associateBy { it.id }
+            gatherPacks()
+            packs = packs.map(::decideHunt)
+            act()
+            chronicle = predators.drainEscapes(chronicle, tick)
+            resolveCatches()
+            standDown()
+            finishWarrens()
+            bearYoung()
+            admitArrivals()
+            recordVanished()
+            takeCensus()
+            return finish()
+        }
+
+        private fun liftOut(removals: List<Long>) {
+            val removed = removals.toSet()
+            start = previous.creatures.filter { animal ->
+                if (animal.id !in removed) {
+                    true
+                } else {
+                    events.add(animal.event(tick, WildlifeMilestone.Removed))
+                    false
+                }
+            }
+        }
+
+        /** Packs: drop the dead, dissolve lone survivors, then let lone wolves join or form packs. */
+        private fun gatherPacks() {
+            for (animal in start) {
+                if (animal.species ==
+                    Species.Wolf
+                ) {
+                    packOf[animal.id] = checkNotNull(animal.life).packId
+                }
+            }
+            packs = life.packs.filter { pack -> packOf.values.count { it == pack.id } >= 2 }
+            val kept = packs.mapTo(HashSet()) { it.id }
+            for ((id, pack) in packOf) if (pack != 0 && pack !in kept) packOf[id] = 0
+            for (wolf in start.filter { it.species == Species.Wolf && packOf[it.id] == 0 && it.matureAt <= tick }) {
+                if (packOf[wolf.id] != 0) continue
+                val joined = packs.firstOrNull { pack ->
+                    val members = packOf.filterValues { it == pack.id }.keys
+                    members.size < PACK_LIMIT &&
+                        members.any { chebyshev(byId.getValue(it).cell, wolf.cell) <= PACK_REACH }
+                }
+                if (joined != null) {
+                    packOf[wolf.id] = joined.id
+                    continue
+                }
+                if (packs.size >= ground.limits.packs) continue
+                val partner = start.firstOrNull {
+                    it.id != wolf.id && it.species == Species.Wolf && packOf[it.id] == 0 && it.matureAt <= tick &&
+                        chebyshev(it.cell, wolf.cell) <= PACK_REACH
+                } ?: continue
+                val pack = Pack(life.nextPackId, tick, ground.denFor(wolf.cell, partner.cell, packs))
+                packs = (packs + pack).sortedBy { it.id }
+                life = life.copy(nextPackId = life.nextPackId + 1)
+                packOf[wolf.id] = pack.id
+                packOf[partner.id] = pack.id
+                val placedWolves = chronicle.events.lastOrNull {
+                    it.kind == WorldEventKind.KeeperAct &&
+                        it.detail == KeeperAct.Place.code && it.subject == Species.Wolf.canonicalId
+                }?.ref
+                chronicle =
+                    chronicle.record(
+                        tick,
+                        WorldEventKind.PackFormed,
+                        pack.den,
+                        pack.id,
+                        2,
+                        listOfNotNull(placedWolves),
+                    ).first
+            }
+        }
+
+        private fun membersOf(pack: Int) = start.filter { it.species == Species.Wolf && packOf[it.id] == pack }
+
+        /** Pack hunts are decided once per pack from what any member can see. */
+        private fun decideHunt(pack: Pack): Pack {
             val members = membersOf(pack.id)
             val leader = members.firstOrNull { it.matureAt <= tick } ?: members.first()
             var current = pack
             val target = byId[pack.target]
             if (pack.target != 0L) {
-                val tiring = checkNotNull(leader.life).stamina < GiveUpStamina
+                val tiring = checkNotNull(leader.life).stamina < GIVE_UP_STAMINA
                 val safe = target != null && ground.refuge(target)
-                if (target == null || tiring || safe || tick - pack.huntFrom > PackHuntTicks) {
-                    if (target != null && tick - pack.huntFrom >= EscapeTicks) {
+                if (target == null || tiring || safe || tick - pack.huntFrom > PACK_HUNT_TICKS) {
+                    if (target != null && tick - pack.huntFrom >= ESCAPE_TICKS) {
                         chronicle = predators.escaped(chronicle, tick, target, leader)
                     }
                     current = current.copy(target = 0, huntFrom = 0)
@@ -134,247 +212,397 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
             val settled = members.all { tick >= checkNotNull(it.wildlife).huntUntil || it.wildlife.prey != null }
             // Rules v14: like a lone hunter, a pack sets out only once its leader has its wind back; before, a tired
             // leader started and dropped a hunt every few ticks and never recovered.
-            val rested = !ground.land || checkNotNull(leader.life).stamina >= HuntStamina
-            if (current.target == 0L && settled && rested && (tick + pack.id) % ScanEvery == 0L) {
+            val rested = !ground.land || checkNotNull(leader.life).stamina >= HUNT_STAMINA
+            if (current.target == 0L && settled && rested && (tick + pack.id) % SCAN_EVERY == 0L) {
                 val hunger = members.sumOf { it.food } / members.size
                 // Rules v14: by day a pack sets out once it is hungry enough to follow scent, not only when nearly starving.
-                if (hunger < if (ground.land) maxOf(packHunger(tick), ScentHunger) else packHunger(tick)) {
-                    val seen = start.asSequence()
-                        .filter { it.species in Species.Wolf.prey() && (it.species != Species.Deer || members.size >= 2) && !ground.refuge(it) }
-                        .filter { prey -> members.any { ground.sees(it.cell, prey.cell, WolfSight) } }
-                        .toList()
-                    // Rules v14: where rabbits are scarce a pack that is not desperate turns to the deer it can see.
-                    val switching = ground.land && hunger >= WolfDesperate && seen.any { it.species == Species.Deer } &&
-                        !rabbitsPlentiful(leader.cell, start, null, members.size, WolfPreyShare)
-                    val choice = seen.asSequence()
-                        .filter { !switching || it.species != Species.Rabbit }
-                        .minWithOrNull(compareBy<Creature> { prey ->
-                            octile(leader.cell, prey.cell) - (if (prey.species == Species.Deer && members.size >= 3) 40 else 0) -
-                                (if (prey.matureAt > tick) 20 else 0)
-                        }.thenBy { it.id })
+                if (hunger < if (ground.land) maxOf(packHunger(tick), SCENT_HUNGER) else packHunger(tick)) {
+                    val choice = choosePackPrey(members, leader, hunger)
                     if (choice != null) current = current.copy(target = choice.id, huntFrom = tick)
                 }
             }
-            current
+            return current
         }
-        val packById = packs.associateBy { it.id }
 
-        // Rabbits that saw danger themselves thump; neighbours who hear it stand ready to run.
-        val thumpers = start.filter { it.species == Species.Rabbit && it.life?.let { l -> l.threat != 0L && !l.heard && l.alarmUntil > tick } == true }
-
-        val context = LifeStep(tick, recharge, patches, previous.springs, fire, byId, packOf, packById, life.warrens, thumpers)
-        val animals = ArrayList<Creature>(start.size + arrivals.size + 8)
-        val diggings = mutableListOf<GridCell>()
-        var died = 0L
-        val deaths = mutableListOf<Creature>()
-        for (animal in start) {
-            val lived = checkNotNull(animal.wildlife)
-            if (tick - lived.bornAt >= animal.lifespan()) {
-                events.add(animal.event(tick, WildlifeMilestone.OldAge))
-                died++
-                deaths.add(animal)
-                continue
-            }
-            val next = act(animal, context)
-            if (next.depletedTicks >= SurvivalTicks) {
-                events.add(next.event(tick, WildlifeMilestone.Scarcity))
-                died++
-                deaths.add(next)
-                if (next.food == 0 && (next.species.predator || chronicle.events.none {
-                        it.kind == WorldEventKind.Starved && it.detail == next.species.canonicalId && tick - it.tick < CensusInterval
-                    })
-                ) {
-                    val hunger = chronicle.events.lastOrNull { event ->
-                        (event.kind == WorldEventKind.Crash || event.kind == WorldEventKind.Vanished) &&
-                            Species.entries.firstOrNull { it.canonicalId == event.detail } in next.species.prey()
-                    }?.ref
-                    chronicle = chronicle.record(tick, WorldEventKind.Starved, next.cell, next.id.toSubject(),
-                        next.species.canonicalId, listOfNotNull(hunger)).first
+        /** The prey a pack chooses from all its members can see: the nearest, young and deer first for big packs. */
+        private fun choosePackPrey(members: List<Creature>, leader: Creature, hunger: Int): Creature? {
+            val seen = start.asSequence()
+                .filter {
+                    it.species in Species.Wolf.prey() && (it.species != Species.Deer || members.size >= 2) &&
+                        !ground.refuge(it)
                 }
-                continue
-            }
-            if (next.action == CreatureAction.Digging && checkNotNull(next.life).busyUntil == tick + 1) diggings.add(next.cell)
-            animals.add(next)
+                .filter { prey -> members.any { ground.sees(it.cell, prey.cell, WOLF_SIGHT) } }
+                .toList()
+            // Rules v14: where rabbits are scarce a pack that is not desperate turns to the deer it can see.
+            val switching =
+                ground.land && hunger >= WOLF_DESPERATE && seen.any { it.species == Species.Deer } &&
+                    !rabbitsPlentiful(leader.cell, start, null, members.size, WOLF_PREY_SHARE)
+            return seen.asSequence()
+                .filter { !switching || it.species != Species.Rabbit }
+                .minWithOrNull(
+                    compareBy<Creature> { prey ->
+                        octile(leader.cell, prey.cell) -
+                            (if (prey.species == Species.Deer && members.size >= 3) 40 else 0) -
+                            (if (prey.matureAt > tick) 20 else 0)
+                    }.thenBy { it.id },
+                )
         }
 
-        chronicle = predators.drainEscapes(chronicle, tick)
-        // Catches: a chasing hunter on or beside unsheltered prey.
-        val caught = HashSet<Long>()
-        val index = HashMap<Long, Int>()
-        animals.forEachIndexed { i, animal -> index[animal.id] = i }
-        for (i in animals.indices) {
-            val hunter = animals[i]
-            if (!hunter.species.predator || hunter.action != CreatureAction.Chasing) continue
-            val hunterLife = checkNotNull(hunter.life)
-            val hunterPack = packOf[hunter.id] ?: hunterLife.packId
-            val packTarget = packById[hunterPack]?.target?.takeIf { it != 0L }
-            val targetId = packTarget ?: hunter.wildlife?.prey ?: continue
-            if (targetId in caught) continue
-            val preyIndex = index[targetId] ?: continue
-            val prey = animals[preyIndex]
-            if (ground.refuge(prey)) continue
-            val reach = chebyshev(hunter.cell, prey.cell)
-            if (reach > 1) continue
-            val sheltered = prey.species == Species.Rabbit && prey.cell in ground.cover
-            val success = when {
-                sheltered -> lifeRoll(ground.seed, tick, hunter.id, RollCatch, 100) < (if (reach == 0) 50 else if (hunter.species == Species.Wolf) 25 else 15)
-                prey.species == Species.Deer -> animals.count {
-                    it.species == Species.Wolf && (packOf[it.id] ?: checkNotNull(it.life).packId) == hunterPack && hunterPack != 0 &&
-                        chebyshev(it.cell, prey.cell) <= 1
-                } >= 2 && lifeRoll(ground.seed, tick, hunter.id, RollCatch, 100) < 60
-                reach == 0 -> true
-                else -> lifeRoll(ground.seed, tick, hunter.id, RollCatch, 100) < if (hunter.species == Species.Wolf) 55 else 40
+        private fun act() {
+            // Rabbits that saw danger themselves thump; neighbours who hear it stand ready to run.
+            val thumpers = start.filter {
+                it.species == Species.Rabbit &&
+                    it.life?.let { l -> l.threat != 0L && !l.heard && l.alarmUntil > tick } == true
             }
-            if (!success) continue
-            caught.add(prey.id)
+
+            val packById = packs.associateBy { it.id }
+            val context = LifeStep(
+                tick, recharge, patches, previous.springs, fire, byId, packOf, packById, life.warrens, thumpers,
+            )
+            for (animal in start) {
+                val lived = checkNotNull(animal.wildlife)
+                if (tick - lived.bornAt >= animal.lifespan()) {
+                    events.add(animal.event(tick, WildlifeMilestone.OldAge))
+                    died++
+                    deaths.add(animal)
+                    continue
+                }
+                val next = act(animal, context)
+                if (next.depletedTicks >= SURVIVAL_TICKS) {
+                    events.add(next.event(tick, WildlifeMilestone.Scarcity))
+                    died++
+                    deaths.add(next)
+                    if (next.food == 0 && (next.species.predator || !chronicle.starvedRecently(next.species, tick))) {
+                        val hunger = chronicle.events.lastOrNull { event ->
+                            (event.kind == WorldEventKind.Crash || event.kind == WorldEventKind.Vanished) &&
+                                Species.entries.firstOrNull { it.canonicalId == event.detail } in next.species.prey()
+                        }?.ref
+                        chronicle = chronicle.record(
+                            tick,
+                            WorldEventKind.Starved,
+                            next.cell,
+                            next.id.toSubject(),
+                            next.species.canonicalId,
+                            listOfNotNull(hunger),
+                        ).first
+                    }
+                    continue
+                }
+                if (next.action == CreatureAction.Digging &&
+                    checkNotNull(next.life).busyUntil == tick + 1
+                ) {
+                    diggings.add(next.cell)
+                }
+                animals.add(next)
+            }
+        }
+
+        private fun resolveCatches() {
+            // Catches: a chasing hunter on or beside unsheltered prey.
+            val packById = packs.associateBy { it.id }
+            val caught = HashSet<Long>()
+            val index = HashMap<Long, Int>()
+            for (i in animals.indices) index[animals[i].id] = i
+            for (i in animals.indices) {
+                val hunter = animals[i]
+                if (!hunter.species.predator || hunter.action != CreatureAction.Chasing) continue
+                val hunterLife = checkNotNull(hunter.life)
+                val hunterPack = packOf[hunter.id] ?: hunterLife.packId
+                val packTarget = packById[hunterPack]?.target?.takeIf { it != 0L }
+                val targetId = packTarget ?: hunter.wildlife?.prey ?: continue
+                if (targetId in caught) continue
+                val preyIndex = index[targetId] ?: continue
+                val prey = animals[preyIndex]
+                if (ground.refuge(prey)) continue
+                val reach = chebyshev(hunter.cell, prey.cell)
+                if (reach > 1) continue
+                if (!catchSucceeds(hunter, prey, reach, hunterPack)) continue
+                caught.add(prey.id)
+                recordCatch(i, hunter, prey, hunterPack)
+            }
+            if (caught.isNotEmpty()) {
+                for (id in caught) deaths.add(animals[checkNotNull(index[id])])
+                animals.removeAll { it.id in caught }
+                died += caught.size
+            }
+        }
+
+        /** A catch: the prey's end, the chronicle's first or notable hunt, the meal, and the pack's rest. */
+        private fun recordCatch(i: Int, hunter: Creature, prey: Creature, hunterPack: Int) {
             events.removeAll { it.id == prey.id }
             events.add(prey.event(tick, WildlifeMilestone.Caught))
-            val packFormed = chronicle.events.lastOrNull { it.kind == WorldEventKind.PackFormed && it.subject == hunterPack }?.ref
-            if (hunterLife.kills == 0 || prey.species == Species.Deer) {
-                chronicle = chronicle.record(tick, WorldEventKind.Hunted, prey.cell, hunter.id.toSubject(), prey.species.canonicalId,
-                    listOfNotNull(packFormed)).first
+            val packFormed = chronicle.events.lastOrNull {
+                it.kind == WorldEventKind.PackFormed && it.subject == hunterPack
+            }?.ref
+            if (checkNotNull(hunter.life).kills == 0 || prey.species == Species.Deer) {
+                chronicle = chronicle.record(
+                    tick,
+                    WorldEventKind.Hunted,
+                    prey.cell,
+                    hunter.id.toSubject(),
+                    prey.species.canonicalId,
+                    listOfNotNull(packFormed),
+                ).first
             }
+            feedOnKill(i, hunter, prey, hunterPack)
+            if (hunterPack != 0) {
+                packs = packs.map {
+                    if (it.id == hunterPack) it.copy(target = 0, huntFrom = 0, lastKillAt = tick) else it
+                }
+            }
+        }
+
+        /** Whether a hunter beside its prey makes the catch: cover, a deer's size and distance all weigh in. */
+        private fun catchSucceeds(hunter: Creature, prey: Creature, reach: Int, hunterPack: Int): Boolean {
+            val roll = lifeRoll(ground.seed, tick, hunter.id, ROLL_CATCH, 100)
+            return when {
+                prey.species == Species.Rabbit && prey.cell in ground.cover -> roll < when {
+                    reach == 0 -> 50
+                    hunter.species == Species.Wolf -> 25
+                    else -> 15
+                }
+
+                prey.species == Species.Deer -> packAround(prey, hunterPack) >= 2 && roll < 60
+
+                reach == 0 -> true
+
+                else -> roll < if (hunter.species == Species.Wolf) 55 else 40
+            }
+        }
+
+        /** Wolves of [pack] within a cell of [prey]; zero for a lone hunter. */
+        private fun packAround(prey: Creature, pack: Int) = animals.count {
+            it.species == Species.Wolf && (packOf[it.id] ?: checkNotNull(it.life).packId) == pack && pack != 0 &&
+                chebyshev(it.cell, prey.cell) <= 1
+        }
+
+        /** A pack shares every kill among the members close enough to reach it; a lone hunter eats alone. */
+        private fun feedOnKill(i: Int, hunter: Creature, prey: Creature, hunterPack: Int) {
             if (prey.species == Species.Deer || hunterPack != 0) {
-                // A pack shares every kill among the members close enough to reach it.
-                val meat = if (prey.species == Species.Deer) DeerMeat else if (ground.land) LandPackRabbitMeat else PackRabbitMeat
+                val meat = when {
+                    prey.species == Species.Deer -> DEER_MEAT
+                    ground.land -> LAND_PACK_RABBIT_MEAT
+                    else -> PACK_RABBIT_MEAT
+                }
                 val feeders = animals.indices.filter {
-                    animals[it].species == Species.Wolf && (packOf[animals[it].id] ?: checkNotNull(animals[it].life).packId) == hunterPack &&
+                    animals[it].species == Species.Wolf &&
+                        (packOf[animals[it].id] ?: checkNotNull(animals[it].life).packId) == hunterPack &&
                         chebyshev(animals[it].cell, prey.cell) <= 6
                 }
                 val share = meat / feeders.size.coerceAtLeast(1)
                 for (f in feeders) animals[f] = feed(animals[f], share, tick, f == i)
             } else {
-                animals[i] = feed(hunter, if (hunter.species == Species.Wolf) (if (ground.land) LandRabbitMeatWolf else RabbitMeatWolf) else if (ground.land) LandRabbitMeatFox else RabbitMeatFox, tick, true)
-            }
-            if (hunterPack != 0) packs = packs.map {
-                if (it.id == hunterPack) it.copy(target = 0, huntFrom = 0, lastKillAt = tick) else it
-            }
-        }
-        if (caught.isNotEmpty()) {
-            for (id in caught) deaths.add(animals[checkNotNull(index[id])])
-            animals.removeAll { it.id in caught }
-            died += caught.size
-        }
-        // Hunters whose quarry is gone stand down.
-        val alive = animals.mapTo(HashSet()) { it.id }
-        for (i in animals.indices) {
-            val animal = animals[i]
-            val prey = animal.wildlife?.prey ?: continue
-            if (prey !in alive) animals[i] = animal.copy(goal = null,
-                wildlife = checkNotNull(animal.wildlife).copy(prey = null, huntUntil = later(tick, SoloRecovery)))
-        }
-        packs = packs.map { if (it.target != 0L && it.target !in alive) it.copy(target = 0, huntFrom = 0) else it }
-
-        // Warrens finished this tick.
-        var warrens = life.warrens
-        for (cell in diggings) {
-            if (warrens.size < ground.limits.warrens && warrens.none { chebyshev(it.cell, cell) < WarrenSpacing }) {
-                warrens = (warrens + Warren(cell, tick)).sortedBy { grid.cellId(it.cell) }
+                val meat = when {
+                    hunter.species == Species.Wolf -> if (ground.land) LAND_RABBIT_MEAT_WOLF else RABBIT_MEAT_WOLF
+                    ground.land -> LAND_RABBIT_MEAT_FOX
+                    else -> RABBIT_MEAT_FOX
+                }
+                animals[i] = feed(hunter, meat, tick, true)
             }
         }
 
-        // Births.
-        var nextId = previous.nextEntityId
-        var born = 0L
-        val births = mutableListOf<Creature>()
-        for (i in animals.indices) {
-            val mother = animals[i]
-            val motherLife = checkNotNull(mother.life)
-            if (motherLife.pregnantUntil == 0L || motherLife.pregnantUntil > tick) continue
-            val room = minOf(ground.limits.of(mother.species) - (animals.count { it.species == mother.species } +
-                births.count { it.species == mother.species }), ground.limits.island - animals.size - births.size)
-            val litter = litterSize(mother, tick).let { if (ground.land) fedLitter(mother, it, patches, animals) else it }
-            val size = minOf(room, litter)
-            val nest = if (mother.species == Species.Rabbit) {
-                warrens.filter { chebyshev(it.cell, mother.cell) <= 4 }.minByOrNull { octile(it.cell, mother.cell) }?.cell ?: mother.cell
-            } else mother.cell
-            repeat(size.coerceAtLeast(0)) {
-                if (nextId == Long.MAX_VALUE) return@repeat
-                val kit = Creature(nextId, mother.species, nest, food = 760, water = 800, energy = 800,
-                    matureAt = later(tick, mother.species.maturityTicks()), breedAfter = later(tick, mother.species.maturityTicks()),
-                    heading = mother.heading, wildlife = WildlifeLife(tick, nest),
-                    life = CreatureLife(sexOf(nextId), Origin.Born, packId = motherLife.packId))
-                births.add(kit)
-                events.add(kit.event(tick, WildlifeMilestone.Birth))
-                nextId++
-                born++
+        private fun standDown() {
+            // Hunters whose quarry is gone stand down.
+            val alive = animals.mapTo(HashSet()) { it.id }
+            for (i in animals.indices) {
+                val animal = animals[i]
+                val prey = animal.wildlife?.prey ?: continue
+                if (prey !in alive) {
+                    animals[i] = animal.copy(
+                        goal = null,
+                        wildlife = checkNotNull(
+                            animal.wildlife,
+                        ).copy(prey = null, huntUntil = later(tick, SOLO_RECOVERY)),
+                    )
+                }
             }
-            if (size > 0 && motherLife.litters == 0 && motherLife.origin != Origin.Born) {
-                val placedAct = chronicle.events.lastOrNull { it.kind == WorldEventKind.KeeperAct &&
-                    it.detail == KeeperAct.Place.code && it.subject == mother.species.canonicalId }?.ref
-                chronicle = chronicle.record(tick, WorldEventKind.FirstLitter, nest, mother.id.toSubject(),
-                    mother.species.canonicalId, listOfNotNull(placedAct)).first
-            }
-            animals[i] = mother.copy(breedAfter = later(tick, mother.species.afterLitter()),
-                life = motherLife.copy(pregnantUntil = 0, litters = motherLife.litters + if (size > 0) 1 else 0))
+            packs = packs.map { if (it.target != 0L && it.target !in alive) it.copy(target = 0, huntFrom = 0) else it }
         }
-        animals.addAll(births)
 
-        // The player's arrivals join last, so they first act on the next tick.
-        var placed = 0L
-        for (arrival in arrivals) {
-            if (nextId == Long.MAX_VALUE) break
-            val animal = placement.creature(nextId, arrival.species, arrival.cell, tick, Origin.Placed)
-            animals.add(animal)
-            events.add(animal.event(tick, WildlifeMilestone.Placed))
-            nextId++
-            placed++
-        }
-        animals.sortBy { it.id }
-
-        // A species whose last member died this tick has vanished from the ground.island.
-        for (species in Species.entries) {
-            if (deaths.none { it.species == species } || animals.any { it.species == species }) continue
-            val last = deaths.last { it.species == species }
-            chronicle = chronicle.record(tick, WorldEventKind.Vanished, last.cell, 0, species.canonicalId).first
-        }
-        var census = life.census
-        if (tick % CensusInterval == 0L) {
-            census = Species.entries.mapNotNull { species ->
-                val count = animals.count { it.species == species }
-                val prior = census.firstOrNull { it.species == species } ?: Census(species, count, count)
-                if (count == 0 && prior.high == 0) return@mapNotNull null
-                val where = animals.firstOrNull { it.species == species }?.cell ?: ground.navigation.spawn
-                when {
-                    count >= 2 * prior.low && count >= BoomFloor && count > prior.low -> {
-                        chronicle = chronicle.record(tick, WorldEventKind.Boom, where, count, species.canonicalId).first
-                        Census(species, count, count)
-                    }
-                    count * 2 <= prior.high && prior.high >= CrashFloor -> {
-                        val cause = chronicle.events.lastOrNull { it.kind == WorldEventKind.Hunted && it.detail == species.canonicalId }?.ref
-                        chronicle = chronicle.record(tick, WorldEventKind.Crash, where, count, species.canonicalId, listOfNotNull(cause)).first
-                        Census(species, count, count)
-                    }
-                    else -> Census(species, minOf(prior.low, count), maxOf(prior.high, count))
+        private fun finishWarrens() {
+            // Warrens finished this tick.
+            warrens = life.warrens
+            for (cell in diggings) {
+                if (warrens.size < ground.limits.warrens &&
+                    warrens.none { chebyshev(it.cell, cell) < WARREN_SPACING }
+                ) {
+                    warrens = (warrens + Warren(cell, tick)).sortedBy { grid.cellId(it.cell) }
                 }
             }
         }
 
-        // Pack ids of wolves follow the pack table; the dead leave their packs.
-        val finalPacks = packs.filter { pack -> animals.count { it.species == Species.Wolf && packOf[it.id] == pack.id } >= 1 }
-        val withPacks = animals.map { animal ->
-            if (animal.species != Species.Wolf) animal else {
-                val pack = packOf[animal.id] ?: checkNotNull(animal.life).packId
-                val keep = if (finalPacks.any { it.id == pack }) pack else 0
-                if (keep == checkNotNull(animal.life).packId) animal else animal.copy(life = animal.life.copy(packId = keep))
+        private fun bearYoung() {
+            // Births.
+            val births = mutableListOf<Creature>()
+            for (i in animals.indices) {
+                val mother = animals[i]
+                val motherLife = checkNotNull(mother.life)
+                if (motherLife.pregnantUntil == 0L || motherLife.pregnantUntil > tick) continue
+                val room = minOf(
+                    ground.limits.of(mother.species) - (
+                        animals.count { it.species == mother.species } +
+                            births.count { it.species == mother.species }
+                        ),
+                    ground.limits.island - animals.size - births.size,
+                )
+                val litter = litterSize(mother, tick).let {
+                    if (ground.land) fedLitter(mother, it, patches, animals) else it
+                }
+                val size = minOf(room, litter)
+                val nest = if (mother.species == Species.Rabbit) {
+                    warrens.filter {
+                        chebyshev(it.cell, mother.cell) <= 4
+                    }.minByOrNull { octile(it.cell, mother.cell) }?.cell
+                        ?: mother.cell
+                } else {
+                    mother.cell
+                }
+                repeat(size.coerceAtLeast(0)) {
+                    if (nextId == Long.MAX_VALUE) return@repeat
+                    val kit = Creature(
+                        nextId, mother.species, nest, food = 760, water = 800, energy = 800,
+                        matureAt = later(tick, mother.species.maturityTicks()),
+                        breedAfter = later(tick, mother.species.maturityTicks()),
+                        heading = mother.heading, wildlife = WildlifeLife(tick, nest),
+                        life = CreatureLife(sexOf(nextId), Origin.Born, packId = motherLife.packId),
+                    )
+                    births.add(kit)
+                    events.add(kit.event(tick, WildlifeMilestone.Birth))
+                    nextId++
+                    born++
+                }
+                if (size > 0 && motherLife.litters == 0 && motherLife.origin != Origin.Born) {
+                    val placedAct = chronicle.events.lastOrNull {
+                        it.kind == WorldEventKind.KeeperAct &&
+                            it.detail == KeeperAct.Place.code && it.subject == mother.species.canonicalId
+                    }?.ref
+                    chronicle = chronicle.record(
+                        tick,
+                        WorldEventKind.FirstLitter,
+                        nest,
+                        mother.id.toSubject(),
+                        mother.species.canonicalId,
+                        listOfNotNull(placedAct),
+                    ).first
+                }
+                animals[i] = mother.copy(
+                    breedAfter = later(tick, mother.species.afterLitter()),
+                    life = motherLife.copy(pregnantUntil = 0, litters = motherLife.litters + if (size > 0) 1 else 0),
+                )
+            }
+            animals.addAll(births)
+        }
+
+        private fun admitArrivals() {
+            // The player's arrivals join last, so they first act on the next tick.
+            for (arrival in arrivals) {
+                if (nextId == Long.MAX_VALUE) break
+                val animal = placement.creature(nextId, arrival.species, arrival.cell, tick, Origin.Placed)
+                animals.add(animal)
+                events.add(animal.event(tick, WildlifeMilestone.Placed))
+                nextId++
+                placed++
+            }
+            animals.sortBy { it.id }
+        }
+
+        private fun recordVanished() {
+            // A species whose last member died this tick has vanished from the ground.island.
+            for (species in Species.entries) {
+                if (deaths.none { it.species == species } || animals.any { it.species == species }) continue
+                val last = deaths.last { it.species == species }
+                chronicle = chronicle.record(tick, WorldEventKind.Vanished, last.cell, 0, species.canonicalId).first
             }
         }
-        life = life.copy(
-            placed = life.placed + placed,
-            removed = life.removed + (start.size.let { previous.creatures.size - it }),
-            packs = finalPacks,
-            warrens = warrens,
-            census = census,
-        )
-        return LifeTurn(withPacks, nextId, checkNotNull(previous.wildlife).record(events), life, chronicle, born, died)
+
+        private fun takeCensus() {
+            census = life.census
+            if (tick % CENSUS_INTERVAL == 0L) {
+                census = Species.entries.mapNotNull { species ->
+                    val count = animals.count { it.species == species }
+                    val prior = census.firstOrNull { it.species == species } ?: Census(species, count, count)
+                    if (count == 0 && prior.high == 0) return@mapNotNull null
+                    val where = animals.firstOrNull { it.species == species }?.cell ?: ground.navigation.spawn
+                    when {
+                        count >= 2 * prior.low && count >= BOOM_FLOOR && count > prior.low -> {
+                            chronicle =
+                                chronicle.record(tick, WorldEventKind.Boom, where, count, species.canonicalId).first
+                            Census(species, count, count)
+                        }
+
+                        count * 2 <= prior.high && prior.high >= CRASH_FLOOR -> {
+                            val cause = chronicle.events.lastOrNull {
+                                it.kind == WorldEventKind.Hunted &&
+                                    it.detail == species.canonicalId
+                            }?.ref
+                            chronicle =
+                                chronicle.record(
+                                    tick,
+                                    WorldEventKind.Crash,
+                                    where,
+                                    count,
+                                    species.canonicalId,
+                                    listOfNotNull(cause),
+                                ).first
+                            Census(species, count, count)
+                        }
+
+                        else -> Census(species, minOf(prior.low, count), maxOf(prior.high, count))
+                    }
+                }
+            }
+        }
+
+        private fun finish(): LifeTurn {
+            // Pack ids of wolves follow the pack table; the dead leave their packs.
+            val finalPacks = packs.filter { pack ->
+                animals.count { it.species == Species.Wolf && packOf[it.id] == pack.id } >=
+                    1
+            }
+            val withPacks = animals.map { animal ->
+                if (animal.species != Species.Wolf) {
+                    animal
+                } else {
+                    val pack = packOf[animal.id] ?: checkNotNull(animal.life).packId
+                    val keep = if (finalPacks.any { it.id == pack }) pack else 0
+                    if (keep ==
+                        checkNotNull(animal.life).packId
+                    ) {
+                        animal
+                    } else {
+                        animal.copy(life = animal.life.copy(packId = keep))
+                    }
+                }
+            }
+            life = life.copy(
+                placed = life.placed + placed,
+                removed = life.removed + (start.size.let { previous.creatures.size - it }),
+                packs = finalPacks,
+                warrens = warrens,
+                census = census,
+            )
+            return LifeTurn(
+                withPacks,
+                nextId,
+                checkNotNull(previous.wildlife).record(events),
+                life,
+                chronicle,
+                born,
+                died,
+            )
+        }
     }
 
     private fun feed(animal: Creature, meat: Int, tick: Long, catcher: Boolean): Creature {
         val life = checkNotNull(animal.life)
-        return animal.copy(food = minOf(MaxReserve, animal.food + meat), action = CreatureAction.Eating, goal = null,
+        return animal.copy(
+            food = minOf(MAX_RESERVE, animal.food + meat),
+            action = CreatureAction.Eating,
+            goal = null,
             depletedTicks = 0,
-            wildlife = checkNotNull(animal.wildlife).copy(prey = null, huntUntil = later(tick, SoloRecovery)),
-            life = life.copy(kills = life.kills + if (catcher) 1 else 0, chaseFrom = 0))
+            wildlife = checkNotNull(animal.wildlife).copy(prey = null, huntUntil = later(tick, SOLO_RECOVERY)),
+            life = life.copy(kills = life.kills + if (catcher) 1 else 0, chaseFrom = 0),
+        )
     }
 
     private fun act(animal: Creature, step: LifeStep): Creature {
@@ -390,14 +618,21 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
             water = (animal.water - 1).coerceAtLeast(0),
             energy = (animal.energy - 1).coerceAtLeast(0),
             waypoint = null,
-            life = if (life.alarmUntil <= tick && life.threat != 0L) life.copy(threat = 0, heard = false, alarmUntil = 0) else life,
+            life = if (life.alarmUntil <= tick && life.threat != 0L) {
+                life.copy(threat = 0, heard = false, alarmUntil = 0)
+            } else {
+                life
+            },
         )
         val result = decideAndMove(self, step)
         self = result
         val after = checkNotNull(self.life)
         val sprinting = self.action == CreatureAction.Fleeing || self.action == CreatureAction.Chasing
-        val stamina = if (sprinting && after.stamina > 0) (after.stamina - gait.sprintCost).coerceAtLeast(0)
-            else (after.stamina + gait.recovery).coerceAtMost(MaxStamina)
+        val stamina = if (sprinting && after.stamina > 0) {
+            (after.stamina - gait.sprintCost).coerceAtLeast(0)
+        } else {
+            (after.stamina + gait.recovery).coerceAtMost(MAX_STAMINA)
+        }
         return self.copy(
             depletedTicks = if (self.food == 0 || self.water == 0) self.depletedTicks + 1 else 0,
             life = after.copy(stamina = stamina),
@@ -409,12 +644,23 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
         val life = checkNotNull(animal.life)
         // Fire overrides everything: run for the farthest safe bank.
         step.fire?.let { view ->
-            if (view.distance(animal.cell, FireAlarm) <= FireAlarm) {
-                val bank = step.springs.filter { view.distance(it, FireAlarm) > FireAlarm }
+            if (view.distance(animal.cell, FIRE_ALARM) <= FIRE_ALARM) {
+                val bank = step.springs.filter { view.distance(it, FIRE_ALARM) > FIRE_ALARM }
                     .minWithOrNull(compareBy<GridCell> { octile(animal.cell, it) }.thenBy(grid::cellId))
                 val goal = bank ?: ground.navigation.adjacent8(animal.cell)
-                    .maxWithOrNull(compareBy<GridCell> { view.distance(it, FireAlarm + 2) }.thenBy { -grid.cellId(it) }) ?: animal.cell
-                return ground.travel(animal, Goal(Need.Flee, goal), CreatureAction.Fleeing, ground.sprint(animal), moving = false)
+                    .maxWithOrNull(
+                        compareBy<GridCell> {
+                            view.distance(it, FIRE_ALARM + 2)
+                        }.thenBy { -grid.cellId(it) },
+                    )
+                    ?: animal.cell
+                return ground.travel(
+                    animal,
+                    Goal(Need.Flee, goal),
+                    CreatureAction.Fleeing,
+                    ground.sprint(animal),
+                    moving = false,
+                )
             }
         }
 
@@ -459,54 +705,76 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
         require(state.settlements == null && state.habitat == null && state.fire != null && state.chronicle != null)
         require(state.creatures.size <= ground.limits.island)
         require(life.placed >= 0 && life.removed >= 0 && life.planted >= 0 && life.cleared in 0..life.planted)
-        require(life.packs.size <= ground.limits.packs && life.packs.zipWithNext().all { (a, b) -> a.id < b.id })
-        require(life.packs.all { it.id in 1 until life.nextPackId && it.formedAt in 0..state.tick && it.den in ground.reachable })
-        require(life.warrens.size <= ground.limits.warrens && life.warrens.zipWithNext().all { (a, b) -> grid.cellId(a.cell) < grid.cellId(b.cell) })
-        require(life.warrens.all { it.cell in ground.reachable && it.dugAt in 0..state.tick })
+        validatePacksAndWarrens(life, state.tick)
         require(life.census.size <= Species.entries.size && life.census.all { it.low in 0..it.high })
         val byId = state.creatures.associateBy { it.id }
         val packIds = life.packs.mapTo(HashSet()) { it.id }
         require(life.packs.all { pack -> pack.target == 0L || byId[pack.target]?.species in Species.Wolf.prey() })
-        require(state.creatures.all { animal ->
-            val creature = animal.life ?: return@all false
-            val wild = animal.wildlife ?: return@all false
-            val matured = when (creature.origin) {
-                Origin.Born -> wild.bornAt > 0 && animal.matureAt == later(wild.bornAt, animal.species.maturityTicks())
-                Origin.Placed -> wild.bornAt > 0 && animal.matureAt == wild.bornAt
-                Origin.Seeded -> wild.bornAt == 0L && animal.matureAt == 0L
-            }
-            matured && wild.bornAt <= state.tick && creature.sex == sexOf(animal.id) && wild.home in ground.reachable &&
-                creature.stamina in 0..MaxStamina && creature.stride in 0..DiagonalStride &&
-                (creature.packId == 0 || animal.species == Species.Wolf && creature.packId in packIds) &&
-                (wild.prey == null || animal.species.predator && byId[wild.prey]?.species in animal.species.prey()) &&
-                creature.kills >= 0 && creature.litters >= 0 &&
-                (creature.pregnantUntil == 0L || creature.sex == Sex.Female && creature.pregnantUntil > state.tick)
-        })
-        require(Species.entries.all { species -> state.creatures.count { it.species == species } <= ground.limits.of(species) })
+        require(state.creatures.all { consistent(it, state.tick, byId, packIds) })
+        require(
+            Species.entries.all { species ->
+                state.creatures.count { it.species == species } <=
+                    ground.limits.of(species)
+            },
+        )
+    }
+
+    private fun validatePacksAndWarrens(life: LifeState, tick: Long) {
+        require(life.packs.size <= ground.limits.packs && life.packs.zipWithNext().all { (a, b) -> a.id < b.id })
+        require(life.packs.all { it.id in 1..<life.nextPackId && it.formedAt in 0..tick && it.den in ground.reachable })
+        require(
+            life.warrens.size <= ground.limits.warrens &&
+                life.warrens.zipWithNext().all { (a, b) -> grid.cellId(a.cell) < grid.cellId(b.cell) },
+        )
+        require(life.warrens.all { it.cell in ground.reachable && it.dugAt in 0..tick })
+    }
+
+    /** Whether a saved animal's rules v12 state is one the rules could have produced by [tick]. */
+    private fun consistent(animal: Creature, tick: Long, byId: Map<Long, Creature>, packIds: Set<Int>): Boolean {
+        val creature = animal.life ?: return false
+        val wild = animal.wildlife ?: return false
+        val matured = when (creature.origin) {
+            Origin.Born -> wild.bornAt > 0 && animal.matureAt == later(wild.bornAt, animal.species.maturityTicks())
+            Origin.Placed -> wild.bornAt > 0 && animal.matureAt == wild.bornAt
+            Origin.Seeded -> wild.bornAt == 0L && animal.matureAt == 0L
+        }
+        val settled =
+            matured && wild.bornAt <= tick && creature.sex == sexOf(animal.id) && wild.home in ground.reachable
+        val fit = creature.stamina in 0..MAX_STAMINA && creature.stride in 0..DIAGONAL_STRIDE &&
+            creature.kills >= 0 && creature.litters >= 0
+        val pack = creature.packId == 0 || (animal.species == Species.Wolf && creature.packId in packIds)
+        val prey = wild.prey == null || (animal.species.predator && byId[wild.prey]?.species in animal.species.prey())
+        val pregnancy = creature.pregnantUntil == 0L || (creature.sex == Sex.Female && creature.pregnantUntil > tick)
+        return settled && fit && pack && prey && pregnancy
     }
 
     private fun Creature.event(tick: Long, kind: WildlifeMilestone) = WildlifeEvent(tick, id, species, kind, cell)
 
     /**
      * Rules v14: a mother raises only as many young as her ground can feed, and one fewer when she is herself hungry.
-     * A grazer counts the forage within [FoodReach] shared among her kind there. A fox counts the rabbits within
-     * [PreyReach] shared among foxes, so berries may keep a fox alive but only prey lets foxes multiply. A she-wolf
-     * counts the prey within [WolfLitterReach] for each wolf there, so a pack does not breed past what it can catch.
+     * A grazer counts the forage within [FOOD_REACH] shared among her kind there. A fox counts the rabbits within
+     * [PREY_REACH] shared among foxes, so berries may keep a fox alive but only prey lets foxes multiply. A she-wolf
+     * counts the prey within [WOLF_LITTER_REACH] for each wolf there, so a pack does not breed past what it can catch.
      */
     private fun fedLitter(mother: Creature, litter: Int, patches: List<ForagePatch>, animals: List<Creature>): Int {
-        fun near(species: Species, reach: Int) = animals.count { it.species == species && chebyshev(it.cell, mother.cell) <= reach }
+        fun near(species: Species, reach: Int) = animals.count {
+            it.species == species &&
+                chebyshev(it.cell, mother.cell) <= reach
+        }
         val fed = when (mother.species) {
             Species.Wolf -> {
-                val prey = near(Species.Rabbit, WolfLitterReach) + near(Species.Deer, WolfLitterReach) * DeerAsRabbits
-                val share = prey * 10 / near(Species.Wolf, WolfLitterReach).coerceAtLeast(1)
+                val prey =
+                    near(Species.Rabbit, WOLF_LITTER_REACH) + near(Species.Deer, WOLF_LITTER_REACH) * DEER_AS_RABBITS
+                val share = prey * 10 / near(Species.Wolf, WOLF_LITTER_REACH).coerceAtLeast(1)
                 when {
                     share >= 60 -> litter
                     share >= 30 -> 1
                     else -> 0
                 }
             }
+
             Species.Fox -> {
-                val share = near(Species.Rabbit, PreyReach) * 10 / near(Species.Fox, PreyReach).coerceAtLeast(1)
+                val share = near(Species.Rabbit, PREY_REACH) * 10 / near(Species.Fox, PREY_REACH).coerceAtLeast(1)
                 when {
                     share >= 40 -> litter
                     share >= 20 -> litter - 1
@@ -514,9 +782,16 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
                     else -> 0
                 }
             }
+
             else -> {
-                val food = patches.sumOf { if (chebyshev(it.cell, mother.cell) <= FoodReach) it.availableBrowse(true) else 0 }
-                val perHead = food / near(mother.species, FoodReach).coerceAtLeast(1)
+                val food = patches.sumOf {
+                    if (chebyshev(it.cell, mother.cell) <= FOOD_REACH) {
+                        it.availableBrowse(true)
+                    } else {
+                        0
+                    }
+                }
+                val perHead = food / near(mother.species, FOOD_REACH).coerceAtLeast(1)
                 when {
                     perHead >= 90 -> litter
                     perHead >= 45 -> (litter - 1).coerceAtLeast(1)
@@ -529,10 +804,10 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
     }
 
     private fun litterSize(mother: Creature, tick: Long) = when (mother.species) {
-        Species.Rabbit -> 2 + lifeRoll(ground.seed, tick, mother.id, RollLitter, 3)
+        Species.Rabbit -> 2 + lifeRoll(ground.seed, tick, mother.id, ROLL_LITTER, 3)
         Species.Deer -> 1
-        Species.Fox -> 1 + lifeRoll(ground.seed, tick, mother.id, RollLitter, 3)
-        Species.Wolf -> 2 + lifeRoll(ground.seed, tick, mother.id, RollLitter, 2)
+        Species.Fox -> 1 + lifeRoll(ground.seed, tick, mother.id, ROLL_LITTER, 3)
+        Species.Wolf -> 2 + lifeRoll(ground.seed, tick, mother.id, ROLL_LITTER, 2)
     }
 }
 
@@ -584,3 +859,8 @@ internal fun CreatureHeading.delta(): Pair<Int, Int> = when (this) {
 }
 
 internal fun Long.toSubject() = (this and Int.MAX_VALUE.toLong()).toInt()
+
+/** Whether this [species] already starved within the last census interval before [tick]. */
+private fun WorldChronicle.starvedRecently(species: Species, tick: Long) = events.any {
+    it.kind == WorldEventKind.Starved && it.detail == species.canonicalId && tick - it.tick < CENSUS_INTERVAL
+}

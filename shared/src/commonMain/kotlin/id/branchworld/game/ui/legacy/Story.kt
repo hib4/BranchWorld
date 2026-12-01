@@ -7,19 +7,28 @@ import branchworld.shared.generated.resources.story_crossing_premise
 import branchworld.shared.generated.resources.story_ember
 import branchworld.shared.generated.resources.story_ember_premise
 import branchworld.shared.generated.resources.story_grove_premise
-import id.branchworld.game.domain.IslandGallery
-import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.data.PlayerProfile
-import id.branchworld.simulation.core.FireRulesVersion
-import id.branchworld.simulation.core.RangeRulesVersion
+import id.branchworld.game.domain.ISLAND_GALLERY
+import id.branchworld.game.domain.IslandSessionKey
+import id.branchworld.simulation.core.FIRE_RULES_VERSION
+import id.branchworld.simulation.core.RANGE_RULES_VERSION
 import id.branchworld.simulation.ecology.chapters.Chapter
 import org.jetbrains.compose.resources.StringResource
 
 /** The crafted chapters, in the order the journey opens them. */
 internal enum class Story(val chapter: Chapter, val key: IslandSessionKey, val numeral: String) {
-    FadingGrove(Chapter.FadingGrove, IslandSessionKey(IslandGallery[0]), "I"),
-    LastCrossing(Chapter.LastCrossing, IslandSessionKey(IslandGallery[1], RangeRulesVersion, Chapter.LastCrossing), "II"),
-    EmberSeason(Chapter.EmberSeason, IslandSessionKey(IslandGallery[2], FireRulesVersion, Chapter.EmberSeason), "III");
+    FadingGrove(Chapter.FadingGrove, IslandSessionKey(ISLAND_GALLERY[0]), "I"),
+    LastCrossing(
+        Chapter.LastCrossing,
+        IslandSessionKey(ISLAND_GALLERY[1], RANGE_RULES_VERSION, Chapter.LastCrossing),
+        "II",
+    ),
+    EmberSeason(
+        Chapter.EmberSeason,
+        IslandSessionKey(ISLAND_GALLERY[2], FIRE_RULES_VERSION, Chapter.EmberSeason),
+        "III",
+    ),
+    ;
 
     val previous: Story? get() = entries.getOrNull(ordinal - 1)
     val next: Story? get() = entries.getOrNull(ordinal + 1)

@@ -15,7 +15,8 @@ class GltfReaderTest {
         // 36: three normals
         repeat(3) { listOf(0f, 1f, 0f).forEach(bin::float) }
         // 72: indices as unsigned shorts, padded to 4 bytes
-        listOf(0, 2, 1).forEach(bin::short); bin.short(0)
+        listOf(0, 2, 1).forEach(bin::short)
+        bin.short(0)
         // 80: key times
         listOf(0f, 1f).forEach(bin::float)
         // 88: rotations: none, then a half turn about Y
@@ -38,9 +39,15 @@ class GltfReaderTest {
         """.trimIndent()
         val jsonBytes = json.encodeToByteArray().let { it + ByteArray((4 - it.size % 4) % 4) { 0x20 } }
         val out = Bytes()
-        out.int(0x46546C67); out.int(2); out.int(12 + 8 + jsonBytes.size + 8 + bin.size)
-        out.int(jsonBytes.size); out.int(0x4E4F534A); out.bytes(jsonBytes)
-        out.int(bin.size); out.int(0x004E4942); out.bytes(bin.toByteArray())
+        out.int(0x46546C67)
+        out.int(2)
+        out.int(12 + 8 + jsonBytes.size + 8 + bin.size)
+        out.int(jsonBytes.size)
+        out.int(0x4E4F534A)
+        out.bytes(jsonBytes)
+        out.int(bin.size)
+        out.int(0x004E4942)
+        out.bytes(bin.toByteArray())
         return out.toByteArray()
     }
 

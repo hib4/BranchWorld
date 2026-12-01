@@ -7,11 +7,11 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-internal const val ProfileFile = "profile.json"
-internal const val ProfileVersion = 1
-internal const val MaxProfileBytes = 512 * 1024
-private const val MaxBookmarks = 64
-private const val LivingRules = 12
+internal const val PROFILE_FILE = "profile.json"
+internal const val PROFILE_VERSION = 1
+internal const val MAX_PROFILE_BYTES = 512 * 1024
+private const val MAX_BOOKMARKS = 64
+private const val LIVING_RULES = 12
 
 /** Player-facing preferences. Presentation only: none of these touch authoritative simulation state. */
 @Serializable
@@ -72,7 +72,7 @@ internal data class Bookmark(val slot: String, val branchId: Int, val tick: Long
 
 @Serializable
 internal data class PlayerProfile(
-    val version: Int = ProfileVersion,
+    val version: Int = PROFILE_VERSION,
     val settings: GameSettings = GameSettings(),
     val chapters: List<ChapterRecord> = emptyList(),
     val atlas: List<AtlasEntry> = emptyList(),
@@ -100,8 +100,13 @@ internal data class PlayerProfile(
     fun record(chapter: ChapterRecord) = copy(chapters = chapters.filterNot { it.chapter == chapter.chapter } + chapter)
 
     fun mark(bookmark: Bookmark): PlayerProfile {
-        if (bookmarks.any { it.slot == bookmark.slot && it.branchId == bookmark.branchId && it.tick == bookmark.tick }) return this
-        return copy(bookmarks = (bookmarks + bookmark).takeLast(MaxBookmarks))
+        if (bookmarks.any {
+                it.slot == bookmark.slot && it.branchId == bookmark.branchId && it.tick == bookmark.tick
+            }
+        ) {
+            return this
+        }
+        return copy(bookmarks = (bookmarks + bookmark).takeLast(MAX_BOOKMARKS))
     }
 
     fun unmark(bookmark: Bookmark) = copy(bookmarks = bookmarks - bookmark)
@@ -111,17 +116,22 @@ internal data class PlayerProfile(
     fun see(hint: String) = if (seen(hint)) this else copy(hints = hints + hint)
 
     /** Living worlds the player has made, most recent first. */
-    val worlds: List<AtlasEntry> get() = atlas.filter { it.rules >= LivingRules }.sortedByDescending { it.order }
+    val worlds: List<AtlasEntry> get() = atlas.filter { it.rules >= LIVING_RULES }.sortedByDescending { it.order }
 }
 
 internal object PlayerProfileCodec {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     fun encode(profile: PlayerProfile): ByteArray = json.encodeToString(profile).encodeToByteArray()
 
     /** A missing, unreadable or newer profile starts fresh; histories live in their own slots and are unaffected. */
     fun decode(bytes: ByteArray?): PlayerProfile? = try {
-        bytes?.let { json.decodeFromString<PlayerProfile>(it.decodeToString()) }?.takeIf { it.version <= ProfileVersion }
+        bytes?.let {
+            json.decodeFromString<PlayerProfile>(it.decodeToString())
+        }?.takeIf { it.version <= PROFILE_VERSION }
     } catch (_: Exception) {
         null
     }

@@ -27,7 +27,7 @@ class EmberDeviceTest {
         if (worlds.exists()) check(worlds.renameTo(kept))
         try {
             worlds.mkdirs()
-            File(worlds, "profile.json").writeText(Profile)
+            File(worlds, "profile.json").writeText(PROFILE)
             instrumentation.startActivitySync(
                 Intent(instrumentation.targetContext, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
@@ -39,7 +39,10 @@ class EmberDeviceTest {
                 // Only the Begin on chapter III's own card, below its title.
                 val begin = title?.let { heading ->
                     all { it == "Begin" }.map { it to Rect().also(it::getBoundsInScreen) }
-                        .filter { (_, box) -> box.top > heading.bottom && box.left < heading.right && box.right > heading.left }
+                        .filter { (_, box) ->
+                            box.top > heading.bottom && box.left < heading.right &&
+                                box.right > heading.left
+                        }
                         .minByOrNull { (_, box) -> box.top }?.first
                 }
                 if (begin == null) scrollForward() else shot("ember-00-stories")
@@ -55,7 +58,10 @@ class EmberDeviceTest {
             SystemClock.sleep(1_500)
             shot("ember-02b-shape-open")
             // The phone sheet offers the new power beside the earlier ones.
-            waitUntil("the firebreak power") { find { it == "Cut a firebreak" } != null && find { it == "Call rain" } != null }
+            waitUntil("the firebreak power") {
+                find { it == "Cut a firebreak" } != null &&
+                    find { it == "Call rain" } != null
+            }
             input.setRotation(UiAutomation.ROTATION_FREEZE_90)
             SystemClock.sleep(4_000)
             shot("ember-04-landscape")
@@ -74,13 +80,14 @@ class EmberDeviceTest {
         SystemClock.sleep(800)
     }
 
-    private fun labelOf(node: AccessibilityNodeInfo) = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+    private fun labelOf(node: AccessibilityNodeInfo) =
+        (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
 
     private fun all(matches: (String) -> Boolean): List<AccessibilityNodeInfo> = buildList {
         fun walk(node: AccessibilityNodeInfo?) {
             if (node == null) return
             if (node.isVisibleToUser && matches(labelOf(node))) add(node)
-            for (index in 0 until node.childCount) walk(node.getChild(index))
+            for (index in 0..<node.childCount) walk(node.getChild(index))
         }
         walk(input.rootInActiveWindow)
     }
@@ -113,7 +120,7 @@ class EmberDeviceTest {
         fun walk(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.isScrollable && node.isVisibleToUser) return node
-            for (index in 0 until node.childCount) walk(node.getChild(index))?.let { return it }
+            for (index in 0..<node.childCount) walk(node.getChild(index))?.let { return it }
             return null
         }
         walk(input.rootInActiveWindow)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
@@ -129,9 +136,11 @@ class EmberDeviceTest {
     }
 
     private companion object {
-        const val Profile = """{"version":1,"chapters":[""" +
-            """{"chapter":1,"slot":"story-fading-grove.json","branchId":2,"branchName":"Rain","tick":1000,"people":9,"departed":0,"deer":6,"homes":3},""" +
-            """{"chapter":2,"slot":"story-last-crossing.json","branchId":2,"branchName":"Refuge","tick":7200,"people":8,"departed":1,"deer":7,"homes":4}""" +
+        const val PROFILE = """{"version":1,"chapters":[""" +
+            """{"chapter":1,"slot":"story-fading-grove.json","branchId":2,"branchName":"Rain",""" +
+            """"tick":1000,"people":9,"departed":0,"deer":6,"homes":3},""" +
+            """{"chapter":2,"slot":"story-last-crossing.json","branchId":2,"branchName":"Refuge",""" +
+            """"tick":7200,"people":8,"departed":1,"deer":7,"homes":4}""" +
             """],"legacyImported":true}"""
     }
 }

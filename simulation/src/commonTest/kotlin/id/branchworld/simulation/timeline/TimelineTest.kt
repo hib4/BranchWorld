@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 class TimelineTest {
     @Test
     fun rewindReplaysOrderedCommandsAtTheSameHashes() = runSimulationTest {
-        for ((seed, expected) in ReplayHashes) {
+        for ((seed, expected) in REPLAY_HASHES) {
             val timeline = Timeline.start(IslandGenerator.generate(TerrainKey(seed)))
             val initial = timeline.state.canonicalHash()
             timeline.steer(left = true)
@@ -82,9 +82,11 @@ class TimelineTest {
         val branchHeads = timeline.checkpoint()
         for (branch in branchHeads.branches) {
             val state = branch.head
-            println("TIMELINE_900,${branch.id},${state.canonicalHash()},${state.patches.count { it.planted }}," +
-                "${state.patches.sumOf { it.biomass }},${state.creatures.count { it.species == Species.Rabbit }}," +
-                "${state.creatures.count { it.species == Species.Deer }}")
+            println(
+                "TIMELINE_900,${branch.id},${state.canonicalHash()},${state.patches.count { it.planted }}," +
+                    "${state.patches.sumOf { it.biomass }},${state.creatures.count { it.species == Species.Rabbit }}," +
+                    "${state.creatures.count { it.species == Species.Deer }}",
+            )
         }
 
         timeline.goTo(2, 900)
@@ -120,7 +122,7 @@ class TimelineTest {
         val older = timeline.state.canonicalHash()
         timeline.advanceTo(3_300)
         val latest = timeline.state.canonicalHash()
-        assertEquals(RetainedSnapshots, timeline.checkpoint().branches.single().snapshots.size)
+        assertEquals(RETAINED_SNAPSHOTS, timeline.checkpoint().branches.single().snapshots.size)
         assertTrue(timeline.checkpoint().branches.single().snapshots.first().tick > 250)
         timeline.goTo(1, 250)
         assertEquals(older, timeline.state.canonicalHash())
@@ -128,7 +130,7 @@ class TimelineTest {
         assertEquals(latest, timeline.state.canonicalHash())
         timeline.steer(left = false)
         val root = timeline.checkpoint().branches.first()
-        repeat(MaxBranches - 1) {
+        repeat(MAX_BRANCHES - 1) {
             val parentId = timeline.branchId
             assertTrue(timeline.fork("Nested ${it + 1}"))
             val branch = timeline.checkpoint().branches.last()
@@ -171,7 +173,7 @@ class TimelineTest {
     }
 
     private companion object {
-        val ReplayHashes = mapOf(
+        val REPLAY_HASHES = mapOf(
             104729L to listOf("b5f4de1f7a287385", "669595dc45e4888a", "b8900e6fd6de6c0d"),
             271828L to listOf("ebb9ae14855fe4a2", "e252473cf0ad169d", "4da987a1397c2b78"),
             424242L to listOf("02c833498263081a", "5c29243cb0166773", "9515493d75bf6066"),

@@ -25,8 +25,14 @@ class MusicPolicyTest {
     fun weatherAndFireSilenceTheMusic() {
         assertEquals(MusicMood.Day, MusicPolicy.mood(isWorld = true, WorldAmbience.Sunlit))
         assertEquals(MusicMood.Twilight, MusicPolicy.mood(isWorld = true, WorldAmbience.Twilight))
-        for (mix in listOf(WorldAmbience.Silent, WorldAmbience.LocalRain, WorldAmbience.Rain, WorldAmbience.Storm,
-            WorldAmbience.DryStorm, WorldAmbience.Wildfire)) {
+        for (mix in listOf(
+            WorldAmbience.Silent,
+            WorldAmbience.LocalRain,
+            WorldAmbience.Rain,
+            WorldAmbience.Storm,
+            WorldAmbience.DryStorm,
+            WorldAmbience.Wildfire,
+        )) {
             assertNull(MusicPolicy.mood(isWorld = true, mix), "$mix")
         }
         assertEquals(MusicMood.Day, MusicPolicy.mood(isWorld = false, WorldAmbience.Silent))
@@ -35,11 +41,11 @@ class MusicPolicyTest {
     @Test
     fun waitsAreShortOnTheTitleAndLongBetweenPieces() {
         val random = Random(7)
-        assertEquals(MusicPolicy.TitleWait, MusicPolicy.wait(first = true, isWorld = false, random))
+        assertEquals(MusicPolicy.TITLE_WAIT, MusicPolicy.wait(first = true, isWorld = false, random))
         repeat(200) {
-            assertTrue(MusicPolicy.wait(first = true, isWorld = true, random) in MusicPolicy.FirstWorldWait)
-            assertTrue(MusicPolicy.wait(first = false, isWorld = true, random) in MusicPolicy.Silence)
-            assertTrue(MusicPolicy.wait(first = false, isWorld = false, random) in MusicPolicy.Silence)
+            assertTrue(MusicPolicy.wait(first = true, isWorld = true, random) in MusicPolicy.FIRST_WORLD_WAIT)
+            assertTrue(MusicPolicy.wait(first = false, isWorld = true, random) in MusicPolicy.SILENCE)
+            assertTrue(MusicPolicy.wait(first = false, isWorld = false, random) in MusicPolicy.SILENCE)
         }
     }
 
@@ -65,31 +71,31 @@ class MusicPolicyTest {
         val mood = MutableStateFlow<MusicMood?>(MusicMood.Day)
         val music = launch { playMusic(player, isWorld = true, mood, Random(3)) }
 
-        advanceTimeBy(MusicPolicy.FirstWorldWait.endInclusive + 1.seconds)
+        advanceTimeBy(MusicPolicy.FIRST_WORLD_WAIT.endInclusive + 1.seconds)
         runCurrent()
         val started = player.calls.single()
         assertTrue(started != null)
         // The island softens while a piece plays, and comes back when it stops.
-        assertEquals(listOf(MusicGlide.Duck), player.ducks)
+        assertEquals(listOf(MusicGlide.DUCK), player.ducks)
 
         mood.value = null
         runCurrent()
         assertEquals(listOf(started, null), player.calls)
-        assertEquals(listOf(MusicGlide.Duck, 1f), player.ducks)
+        assertEquals(listOf(MusicGlide.DUCK, 1f), player.ducks)
 
         // Calm again: after the silence, another piece starts, never the same one.
         mood.value = MusicMood.Day
-        advanceTimeBy(MusicPolicy.Silence.endInclusive + 1.seconds)
+        advanceTimeBy(MusicPolicy.SILENCE.endInclusive + 1.seconds)
         runCurrent()
         assertEquals(3, player.calls.size)
         assertNotEquals(started, player.calls.last())
 
         // The piece ends by itself; the next one waits out a silence first.
         player.finish()
-        advanceTimeBy(MusicPolicy.Silence.start - 1.seconds)
+        advanceTimeBy(MusicPolicy.SILENCE.start - 1.seconds)
         runCurrent()
         assertEquals(3, player.calls.size)
-        assertEquals(listOf(MusicGlide.Duck, 1f, MusicGlide.Duck, 1f), player.ducks)
+        assertEquals(listOf(MusicGlide.DUCK, 1f, MusicGlide.DUCK, 1f), player.ducks)
 
         music.cancel()
         runCurrent()

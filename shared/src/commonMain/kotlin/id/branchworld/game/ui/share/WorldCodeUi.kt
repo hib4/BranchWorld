@@ -67,7 +67,7 @@ internal fun WorldCodeShareControl(island: IslandLoad.Ready) {
     checkpoint?.let { WorldCodeShareDialog(it) { checkpoint = null } }
 }
 
-@Suppress("DEPRECATION")
+@Suppress("DEPRECATION") // LocalClipboard needs a ClipEntry per platform; see AGENTS.md 5.1.
 @Composable
 private fun WorldCodeShareDialog(checkpoint: TimelineCheckpoint, onClose: () -> Unit) {
     val clipboard = LocalClipboardManager.current
@@ -86,7 +86,9 @@ private fun WorldCodeShareDialog(checkpoint: TimelineCheckpoint, onClose: () -> 
         val ready = code
         when {
             failure != null -> CodeStatus(failure.label())
+
             ready == null -> CodeStatus(stringResource(Res.string.code_exporting))
+
             else -> {
                 Text(stringResource(Res.string.code_share_detail), style = MaterialTheme.typography.bodyMedium)
                 SelectionContainer {
@@ -95,7 +97,7 @@ private fun WorldCodeShareDialog(checkpoint: TimelineCheckpoint, onClose: () -> 
                 Block(stringResource(Res.string.code_copy), {
                     clipboard.setText(AnnotatedString(ready))
                     copied = true
-                }, size = BlockSize.Small, paint = Wood.Woad)
+                }, size = BlockSize.Small, paint = Wood.WOAD)
                 if (copied) CodeStatus(stringResource(Res.string.code_copied))
             }
         }
@@ -103,7 +105,10 @@ private fun WorldCodeShareDialog(checkpoint: TimelineCheckpoint, onClose: () -> 
 }
 
 @Composable
-internal fun WorldCodeImportControl(onImport: (suspend (String) -> WorldCodeImport)?, onOpen: (WorldCodeImport.Open) -> Unit) {
+internal fun WorldCodeImportControl(
+    onImport: (suspend (String) -> WorldCodeImport)?,
+    onOpen: (WorldCodeImport.Open) -> Unit,
+) {
     if (onImport == null) return
     var open by rememberSaveable { mutableStateOf(false) }
     Block(stringResource(Res.string.code_enter), { open = true }, size = BlockSize.Small)
@@ -125,18 +130,29 @@ private fun WorldCodeImportDialog(
     var code by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var issue by remember { mutableStateOf<WorldCodeImport?>(null) }
-    val tooLong = code.length > WorldCode.MaxLength
+    val tooLong = code.length > WorldCode.MAX_LENGTH
     val problem = issue
     CodeDialog(stringResource(Res.string.code_enter), onClose) {
-        OutlinedTextField(code, { value ->
-            code = value.take(WorldCode.MaxLength + 1)
-            issue = null
-        }, modifier = Modifier.fillMaxWidth(), enabled = !loading, maxLines = 4,
+        OutlinedTextField(
+            code,
+            { value ->
+                code = value.take(WorldCode.MAX_LENGTH + 1)
+                issue = null
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !loading,
+            maxLines = 4,
             label = { Text(stringResource(Res.string.code_field)) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+            ),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Wood.Walnut, unfocusedTextColor = Wood.Walnut,
-                focusedBorderColor = Wood.Woad, unfocusedBorderColor = Wood.WalnutSoft, cursorColor = Wood.Woad,
+                focusedTextColor = Wood.WALNUT,
+                unfocusedTextColor = Wood.WALNUT,
+                focusedBorderColor = Wood.WOAD,
+                unfocusedBorderColor = Wood.WALNUT_SOFT,
+                cursorColor = Wood.WOAD,
             ),
         )
         Block(stringResource(Res.string.code_open), {
@@ -154,7 +170,7 @@ private fun WorldCodeImportDialog(
                     }
                 }
             }
-        }, enabled = code.isNotBlank() && !tooLong && !loading, paint = Wood.Woad, size = BlockSize.Small)
+        }, enabled = code.isNotBlank() && !tooLong && !loading, paint = Wood.WOAD, size = BlockSize.Small)
         when {
             loading -> CodeStatus(stringResource(Res.string.code_importing))
             tooLong -> CodeStatus(WorldCodeProblem.TooLarge.label())
@@ -176,15 +192,24 @@ private fun CodeDialog(title: String, onClose: () -> Unit, content: @Composable 
 
 @Composable
 private fun CodeStatus(text: String) {
-    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+    Text(
+        text,
+        Modifier.semantics {
+            liveRegion = LiveRegionMode.Polite
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = Wood.WALNUT_SOFT,
+    )
 }
 
 @Composable
-private fun WorldCodeProblem.label() = stringResource(when (this) {
-    WorldCodeProblem.Invalid -> Res.string.code_invalid
-    WorldCodeProblem.Checksum -> Res.string.code_checksum
-    WorldCodeProblem.Newer -> Res.string.code_newer
-    WorldCodeProblem.Different -> Res.string.code_different
-    WorldCodeProblem.TooLarge -> Res.string.code_too_large
-    WorldCodeProblem.Unsupported -> Res.string.code_unsupported
-})
+private fun WorldCodeProblem.label() = stringResource(
+    when (this) {
+        WorldCodeProblem.Invalid -> Res.string.code_invalid
+        WorldCodeProblem.Checksum -> Res.string.code_checksum
+        WorldCodeProblem.Newer -> Res.string.code_newer
+        WorldCodeProblem.Different -> Res.string.code_different
+        WorldCodeProblem.TooLarge -> Res.string.code_too_large
+        WorldCodeProblem.Unsupported -> Res.string.code_unsupported
+    },
+)

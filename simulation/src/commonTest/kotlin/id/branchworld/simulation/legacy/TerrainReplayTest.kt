@@ -2,7 +2,7 @@ package id.branchworld.simulation.legacy
 
 import id.branchworld.simulation.command.SetDestination
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.core.TerrainRulesVersion
+import id.branchworld.simulation.core.TERRAIN_RULES_VERSION
 import id.branchworld.simulation.core.canonicalHash
 import id.branchworld.simulation.ecology.canonicalBytes
 import id.branchworld.simulation.ecology.canonicalHash
@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 class TerrainReplayTest {
     @Test
     fun replayAndCheckpointRetainVersionedTerrainAndDeterministicPaths() {
-        for ((seed, hashes) in CheckpointHashes) {
+        for ((seed, hashes) in CHECKPOINT_HASHES) {
             val map = IslandGenerator.generate(TerrainKey(seed))
             val initial = WorldEngine.onTerrain(map)
             val repeat = WorldEngine.onTerrain(IslandGenerator.generate(map.key))
@@ -40,7 +40,7 @@ class TerrainReplayTest {
             for ((index, tick) in listOf(0L, 300L, 600L, 900L).withIndex()) {
                 val state = initial.runTo(tick, map)
                 assertEquals(hashes[index], state.canonicalHash(), "seed=$seed tick=$tick")
-                assertEquals(TerrainRulesVersion, state.rulesVersion)
+                assertEquals(TERRAIN_RULES_VERSION, state.rulesVersion)
                 assertEquals(TerrainIdentity(map.key, map.digest), state.terrain)
                 assertEquals(64, state.canonicalBytes().size)
                 assertContentEquals(state.canonicalBytes(), repeat.runTo(tick, map).canonicalBytes())
@@ -73,7 +73,7 @@ class TerrainReplayTest {
     }
 
     private companion object {
-        val CheckpointHashes = mapOf(
+        val CHECKPOINT_HASHES = mapOf(
             104729L to listOf("c7c5701022e705d4", "01629a7541a93bfc", "f4272a6a9bc85f62", "fb32873e68a61757"),
             271828L to listOf("267ede3db0e932c2", "54d7e1c31d99a43d", "1028fc84435c92e1", "d149d0b424e9a536"),
             424242L to listOf("e6fbde7a1ec58e35", "d05e9b2a3bf4921e", "602f5c5105602565", "55937180e587af4b"),

@@ -1,10 +1,10 @@
 package id.branchworld.simulation.projection
 
-import id.branchworld.simulation.core.LifeRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.LIFE_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.IslandEcology
 import id.branchworld.simulation.ecology.Species
-import id.branchworld.simulation.ecology.chapters.CrossingSeed
+import id.branchworld.simulation.ecology.chapters.CROSSING_SEED
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.runSimulationTest
 import id.branchworld.simulation.terrain.IslandGenerator
@@ -18,14 +18,17 @@ import kotlin.test.assertTrue
 class PopulationHistoryTest {
     @Test
     fun replayedCountsMatchTheLiveWorldOnEveryHistory() = runSimulationTest {
-        val terrain = IslandGenerator.generate(TerrainKey(CrossingSeed, WatershedWorldgenVersion))
-        val timeline = Timeline.start(terrain, LifeRulesVersion, start = WorldStart.Wild)
+        val terrain = IslandGenerator.generate(TerrainKey(CROSSING_SEED, WATERSHED_WORLDGEN_VERSION))
+        val timeline = Timeline.start(terrain, LIFE_RULES_VERSION, start = WorldStart.Wild)
         val live = mutableMapOf<Int, MutableMap<Long, PopulationSample>>()
         fun record() {
             live.getOrPut(timeline.branchId, ::mutableMapOf)[timeline.state.tick] = timeline.state.populationSample()
         }
         record()
-        repeat(450) { timeline.advance(); record() }
+        repeat(450) {
+            timeline.advance()
+            record()
+        }
         val firstBranch = timeline.branchId
         assertTrue(timeline.fork("With wolves"))
         // The fork's history shares everything before the fork.
@@ -35,7 +38,10 @@ class PopulationHistoryTest {
         val island = IslandEcology(terrain)
         val ground = island.reachable.toList()
         repeat(3) { assertTrue(timeline.place(Species.Wolf, ground[(it + 1) * ground.size / 4])) }
-        repeat(500) { timeline.advance(); record() }
+        repeat(500) {
+            timeline.advance()
+            record()
+        }
 
         for (branch in listOf(firstBranch, timeline.branchId)) {
             val stretches = timeline.populationStretches(branch)
@@ -48,7 +54,13 @@ class PopulationHistoryTest {
                 }
             }
             assertTrue(samples.size >= 5)
-            for (sample in samples) assertEquals(live.getValue(branch)[sample.tick], sample, "branch $branch tick ${sample.tick}")
+            for (sample in samples) {
+                assertEquals(
+                    live.getValue(branch)[sample.tick],
+                    sample,
+                    "branch $branch tick ${sample.tick}",
+                )
+            }
             // Samples land on shared ticks (multiples of the interval) plus each stretch's end.
             assertTrue(samples.all { it.tick % 100 == 0L || stretches.any { s -> s.through == it.tick } })
         }

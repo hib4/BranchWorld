@@ -1,7 +1,7 @@
 package id.branchworld.game.ui.app.navigation
 
 import androidx.compose.runtime.saveable.SaverScope
-import id.branchworld.game.domain.IslandGallery
+import id.branchworld.game.domain.ISLAND_GALLERY
 import id.branchworld.game.ui.legacy.Story
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +47,7 @@ class ShellStateTest {
 
     @Test
     fun saverRestoresTheActiveRouteAndOverlay() {
-        val state = ShellState().selectIsland(IslandGallery[1]).openWorld().toggleDiagnostics()
+        val state = ShellState().selectIsland(ISLAND_GALLERY[1]).openWorld().toggleDiagnostics()
         val saver = ShellState.saver
         val saved = assertNotNull(with(saver) { SaverScope { true }.save(state) })
 

@@ -1,5 +1,6 @@
 package id.branchworld.game.ui.world.inspector
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,14 +36,17 @@ import id.branchworld.simulation.terrain.TerrainGrid
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun SettlementInspector(world: SettlementWorld, showHeading: Boolean = true) {
+internal fun ColumnScope.SettlementInspector(world: SettlementWorld, showHeading: Boolean = true) {
     if (showHeading) {
-        Text(stringResource(Res.string.settlement_inspector), style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.semantics { heading() })
+        Text(
+            stringResource(Res.string.settlement_inspector),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.semantics { heading() },
+        )
     }
     if (world.sites.isEmpty()) Text(stringResource(Res.string.settlement_searching))
     for (site in world.sites) {
-        Text(stringResource(Res.string.settlement_site, site.id, regionName(TerrainGrid.Classic.region(site.center))))
+        Text(stringResource(Res.string.settlement_site, site.id, regionName(TerrainGrid.CLASSIC.region(site.center))))
         Text(stringResource(Res.string.settlement_residents, site.residents, site.homes))
         if (site.residents == 0) {
             Text(stringResource(Res.string.settlement_abandoned_now))
@@ -62,12 +66,14 @@ internal fun SettlementInspector(world: SettlementWorld, showHeading: Boolean = 
 
 @Composable
 internal fun SettlementEvent.label(showTick: Boolean = true): String {
-    if (!showTick) return when (kind) {
-        SettlementEventKind.Founded -> stringResource(Res.string.shape_site_founded)
-        SettlementEventKind.Shortage -> stringResource(Res.string.shape_site_shortage)
-        SettlementEventKind.Expanded -> stringResource(Res.string.shape_site_expanded, amount)
-        SettlementEventKind.Relocated -> stringResource(Res.string.shape_site_relocated)
-        SettlementEventKind.Abandoned -> stringResource(Res.string.shape_site_abandoned)
+    if (!showTick) {
+        return when (kind) {
+            SettlementEventKind.Founded -> stringResource(Res.string.shape_site_founded)
+            SettlementEventKind.Shortage -> stringResource(Res.string.shape_site_shortage)
+            SettlementEventKind.Expanded -> stringResource(Res.string.shape_site_expanded, amount)
+            SettlementEventKind.Relocated -> stringResource(Res.string.shape_site_relocated)
+            SettlementEventKind.Abandoned -> stringResource(Res.string.shape_site_abandoned)
+        }
     }
     val time = tick.toString()
     return when (kind) {

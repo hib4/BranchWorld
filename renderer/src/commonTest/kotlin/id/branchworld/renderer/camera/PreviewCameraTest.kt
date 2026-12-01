@@ -21,12 +21,17 @@ class PreviewCameraTest {
     @Test
     fun creatureFocusMovesTheInitialCameraOutFromBehindAForegroundTree() {
         val terrain = IslandGenerator.generate(TerrainKey(104729L))
-        val pine = (0 until terrain.propCount).map(terrain::prop).first { prop ->
+        val pine = (0..<terrain.propCount).map(terrain::prop).first { prop ->
             prop.kind == PropKind.Pine && terrain.cellAt(prop.x, prop.z - 2)?.walkable == true
         }
         val cell = checkNotNull(terrain.cellAt(pine.x, pine.z - 2))
-        val deer = CreaturePose(5, Species.Deer, GroundPoint(pine.x, pine.z - 2, cell.elevationTwice),
-            CreatureHeading.PositiveZ, CreatureAction.Idle)
+        val deer = CreaturePose(
+            5,
+            Species.Deer,
+            GroundPoint(pine.x, pine.z - 2, cell.elevationTwice),
+            CreatureHeading.PositiveZ,
+            CreatureAction.Idle,
+        )
         val selected = creatureViewYaw(terrain, deer, PreviewCamera(yaw = 0f))
         assertTrue(abs(selected) >= 0.55f)
     }

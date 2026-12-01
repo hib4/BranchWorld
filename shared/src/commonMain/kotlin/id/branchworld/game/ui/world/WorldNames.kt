@@ -19,9 +19,9 @@ import branchworld.shared.generated.resources.timeline_default_name
 import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.ui.legacy.Story
-import id.branchworld.simulation.ecology.environment.DayLength
+import id.branchworld.simulation.ecology.environment.DAY_LENGTH
 import id.branchworld.simulation.timeline.BranchSummary
-import id.branchworld.simulation.timeline.RootBranchName
+import id.branchworld.simulation.timeline.ROOT_BRANCH_NAME
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -40,12 +40,12 @@ internal fun sessionKind(key: IslandSessionKey): StringResource = when {
     else -> Res.string.atlas_earlier
 }
 
-internal fun dayOf(tick: Long) = (tick / DayLength + 1).toInt()
+internal fun dayOf(tick: Long) = (tick / DAY_LENGTH + 1).toInt()
 
 /** "Day 2 · late afternoon", from the displayed tick's place in the island's day. */
 @Composable
 internal fun dayLabel(tick: Long, dayPhase: Float?): String {
-    val part = when (val phase = dayPhase ?: ((tick % DayLength).toFloat() / DayLength)) {
+    val part = when (val phase = dayPhase ?: ((tick % DAY_LENGTH).toFloat() / DAY_LENGTH)) {
         in 0f..0.05f -> Res.string.day_dawn
         in 0.05f..0.18f -> Res.string.day_morning
         in 0.18f..0.30f -> Res.string.day_midday
@@ -71,10 +71,10 @@ internal fun BranchSummary.title(): String = historyTitle(name, root = parentId 
  * for those rebuilt from a world code); the interface words them. Names the player chose are shown as written.
  */
 @Composable
-internal fun historyTitle(name: String, root: Boolean = name == RootBranchName): String {
-    if (root && name == RootBranchName) return stringResource(Res.string.history_first)
-    val number = CodedHistory.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
+internal fun historyTitle(name: String, root: Boolean = name == ROOT_BRANCH_NAME): String {
+    if (root && name == ROOT_BRANCH_NAME) return stringResource(Res.string.history_first)
+    val number = CODED_HISTORY.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
     return if (number != null) stringResource(Res.string.timeline_default_name, number) else name
 }
 
-private val CodedHistory = Regex("History (\\d+)")
+private val CODED_HISTORY = Regex("History (\\d+)")

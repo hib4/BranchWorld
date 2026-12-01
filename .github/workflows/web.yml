@@ -31,6 +31,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # The shared rules must replay identically under Kotlin/JS before a build is published.
+      - name: Kotlin conventions
+        run: ./gradlew lintKotlin --console=plain
+
       - name: Shared simulation tests on Kotlin/JS
         run: ./gradlew :simulation:jsNodeTest :shared:jsNodeTest --console=plain
 

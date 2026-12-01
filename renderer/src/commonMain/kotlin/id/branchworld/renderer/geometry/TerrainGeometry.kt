@@ -23,18 +23,23 @@ internal data class TerrainFacet(val a: Point3, val b: Point3, val c: Point3, va
  * Plain mesh arrays any engine can upload: xyz [positions] and [normals], rgba [colors] per vertex, and triangle
  * [indices] into them.
  */
-internal class SurfaceMesh(val positions: FloatArray, val normals: FloatArray, val colors: FloatArray, val indices: IntArray) {
+internal class SurfaceMesh(
+    val positions: FloatArray,
+    val normals: FloatArray,
+    val colors: FloatArray,
+    val indices: IntArray,
+) {
     val vertexCount get() = positions.size / 3
 }
 
 internal class TerrainChunk(val chunkX: Int, val chunkZ: Int, val mesh: SurfaceMesh)
 
 /** The land triangles of the [size]-cell square whose first cell is ([chunkX], [chunkZ]); water cells are left to the sea. */
-internal fun TerrainMap.facets(chunkX: Int, chunkZ: Int, size: Int = ChunkSize): List<TerrainFacet> = buildList {
+internal fun TerrainMap.facets(chunkX: Int, chunkZ: Int, size: Int = CHUNK_SIZE): List<TerrainFacet> = buildList {
     val relief = displayRelief
-    fun corner(x: Int, z: Int) = Point3(x * CellSize, relief.corner(x, z) * ElevationScale, z * CellSize)
-    for (z in chunkZ until chunkZ + size) {
-        for (x in chunkX until chunkX + size) {
+    fun corner(x: Int, z: Int) = Point3(x * CELL_SIZE, relief.corner(x, z) * ELEVATION_SCALE, z * CELL_SIZE)
+    for (z in chunkZ..<chunkZ + size) {
+        for (x in chunkX..<chunkX + size) {
             val biome = checkNotNull(cellAt(x, z)).biome
             if (biome == Biome.Water) continue
             val a = corner(x, z)
@@ -58,11 +63,19 @@ internal fun TerrainMap.facets(chunkX: Int, chunkZ: Int, size: Int = ChunkSize):
  */
 internal fun TerrainMap.terrainChunks(): List<TerrainChunk> = buildList {
     val landscape = watershed?.landscape
-    for (chunkZ in grid.min..grid.max step ChunkSize) {
-        for (chunkX in grid.min..grid.max step ChunkSize) {
+    for (chunkZ in grid.min..grid.max step CHUNK_SIZE) {
+        for (chunkX in grid.min..grid.max step CHUNK_SIZE) {
             val faces = facets(chunkX, chunkZ)
             if (faces.isEmpty()) continue
-            add(TerrainChunk(chunkX, chunkZ, paintLand(faces, landscape, displayRelief::corner) { x, z -> cellAt(x, z)?.biome }))
+            add(
+                TerrainChunk(
+                    chunkX,
+                    chunkZ,
+                    paintLand(faces, landscape, displayRelief::corner) { x, z ->
+                        cellAt(x, z)?.biome
+                    },
+                ),
+            )
         }
     }
 }
@@ -85,8 +98,8 @@ internal fun paintLand(
         fun painted(p: Point3): Int {
             val drift = 0.5f + sin(p.x * 2.8f + p.z * 1.8f) * cos(p.z * 2.4f) * 0.5f
             val detail = sin(p.x * 17f - p.z * 22f) * 0.025f
-            val x = (p.x / CellSize).roundToInt()
-            val z = (p.z / CellSize).roundToInt()
+            val x = (p.x / CELL_SIZE).roundToInt()
+            val z = (p.z / CELL_SIZE).roundToInt()
             var total = 0
             var source = face.biome.palette()
             for (neighborZ in z - 1..z) {
@@ -99,21 +112,23 @@ internal fun paintLand(
             }
             if (face.biome == Biome.RockyUpland) {
                 // Heath: drifts of heather and cushions of moss break the open upland into patches.
-                val patch = sin(p.x * 1.9f + sin(p.z * 1.3f) * 2f) * cos(p.z * 1.7f - p.x * 0.6f) + sin(p.x * 5.1f - p.z * 4.3f) * 0.18f
-                if (patch > 0.25f) source = source.mix(Heather, ((patch - 0.25f) * 1.5f).coerceAtMost(0.62f))
-                if (patch < -0.35f) source = source.mix(Moss, ((-0.35f - patch) * 1.8f).coerceAtMost(0.7f))
+                val patch =
+                    sin(p.x * 1.9f + sin(p.z * 1.3f) * 2f) * cos(p.z * 1.7f - p.x * 0.6f) +
+                        sin(p.x * 5.1f - p.z * 4.3f) * 0.18f
+                if (patch > 0.25f) source = source.mix(HEATHER, ((patch - 0.25f) * 1.5f).coerceAtMost(0.62f))
+                if (patch < -0.35f) source = source.mix(MOSS, ((-0.35f - patch) * 1.8f).coerceAtMost(0.7f))
             }
             if (bare > 0f && face.biome != Biome.Beach) {
                 val strata = 0.5f + sin(p.y * 46f + sin(p.x * 3.1f + p.z * 2.3f) * 1.7f) * 0.5f
-                source = source.mix(BareRock.mix(RockStrata, strata * 0.8f), bare * 0.9f)
+                source = source.mix(BARE_ROCK.mix(ROCK_STRATA, strata * 0.8f), bare * 0.9f)
             }
             // A soft normal from the neighbouring corners, leaning toward the facet so the land stays faceted but
             // no longer bands into one-step terraces.
-            val slopeX = (heightOf(x + 1, z) - heightOf(x - 1, z)) * ElevationScale / (2f * CellSize)
-            val slopeZ = (heightOf(x, z + 1) - heightOf(x, z - 1)) * ElevationScale / (2f * CellSize)
+            val slopeX = (heightOf(x + 1, z) - heightOf(x - 1, z)) * ELEVATION_SCALE / (2f * CELL_SIZE)
+            val slopeZ = (heightOf(x, z + 1) - heightOf(x, z - 1)) * ELEVATION_SCALE / (2f * CELL_SIZE)
             val smooth = Point3(-slopeX, 1f, -slopeZ).norm()
             // Cliffs take the smooth slope entirely, so a one-cell drop reads as one face, not a sawtooth of facets.
-            val lean = SmoothShading + (1f - SmoothShading) * bare
+            val lean = SMOOTH_SHADING + (1f - SMOOTH_SHADING) * bare
             val shading = (smooth * lean + normal * (1f - lean)).norm()
             // Painted light: hollows hold shade and crests catch it, so the relief reads even under a flat sky.
             val around = (heightOf(x - 1, z) + heightOf(x + 1, z) + heightOf(x, z - 1) + heightOf(x, z + 1)) / 4f
@@ -145,10 +160,10 @@ internal fun TerrainMap.seaSurface(islands: Archipelago = archipelago()): Surfac
     val builder = MeshArrays(0)
     val up = Point3(0f, 1f, 0f)
     fun quad(x0: Float, z0: Float, x1: Float, z1: Float, floor: (Float, Float) -> Float) {
-        val a = builder.vertex(Point3(x0, SeaLevel, z0), up, seaColor(floor(x0, z0)))
-        val b = builder.vertex(Point3(x1, SeaLevel, z0), up, seaColor(floor(x1, z0)))
-        val c = builder.vertex(Point3(x0, SeaLevel, z1), up, seaColor(floor(x0, z1)))
-        val d = builder.vertex(Point3(x1, SeaLevel, z1), up, seaColor(floor(x1, z1)))
+        val a = builder.vertex(Point3(x0, SEA_LEVEL, z0), up, seaColor(floor(x0, z0)))
+        val b = builder.vertex(Point3(x1, SEA_LEVEL, z0), up, seaColor(floor(x1, z0)))
+        val c = builder.vertex(Point3(x0, SEA_LEVEL, z1), up, seaColor(floor(x0, z1)))
+        val d = builder.vertex(Point3(x1, SEA_LEVEL, z1), up, seaColor(floor(x1, z1)))
         builder.triangle(a, c, d)
         builder.triangle(a, d, b)
     }
@@ -158,58 +173,68 @@ internal fun TerrainMap.seaSurface(islands: Archipelago = archipelago()): Surfac
     val inner = (grid.min..grid.maxCorner).toList()
     fun floor(x: Int, z: Int): Float {
         val edge = minOf(x - grid.min, grid.maxCorner - x, z - grid.min, grid.maxCorner - z)
-        val open = (1f - edge / EdgeShelf.toFloat()).coerceIn(0f, 1f)
-        val deep = TerrainMap.MinElevation.toFloat()
+        val open = (1f - edge / EDGE_SHELF.toFloat()).coerceIn(0f, 1f)
+        val deep = TerrainMap.MIN_ELEVATION.toFloat()
         val height = cornerElevation(x, z).toFloat()
         return if (height >= 0f) height else height + (deep - height) * open * open
     }
     val rows = inner.map { z ->
-        inner.map { x -> builder.vertex(Point3(x * CellSize, SeaLevel, z * CellSize), up, seaColor(floor(x, z))) }
+        inner.map { x -> builder.vertex(Point3(x * CELL_SIZE, SEA_LEVEL, z * CELL_SIZE), up, seaColor(floor(x, z))) }
     }
-    for (z in 0 until rows.lastIndex) for (x in 0 until rows[z].lastIndex) {
-        builder.triangle(rows[z][x], rows[z + 1][x], rows[z + 1][x + 1])
-        builder.triangle(rows[z][x], rows[z + 1][x + 1], rows[z][x + 1])
+    for (z in 0..<rows.lastIndex) {
+        for (x in 0..<rows[z].lastIndex) {
+            builder.triangle(rows[z][x], rows[z + 1][x], rows[z + 1][x + 1])
+            builder.triangle(rows[z][x], rows[z + 1][x + 1], rows[z][x + 1])
+        }
     }
 
     // Around it, out past the archipelago: square tiles, split finer wherever an islet's shallows reach.
-    val edge = grid.min * CellSize
-    val tile = CellSize * SeaTileCells
+    val edge = grid.min * CELL_SIZE
+    val tile = CELL_SIZE * SEA_TILE_CELLS
     // The island's half-width is a whole number of tiles, so the tiles meet its grid exactly.
-    val tiles = ceil(SeaReach / tile).toInt()
+    val tiles = ceil(SEA_REACH / tile).toInt()
     val reach = tiles * tile
-    for (row in -tiles until tiles) for (column in -tiles until tiles) {
-        val x0 = column * tile
-        val z0 = row * tile
-        if (x0 >= edge && x0 + tile <= -edge && z0 >= edge && z0 + tile <= -edge) continue
-        val near = islands.islets.filter { it.reaches(x0, z0, x0 + tile, z0 + tile) }
-        if (near.isEmpty()) {
-            quad(x0, z0, x0 + tile, z0 + tile) { _, _ -> TerrainMap.MinElevation.toFloat() }
-            continue
-        }
-        val step = tile / SeaTileSplit
-        for (j in 0 until SeaTileSplit) for (i in 0 until SeaTileSplit) {
-            quad(x0 + i * step, z0 + j * step, x0 + (i + 1) * step, z0 + (j + 1) * step) { x, z -> near.maxOf { it.height(x, z) } }
+    for (row in -tiles..<tiles) {
+        for (column in -tiles..<tiles) {
+            val x0 = column * tile
+            val z0 = row * tile
+            if (x0 >= edge && x0 + tile <= -edge && z0 >= edge && z0 + tile <= -edge) continue
+            val near = islands.islets.filter { it.reaches(x0, z0, x0 + tile, z0 + tile) }
+            if (near.isEmpty()) {
+                quad(x0, z0, x0 + tile, z0 + tile) { _, _ -> TerrainMap.MIN_ELEVATION.toFloat() }
+                continue
+            }
+            val step = tile / SEA_TILE_SPLIT
+            for (j in 0..<SEA_TILE_SPLIT) {
+                for (i in 0..<SEA_TILE_SPLIT) {
+                    quad(x0 + i * step, z0 + j * step, x0 + (i + 1) * step, z0 + (j + 1) * step) { x, z ->
+                        near.maxOf { it.height(x, z) }
+                    }
+                }
+            }
         }
     }
 
     // Open water to the horizon.
     val far = listOf(-72f, -48f, -reach, reach, 48f, 72f)
-    for (z in 0 until far.lastIndex) for (x in 0 until far.lastIndex) {
-        if (x == 2 && z == 2) continue
-        quad(far[x], far[z], far[x + 1], far[z + 1]) { _, _ -> TerrainMap.MinElevation.toFloat() }
+    for (z in 0..<far.lastIndex) {
+        for (x in 0..<far.lastIndex) {
+            if (x == 2 && z == 2) continue
+            quad(far[x], far[z], far[x + 1], far[z + 1]) { _, _ -> TerrainMap.MIN_ELEVATION.toFloat() }
+        }
     }
     return builder.build()
 }
 
 /** Over this many cells from the island grid's edge, its sea floor shelves to open water. */
-private const val EdgeShelf = 10
+private const val EDGE_SHELF = 10
 
-/** Sea tiles are this many cells wide, split into [SeaTileSplit]² near an islet. */
-private const val SeaTileCells = 8
-private const val SeaTileSplit = 4
+/** Sea tiles are this many cells wide, split into [SEA_TILE_SPLIT]² near an islet. */
+private const val SEA_TILE_CELLS = 8
+private const val SEA_TILE_SPLIT = 4
 
 /** How far from the island's centre the tiled sea reaches before open water. */
-private const val SeaReach = 36f
+private const val SEA_REACH = 36f
 
 internal class MeshArrays(expectedVertices: Int) {
     private val positions = ArrayList<Float>(expectedVertices * 3)
@@ -219,29 +244,39 @@ internal class MeshArrays(expectedVertices: Int) {
     private var count = 0
 
     fun vertex(p: Point3, n: Point3, color: Rgba): Int {
-        positions += p.x; positions += p.y; positions += p.z
-        normals += n.x; normals += n.y; normals += n.z
-        colors += color.r; colors += color.g; colors += color.b; colors += color.a
+        positions += p.x
+        positions += p.y
+        positions += p.z
+        normals += n.x
+        normals += n.y
+        normals += n.z
+        colors += color.r
+        colors += color.g
+        colors += color.b
+        colors += color.a
         return count++
     }
 
     fun triangle(a: Int, b: Int, c: Int) {
-        indices += a; indices += b; indices += c
+        indices += a
+        indices += b
+        indices += c
     }
 
-    fun build() = SurfaceMesh(positions.toFloatArray(), normals.toFloatArray(), colors.toFloatArray(), indices.toIntArray())
+    fun build() =
+        SurfaceMesh(positions.toFloatArray(), normals.toFloatArray(), colors.toFloatArray(), indices.toIntArray())
 }
 
 /** How far land shading leans from each facet toward the smooth slope between corners. */
-private const val SmoothShading = 0.85f
+private const val SMOOTH_SHADING = 0.85f
 
 /** Heath patches on the open uplands. */
-private val Heather = Rgba(0.23f, 0.14f, 0.15f)
-private val Moss = Rgba(0.15f, 0.25f, 0.09f)
+private val HEATHER = Rgba(0.23f, 0.14f, 0.15f)
+private val MOSS = Rgba(0.15f, 0.25f, 0.09f)
 
-/** Bare rock on steep faces, banded by height toward [RockStrata]. */
-private val BareRock = Rgba(0.13f, 0.12f, 0.11f)
-private val RockStrata = Rgba(0.24f, 0.20f, 0.16f)
+/** Bare rock on steep faces, banded by height toward [ROCK_STRATA]. */
+private val BARE_ROCK = Rgba(0.13f, 0.12f, 0.11f)
+private val ROCK_STRATA = Rgba(0.24f, 0.20f, 0.16f)
 
 private fun Biome.palette() = when (this) {
     Biome.Water -> Rgba(0.12f, 0.46f, 0.53f)
@@ -264,9 +299,12 @@ private fun Biome.accent() = when (this) {
 private fun Biome.paint(landscape: IslandLandscape?, drift: Float): Rgba = when {
     this == Biome.RockyUpland && landscape == IslandLandscape.Tarn ->
         Rgba(0.24f, 0.27f, 0.21f).mix(Rgba(0.38f, 0.33f, 0.24f), drift * 0.7f)
+
     this == Biome.Meadow && landscape == IslandLandscape.Marsh ->
         Rgba(0.39f, 0.49f, 0.24f).mix(Rgba(0.65f, 0.61f, 0.32f), drift * 0.7f)
+
     this == Biome.Meadow && landscape == IslandLandscape.Valley ->
         Rgba(0.29f, 0.49f, 0.24f).mix(Rgba(0.53f, 0.63f, 0.26f), drift * 0.69f)
+
     else -> palette().mix(accent(), drift * 0.64f)
 }

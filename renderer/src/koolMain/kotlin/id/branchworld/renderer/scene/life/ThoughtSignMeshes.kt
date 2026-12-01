@@ -38,7 +38,11 @@ internal class ThoughtSignMeshes(scene: Scene) {
             if (mine.isEmpty()) continue
             mesh.addInstances<InstanceLayouts.ModelMat>(mine.size, clear = true) { buffer ->
                 for (sign in mine) {
-                    transform.setIdentity().translate(sign.x, sign.y, sign.z).rotate(AngleF(sign.yaw), Vec3f.Y_AXIS).scale(sign.scale)
+                    transform.setIdentity().translate(
+                        sign.x,
+                        sign.y,
+                        sign.z,
+                    ).rotate(AngleF(sign.yaw), Vec3f.Y_AXIS).scale(sign.scale)
                     buffer.put { set(it.modelMat, transform) }
                 }
             }

@@ -1,7 +1,7 @@
 package id.branchworld.simulation.save
 
 import id.branchworld.simulation.command.ReforestRegion
-import id.branchworld.simulation.core.EnvironmentalRulesVersion
+import id.branchworld.simulation.core.ENVIRONMENTAL_RULES_VERSION
 import id.branchworld.simulation.core.canonicalHash
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.canonicalHash
@@ -40,7 +40,7 @@ class WorldSaveCodecTest {
         val valid = save(live).decodeToString()
         for (damaged in listOf(
             ByteArray(0),
-            ByteArray(WorldSaveCodec.MaxBytes + 1),
+            ByteArray(WorldSaveCodec.MAX_BYTES + 1),
             valid.dropLast(2).encodeToByteArray(),
             valid.replace("\"tick\":0", "\"tick\":1").encodeToByteArray(),
         )) {
@@ -65,8 +65,9 @@ class WorldSaveCodecTest {
 
     private fun engine() = EcologyEngine(
         IslandGenerator.generate(TerrainKey(104729)),
-        rulesVersion = EnvironmentalRulesVersion,
+        rulesVersion = ENVIRONMENTAL_RULES_VERSION,
     )
 
-    private fun save(engine: EcologyEngine) = WorldSaveCodec.encode(WorldCheckpoint(engine.state, engine.pendingCommands()))
+    private fun save(engine: EcologyEngine) =
+        WorldSaveCodec.encode(WorldCheckpoint(engine.state, engine.pendingCommands()))
 }

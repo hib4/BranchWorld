@@ -1,17 +1,18 @@
 package id.branchworld.game.domain.session
 
 import id.branchworld.game.platform.DevLog
-import id.branchworld.simulation.core.ShapingRulesVersion
+import id.branchworld.simulation.core.SHAPING_RULES_VERSION
 import id.branchworld.simulation.projection.InterventionMarker
 import id.branchworld.simulation.projection.TimelinePair
 import id.branchworld.simulation.projection.commonTicks
 import id.branchworld.simulation.projection.inTreeOrder
-import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.time.TimeSource
 
 /** Two histories side by side at one moment: picking them, moving through their shared ticks, and returning. */
+@Suppress("TooManyFunctions") // Deliberate API surface; splitting it is an architecture change (AGENTS.md 5.1).
 internal interface BranchComparing {
     fun openComparison()
     fun closeComparison()
@@ -49,8 +50,11 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
         val alternative = view.branches.inTreeOrder().firstOrNull { it.branch.id != active.id }?.branch ?: return
         session.clock.pause()
         val parentId = active.parentId
-        if (parentId != null) selectComparison(parentId, active.id)
-        else selectComparison(active.id, alternative.id)
+        if (parentId != null) {
+            selectComparison(parentId, active.id)
+        } else {
+            selectComparison(active.id, alternative.id)
+        }
     }
 
     override fun closeComparison() {
@@ -66,21 +70,31 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
         val range = commonTicks(left, right)
         val previous = state.value
         val rules = session.key.rules
-        val current = previous?.tick ?: timeline.state.tick.takeIf { rules >= ShapingRulesVersion }
-        state.value = ComparisonView(left, right, range,
+        val current = previous?.tick ?: timeline.state.tick.takeIf { rules >= SHAPING_RULES_VERSION }
+        state.value = ComparisonView(
+            left, right, range,
             current?.takeIf { it in range } ?: range.last.takeUnless { range.isEmpty() },
-            showRight = (previous?.visibleBranchId ?: timeline.branchId.takeIf { rules >= ShapingRulesVersion }) == rightId,
+            showRight =
+            (previous?.visibleBranchId ?: timeline.branchId.takeIf { rules >= SHAPING_RULES_VERSION }) == rightId,
             echoEnabled = previous?.echoEnabled ?: true,
             sharedPast = timeline.sharedPast(leftId, rightId),
             moments = timeline.comparisonMoments(leftId, rightId, range),
-            revision = ++revision)
+            revision = ++revision,
+        )
     }
 
     override fun compareAt(tick: Long) {
         val prior = state.value ?: return
         if (tick !in prior.range || tick == prior.tick || session.timelineState.value.seeking) return
-        state.value = prior.copy(tick = tick, pair = null, failed = false, event = null, outcomes = null,
-            outcomeFailed = false, revision = ++revision)
+        state.value = prior.copy(
+            tick = tick,
+            pair = null,
+            failed = false,
+            event = null,
+            outcomes = null,
+            outcomeFailed = false,
+            revision = ++revision,
+        )
     }
 
     override fun retryComparison() {
@@ -119,6 +133,7 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
         session.display.value = if (view.echoEnabled) pose else pose.copy(livingEcho = null)
     }
 
+    @Suppress("TooGenericExceptionCaught") // A failed background job is reported; cancellation is rethrown first.
     override suspend fun loadComparison(target: ComparisonTarget) {
         val prior = state.value
         if (prior?.target != target || prior.pair != null) return
@@ -129,7 +144,9 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
             val current = state.value?.takeIf { it.target == target } ?: return
             showPair(current, pair)
             state.value = current.copy(pair = pair)
-            DevLog.info { "BranchWorldComparison tick=${pair.tick} left=${pair.left.hash} right=${pair.right.hash} compareMs=${started.elapsedNow().inWholeMilliseconds}" }
+            DevLog.info {
+                "BranchWorldComparison tick=${pair.tick} left=${pair.left.hash} right=${pair.right.hash} compareMs=${started.elapsedNow().inWholeMilliseconds}"
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -138,6 +155,7 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // A failed background job is reported; cancellation is rethrown first.
     override suspend fun matchHistories() {
         val view = state.value ?: return
         if (session.timelineState.value.seeking || view.livingOn != null) return
@@ -173,6 +191,7 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // A failed background job is reported; cancellation is rethrown first.
     override suspend fun loadComparisonEvent(event: ComparisonEvent) {
         val prior = state.value
         if (prior?.event != event || prior.outcomes != null) return

@@ -11,7 +11,7 @@ import de.fabmax.kool.pipeline.Texture2d
 import de.fabmax.kool.scene.Model
 import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.util.releaseWith
-import id.branchworld.renderer.assets.CreatureClips
+import id.branchworld.renderer.assets.CREATURE_CLIPS
 import id.branchworld.renderer.assets.DioramaAsset
 import id.branchworld.renderer.motion.CreatureMotion
 import id.branchworld.renderer.motion.CreaturePacing
@@ -75,23 +75,31 @@ internal class CreatureModels(
             val body = active.getOrPut(pose.id) {
                 unused[pose.species]?.removeLastOrNull() ?: makeBody(pose.species)
             }
-            body.retarget(world.tick, pose, continuous && previous != null, reducedMotion, villageScale(pose, village),
-                dropIn = previous == null && pose.id in arrivals && !reducedMotion)
+            body.retarget(
+                world.tick,
+                pose,
+                continuous && previous != null,
+                reducedMotion,
+                villageScale(pose, village),
+                dropIn = previous == null && pose.id in arrivals && !reducedMotion,
+            )
             body.model.isVisible = true
         }
     }
 
     private fun makeBody(species: Species): Body {
-        val model = assets.getValue(species).makeModel(GltfLoadConfig(
-            assetLoader = Assets.defaultLoader,
-            pbrBlock = {
-                if (Species.Fox in assets) {
-                    metallic(0f)
-                    roughness(0.89f)
-                    modelCustomizer = { wildlifeCoat(species) }
-                }
-            },
-        ))
+        val model = assets.getValue(species).makeModel(
+            GltfLoadConfig(
+                assetLoader = Assets.defaultLoader,
+                pbrBlock = {
+                    if (Species.Fox in assets) {
+                        metallic(0f)
+                        roughness(0.89f)
+                        modelCustomizer = { wildlifeCoat(species) }
+                    }
+                },
+            ),
+        )
         for (texture in model.textures.values) {
             if (textures.add(texture)) texture.releaseWith(scene)
         }
@@ -102,7 +110,7 @@ internal class CreatureModels(
     }
 
     private class Body(val species: Species, val model: Model, terrain: TerrainMap) {
-        private val clips = CreatureClips.associateWith { name ->
+        private val clips = CREATURE_CLIPS.associateWith { name ->
             model.animations.indexOfFirst { it.name == name && it.duration > 0f }
                 .also { check(it >= 0) { "The $species model is missing animation $name" } }
         }
@@ -111,7 +119,14 @@ internal class CreatureModels(
 
         fun shown() = motion.shown().let { Vec3f(it.x, it.y, it.z) }
 
-        fun retarget(tick: Long, pose: CreaturePose, interpolate: Boolean, reducedMotion: Boolean, nearVillage: Float, dropIn: Boolean) {
+        fun retarget(
+            tick: Long,
+            pose: CreaturePose,
+            interpolate: Boolean,
+            reducedMotion: Boolean,
+            nearVillage: Float,
+            dropIn: Boolean,
+        ) {
             motion.retarget(tick, pose, interpolate, reducedMotion, nearVillage, dropIn)
             apply()
         }

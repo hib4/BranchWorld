@@ -99,22 +99,41 @@ import id.branchworld.simulation.projection.CameraInput
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-private val NoteWidth = 360.dp
+private val NOTE_WIDTH = 360.dp
 
 /** The first note of the tour: what this place is, and a choice between being shown around or exploring alone. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TourWelcome(onShow: () -> Unit, onExplore: () -> Unit, modifier: Modifier = Modifier) {
-    Board(modifier.widthIn(max = NoteWidth), padding = 16.dp, gap = 8.dp) {
-        Text(stringResource(Res.string.tour_welcome_title), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(Res.string.tour_welcome_body), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodyMedium)
-        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Block(stringResource(Res.string.tour_welcome_go), onShow, paint = Wood.Leaf, size = BlockSize.Small,
-                sound = WorldSound.UiConfirm)
-            Block(stringResource(Res.string.tour_welcome_explore), onExplore, paint = Wood.BeechLight, size = BlockSize.Small)
+    Board(modifier.widthIn(max = NOTE_WIDTH), padding = 16.dp, gap = 8.dp) {
+        Text(
+            stringResource(Res.string.tour_welcome_title),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Text(
+            stringResource(Res.string.tour_welcome_body),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        FlowRow(
+            Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Block(
+                stringResource(Res.string.tour_welcome_go),
+                onShow,
+                paint = Wood.LEAF,
+                size = BlockSize.Small,
+                sound = WorldSound.UiConfirm,
+            )
+            Block(
+                stringResource(Res.string.tour_welcome_explore),
+                onExplore,
+                paint = Wood.BEECH_LIGHT,
+                size = BlockSize.Small,
+            )
         }
     }
 }
@@ -122,13 +141,25 @@ internal fun TourWelcome(onShow: () -> Unit, onExplore: () -> Unit, modifier: Mo
 /** The last note: the world is the player's now. */
 @Composable
 internal fun TourFinale(onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Board(modifier.widthIn(max = NoteWidth), padding = 16.dp, gap = 8.dp) {
-        Text(stringResource(Res.string.tour_finale_title), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(Res.string.tour_finale_body), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodyMedium)
-        Block(stringResource(Res.string.tour_finale_close), onClose, Modifier.padding(top = 4.dp), paint = Wood.Leaf,
-            size = BlockSize.Small, sound = WorldSound.UiConfirm)
+    Board(modifier.widthIn(max = NOTE_WIDTH), padding = 16.dp, gap = 8.dp) {
+        Text(
+            stringResource(Res.string.tour_finale_title),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Text(
+            stringResource(Res.string.tour_finale_body),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Block(
+            stringResource(Res.string.tour_finale_close),
+            onClose,
+            Modifier.padding(top = 4.dp),
+            paint = Wood.LEAF,
+            size = BlockSize.Small,
+            sound = WorldSound.UiConfirm,
+        )
     }
 }
 
@@ -148,30 +179,56 @@ internal fun TourNote(
     modifier: Modifier = Modifier,
 ) {
     val touch = input == CameraInput.Touch
-    Board(modifier.widthIn(max = NoteWidth), padding = 14.dp, gap = 6.dp) {
+    Board(modifier.widthIn(max = NOTE_WIDTH), padding = 14.dp, gap = 6.dp) {
         // Without pegs to tick, the way out sits on the title row, so the note stays one row short over the world.
         val compactNote = cue.checklist.isEmpty()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(cue.line.title), Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(cue.line.title),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
             Peg(stringResource(Res.string.tour_step, position.first, position.second))
-            if (compactNote) Block(stringResource(Res.string.tour_skip), onSkip, paint = Wood.BeechLight, size = BlockSize.Compact)
+            if (compactNote) {
+                Block(
+                    stringResource(Res.string.tour_skip),
+                    onSkip,
+                    paint = Wood.BEECH_LIGHT,
+                    size = BlockSize.Compact,
+                )
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             cue.gesture?.let { GestureGlyph(it, input, Modifier.size(64.dp)) }
-            Text(stringResource(cue.line.body(touch)), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(cue.line.body(touch)),
+                Modifier.weight(1f).semantics {
+                    liveRegion =
+                        LiveRegionMode.Polite
+                },
+                style = MaterialTheme.typography.bodyLarge,
+            )
         }
         val hint = cue.line.hint(touch)
         if (struggling && hint != null) {
-            Text(stringResource(hint), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+            Text(
+                stringResource(hint),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall,
+                color = Wood.WALNUT_SOFT,
+            )
         }
-        if (!compactNote) FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            for ((part, done) in cue.checklist) ChecklistPeg(stringResource(partLabel(part)), done)
-            Spacer(Modifier.weight(1f))
-            Block(stringResource(Res.string.tour_skip), onSkip, paint = Wood.BeechLight, size = BlockSize.Compact)
+        if (!compactNote) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                for ((part, done) in cue.checklist) ChecklistPeg(stringResource(partLabel(part)), done)
+                Spacer(Modifier.weight(1f))
+                Block(stringResource(Res.string.tour_skip), onSkip, paint = Wood.BEECH_LIGHT, size = BlockSize.Compact)
+            }
         }
     }
 }
@@ -179,20 +236,38 @@ internal fun TourNote(
 /** A stamped peg that turns leaf-painted with a tick once its part of the step is done. */
 @Composable
 private fun ChecklistPeg(label: String, done: Boolean) {
-    val paint = if (done) Wood.Leaf else Wood.BeechLight
+    val paint = if (done) Wood.LEAF else Wood.BEECH_LIGHT
     val spoken = stringResource(if (done) Res.string.tour_done_label else Res.string.tour_not_done_label, label)
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(paint).padding(horizontal = 10.dp, vertical = 4.dp)
-        .semantics(mergeDescendants = true) { contentDescription = spoken },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(
+        Modifier.clip(RoundedCornerShape(12.dp)).background(paint).padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
         Canvas(Modifier.size(12.dp)) {
             val ink = Wood.inkOn(paint)
             val stroke = 2.dp.toPx()
             if (done) {
-                drawLine(ink, Offset(size.width * 0.1f, size.height * 0.55f), Offset(size.width * 0.4f, size.height * 0.85f), stroke, StrokeCap.Round)
-                drawLine(ink, Offset(size.width * 0.4f, size.height * 0.85f), Offset(size.width * 0.92f, size.height * 0.18f), stroke, StrokeCap.Round)
+                drawLine(
+                    ink,
+                    Offset(size.width * 0.1f, size.height * 0.55f),
+                    Offset(size.width * 0.4f, size.height * 0.85f),
+                    stroke,
+                    StrokeCap.Round,
+                )
+                drawLine(
+                    ink,
+                    Offset(size.width * 0.4f, size.height * 0.85f),
+                    Offset(size.width * 0.92f, size.height * 0.18f),
+                    stroke,
+                    StrokeCap.Round,
+                )
             } else {
-                drawCircle(ink.copy(alpha = 0.45f), radius = size.minDimension / 2 - stroke / 2,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                drawCircle(
+                    ink.copy(alpha = 0.45f),
+                    radius = size.minDimension / 2 - stroke / 2,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+                )
             }
         }
         Text(label, color = Wood.inkOn(paint), style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -251,12 +326,20 @@ private fun TourLine.body(touch: Boolean): StringResource = when (this) {
 private fun TourLine.hint(touch: Boolean): StringResource? = when (this) {
     TourLine.LookTurn, TourLine.LookZoom, TourLine.LookSlide ->
         if (touch) Res.string.tour_look_hint_touch else Res.string.tour_look_hint_mouse
+
     TourLine.RabbitPlace, TourLine.RabbitOneMore -> Res.string.tour_rabbits_hint
+
     TourLine.MeetTap -> Res.string.tour_meet_hint
+
     TourLine.MindWatch -> Res.string.tour_mind_hint
+
     TourLine.PlantPlace -> Res.string.tour_plant_hint
+
     TourLine.WolfPlace, TourLine.WolfSpeed -> Res.string.tour_wolf_hint
+
     TourLine.Watch -> Res.string.tour_watch_hint
+
     TourLine.RewindOpen -> Res.string.tour_rewind_hint
+
     else -> null
 }

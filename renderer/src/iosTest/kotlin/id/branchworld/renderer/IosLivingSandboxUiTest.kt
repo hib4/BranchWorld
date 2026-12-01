@@ -36,19 +36,56 @@ class IosLivingSandboxUiTest {
         var transformBytes = 0L
         var cleared = 0
         override fun makeView() = UIView()
-        override fun clearScene() { cleared++; entities.clear() }
-        override fun defineMesh(mesh: Int, positions: NSData, normals: NSData, colors: NSData, texCoords: NSData, indices: NSData) { meshes++ }
-        override fun defineTexture(texture: Int, image: NSData) {}
-        override fun defineMaterial(material: Int, shading: Int, texture: Int, r: Float, g: Float, b: Float, a: Float, variant: Int) {}
-        override fun addEntity(entity: Int, parent: Int, mesh: Int, material: Int) { entities += entity }
-        override fun removeEntity(entity: Int) { entities -= entity }
-        override fun setTransforms(records: NSData) { transformBytes += records.length.toLong() }
-        override fun setCamera(eyeX: Float, eyeY: Float, eyeZ: Float, targetX: Float, targetY: Float, targetZ: Float, fovDegrees: Float) {}
-        override fun setLighting(texels: NSData, backgroundR: Float, backgroundG: Float, backgroundB: Float) {}
+        override fun clearScene() {
+            cleared++
+            entities.clear()
+        }
+        override fun defineMesh(
+            mesh: Int,
+            positions: NSData,
+            normals: NSData,
+            colors: NSData,
+            texCoords: NSData,
+            indices: NSData,
+        ) {
+            meshes++
+        }
+        override fun defineTexture(texture: Int, image: NSData) = Unit
+        override fun defineMaterial(
+            material: Int,
+            shading: Int,
+            texture: Int,
+            r: Float,
+            g: Float,
+            b: Float,
+            a: Float,
+            variant: Int,
+        ) = Unit
+        override fun addEntity(entity: Int, parent: Int, mesh: Int, material: Int) {
+            entities += entity
+        }
+        override fun removeEntity(entity: Int) {
+            entities -= entity
+        }
+        override fun setTransforms(records: NSData) {
+            transformBytes += records.length.toLong()
+        }
+        override fun setCamera(
+            eyeX: Float,
+            eyeY: Float,
+            eyeZ: Float,
+            targetX: Float,
+            targetY: Float,
+            targetZ: Float,
+            fovDegrees: Float,
+        ) = Unit
+        override fun setLighting(texels: NSData, backgroundR: Float, backgroundG: Float, backgroundB: Float) = Unit
         override fun snapshot(done: (NSData?) -> Unit) = done(null)
         private var frames: StageFrames? = null
         private var clock = 0L
-        override fun startFrames(frames: StageFrames) { this.frames = frames }
+        override fun startFrames(frames: StageFrames) {
+            this.frames = frames
+        }
 
         /** One drawn frame, 16 ms after the last. */
         fun tick(): Boolean {
@@ -75,7 +112,9 @@ class IosLivingSandboxUiTest {
         val executable = NSProcessInfo.processInfo.arguments.first() as String
         BundleAssets.root = executable.substringBefore("/build/") + "/src/commonMain/resources"
         val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
         }
         val stage = RecordingStage()
         val viewport = IosDiorama(stage, hostsNativeView = false)
@@ -90,14 +129,22 @@ class IosLivingSandboxUiTest {
                     onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
             }
             val byText = onAllNodesWithText(label)
-            (if (byText.fetchSemanticsNodes().isNotEmpty()) byText[0] else onAllNodesWithContentDescription(label)[0]).performClick()
+            (
+                if (byText.fetchSemanticsNodes().isNotEmpty()) {
+                    byText[0]
+                } else {
+                    onAllNodesWithContentDescription(label)[0]
+                }
+                ).performClick()
             waitForIdle()
         }
         tap("New world")
         tap("Empty land")
         tap("Create world")
-        waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("Rabbit").fetchSemanticsNodes().isNotEmpty() ||
-            onAllNodesWithContentDescription("Rabbit").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 30_000) {
+            onAllNodesWithText("Rabbit").fetchSemanticsNodes().isNotEmpty() ||
+                onAllNodesWithContentDescription("Rabbit").fetchSemanticsNodes().isNotEmpty()
+        }
         // The island went onto the stage: terrain chunks, sea, pines and details.
         waitUntil(timeoutMillis = 10_000) { stage.tick() && stage.meshes > 20 }
         val islandEntities = stage.entities.size

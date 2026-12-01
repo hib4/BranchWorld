@@ -24,5 +24,9 @@ internal class AppViewModel(private val store: WorldSaveStore?) : ViewModel() {
     }
 
     /** Opens a shared world code, when there is storage to keep the world in. */
-    val importCode: (suspend (String) -> WorldCodeImport)? = store?.let { files -> { code -> worlds.importCode(code, files) } }
+    val importCode: (
+        suspend (
+            String,
+        ) -> WorldCodeImport
+    )? = store?.let { files -> { code -> worlds.importCode(code, files) } }
 }

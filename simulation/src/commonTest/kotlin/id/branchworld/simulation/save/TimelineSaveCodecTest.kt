@@ -1,6 +1,6 @@
 package id.branchworld.simulation.save
 
-import id.branchworld.simulation.core.CivilizationRulesVersion
+import id.branchworld.simulation.core.CIVILIZATION_RULES_VERSION
 import id.branchworld.simulation.runSimulationTest
 import id.branchworld.simulation.terrain.IslandGenerator
 import id.branchworld.simulation.terrain.TerrainKey
@@ -23,7 +23,7 @@ class TimelineSaveCodecTest {
         assertFalse(v2.contains("\"settlements\""))
         val restored = TimelineSaveCodec.restore(v2.encodeToByteArray()).timeline
         assertEquals(checkpoint, restored.checkpoint())
-        val modern = Timeline.start(terrain, CivilizationRulesVersion)
+        val modern = Timeline.start(terrain, CIVILIZATION_RULES_VERSION)
         repeat(900) { modern.advance() }
         val mixed = checkpoint.copy(branches = listOf(checkpoint.branches.single().copy(head = modern.state)))
         assertFailsWith<IllegalArgumentException> { TimelineSaveCodec.restore(TimelineSaveCodec.encode(mixed)) }
@@ -44,15 +44,31 @@ class TimelineSaveCodecTest {
         assertFailsWith<IllegalArgumentException> { TimelineSaveCodec.restore(edited) }
         val invalid = listOf(
             checkpoint.copy(branches = listOf(root, child.copy(parentId = child.id))),
-            checkpoint.copy(branches = listOf(root, child.copy(start = root.start, head = root.start, pending = emptyList(),
-                parentId = 3))),
+            checkpoint.copy(
+                branches = listOf(
+                    root,
+                    child.copy(
+                        start = root.start,
+                        head = root.start,
+                        pending = emptyList(),
+                        parentId = 3,
+                    ),
+                ),
+            ),
             checkpoint.copy(branches = listOf(root, child.copy(pending = child.pending + child.pending))),
             checkpoint.copy(branches = listOf(root.copy(commands = root.commands + root.commands), child)),
             checkpoint.copy(activeBranchId = 0),
             checkpoint.copy(viewedTick = Long.MAX_VALUE),
             checkpoint.copy(branches = listOf(root, child.copy(snapshots = listOf(child.start)))),
-            checkpoint.copy(branches = listOf(root, child.copy(start = child.start.copy(randomState = 0uL),
-                head = child.head.copy(randomState = 0uL)))),
+            checkpoint.copy(
+                branches = listOf(
+                    root,
+                    child.copy(
+                        start = child.start.copy(randomState = 0uL),
+                        head = child.head.copy(randomState = 0uL),
+                    ),
+                ),
+            ),
         )
         for (malformed in invalid) {
             assertFailsWith<IllegalArgumentException> { TimelineSaveCodec.restore(TimelineSaveCodec.encode(malformed)) }

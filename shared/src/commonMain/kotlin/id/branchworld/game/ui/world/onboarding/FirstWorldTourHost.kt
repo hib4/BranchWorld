@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,13 +40,14 @@ import id.branchworld.simulation.projection.WorldRenderProjection
 import kotlinx.coroutines.delay
 
 /** How long a step may go without progress before its note offers a further hint. */
-private const val StruggleMillis = 15_000L
+private const val STRUGGLE_MILLIS = 15_000L
 
 /** How long the closing note stays if the player does not dismiss it. */
-private const val FinaleMillis = 12_000L
+private const val FINALE_MILLIS = 12_000L
 
-private val Encounters = setOf(WorldEventKind.Hunted, WorldEventKind.Escaped, WorldEventKind.PackFormed, WorldEventKind.AnimalsFled)
-private val Fright = setOf(ThoughtKind.Alarmed, ThoughtKind.Fleeing, ThoughtKind.Hiding)
+private val ENCOUNTERS =
+    setOf(WorldEventKind.Hunted, WorldEventKind.Escaped, WorldEventKind.PackFormed, WorldEventKind.AnimalsFled)
+private val FRIGHT = setOf(ThoughtKind.Alarmed, ThoughtKind.Fleeing, ThoughtKind.Hiding)
 
 /**
  * Reads one moment of the open world into the facts the tour judges by. Everything comes from real state: the render
@@ -79,8 +81,9 @@ internal fun worldTourFacts(
         following = picked != null && (ui.focus as? WorldCamera.Focus.Creature)?.id == picked.id,
         playing = playing,
         speed = speed,
-        frightenedRabbits = creatures.count { it.species == Species.Rabbit && it.thought?.kind in Fright },
-        newestEncounter = state?.chronicle?.events?.filter { it.kind in Encounters }?.maxOfOrNull { it.id }?.toLong() ?: 0L,
+        frightenedRabbits = creatures.count { it.species == Species.Rabbit && it.thought?.kind in FRIGHT },
+        newestEncounter =
+        state?.chronicle?.events?.filter { it.kind in ENCOUNTERS }?.maxOfOrNull { it.id }?.toLong() ?: 0L,
         momentsOpen = ui.panel == WorldPanel.Moments,
         timelineOpen = ui.panel == WorldPanel.Timeline,
         viewingPast = timeline != null && timeline.tick < timeline.active.head,
@@ -105,6 +108,7 @@ internal fun BoxScope.FirstWorldTourHost(
     anchors: TourAnchors,
     updateProfile: ((PlayerProfile) -> PlayerProfile) -> Unit,
 ) {
+    val currentUpdateProfile by rememberUpdatedState(updateProfile)
     val progress = profile.onboarding
 
     // The closing note appears only when the tour finishes here, not when a finished profile is opened later.
@@ -116,7 +120,7 @@ internal fun BoxScope.FirstWorldTourHost(
     }
     LaunchedEffect(finale) {
         if (finale) {
-            delay(FinaleMillis)
+            delay(FINALE_MILLIS)
             finale = false
         }
     }
@@ -131,29 +135,42 @@ internal fun BoxScope.FirstWorldTourHost(
 
     val playback by session.clock.playback.collectAsStateWithLifecycle()
     val travel by session.world.pointer.travel.collectAsStateWithLifecycle()
-    val facts = worldTourFacts(session.key.slot, pose, session.clock.state, ui, timelineView, comparing = comparison != null,
-        playing = playback.playing, speed = playback.speed.multiplier, travel = travel)
+    val facts = worldTourFacts(
+        session.key.slot, pose, session.clock.state, ui, timelineView,
+        comparing =
+        comparison != null,
+        playing = playback.playing, speed = playback.speed.multiplier, travel = travel,
+    )
 
     // A new player's first world begins the tour; afterwards the tour moves on only with what the facts show.
-    val next = if (progress.status == TourStatus.NotStarted && facts.ready) FirstWorldTour.begin(progress, facts)
-        else FirstWorldTour.advance(progress, facts)
+    val next = if (progress.status == TourStatus.NotStarted && facts.ready) {
+        FirstWorldTour.begin(progress, facts)
+    } else {
+        FirstWorldTour.advance(progress, facts)
+    }
     LaunchedEffect(next) {
-        if (next != progress) updateProfile { if (it.onboarding == progress) it.copy(onboarding = next) else it }
+        if (next != progress) currentUpdateProfile { if (it.onboarding == progress) it.copy(onboarding = next) else it }
     }
 
     val cue = FirstWorldTour.cue(progress, facts)
     var struggling by remember { mutableStateOf(false) }
     LaunchedEffect(cue?.line, progress.step, progress.marks) {
         struggling = false
-        delay(StruggleMillis)
+        delay(STRUGGLE_MILLIS)
         struggling = true
     }
 
     if (!facts.ready || cue == null) return
     val noteSpot = notePlacement(anchors, layout)
     val skip = { updateProfile { it.copy(onboarding = FirstWorldTour.skip(it.onboarding)) } }
-    TourSpotlight(cue.target?.let { anchors[it] }, cue.dim && cue.target?.let { anchors[it] } != null, Modifier.fillMaxSize())
-    if (progress.step == FirstWorldTour.Welcome) {
+    TourSpotlight(
+        cue.target?.let {
+            anchors[it]
+        },
+        cue.dim && cue.target?.let { anchors[it] } != null,
+        Modifier.fillMaxSize(),
+    )
+    if (progress.step == FirstWorldTour.WELCOME) {
         TourWelcome(
             onShow = { updateProfile { it.copy(onboarding = FirstWorldTour.accept(it.onboarding, facts)) } },
             onExplore = skip,
@@ -182,8 +199,13 @@ private fun BoxScope.notePlacement(anchors: TourAnchors, layout: ShellLayout): M
                 Modifier.align(Alignment.BottomStart)
                     .padding(start = dock.left.toDp(), bottom = (layout.height - roomAbove + 10.dp).coerceAtLeast(0.dp))
                     .padding(end = 12.dp)
-            dock != null -> Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 68.dp, end = spacing.edge(12.dp))
+
+            dock != null -> Modifier.align(
+                Alignment.TopEnd,
+            ).safeDrawingPadding().padding(top = 68.dp, end = spacing.edge(12.dp))
+
             layout.sidePanel -> Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(spacing.edge(12.dp))
+
             else -> Modifier.align(Alignment.TopCenter).padding(top = (name?.bottom?.toDp() ?: 0.dp) + 10.dp)
                 .padding(horizontal = spacing.edge(12.dp))
         }

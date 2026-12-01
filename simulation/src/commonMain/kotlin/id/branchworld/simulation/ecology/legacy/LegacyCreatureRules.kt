@@ -11,14 +11,14 @@ import id.branchworld.simulation.ecology.ForageKind
 import id.branchworld.simulation.ecology.ForagePatch
 import id.branchworld.simulation.ecology.Goal
 import id.branchworld.simulation.ecology.IslandEcology
-import id.branchworld.simulation.ecology.LegacySpecies
-import id.branchworld.simulation.ecology.MaturityTicks
-import id.branchworld.simulation.ecology.MaxPerSpecies
-import id.branchworld.simulation.ecology.MaxReserve
+import id.branchworld.simulation.ecology.LEGACY_SPECIES
+import id.branchworld.simulation.ecology.MATURITY_TICKS
+import id.branchworld.simulation.ecology.MAX_PER_SPECIES
+import id.branchworld.simulation.ecology.MAX_RESERVE
 import id.branchworld.simulation.ecology.Need
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.legacy.LegacyCreatureRules
-import id.branchworld.simulation.ecology.wildlife.SurvivalTicks
+import id.branchworld.simulation.ecology.wildlife.SURVIVAL_TICKS
 import id.branchworld.simulation.ecology.wildlife.later
 import id.branchworld.simulation.terrain.TerrainMap
 
@@ -40,13 +40,15 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
             val waypoint = waypoints[creature.id]
             val commanded = if (waypoint != null && creature.species == Species.Rabbit) {
                 creature.copy(waypoint = waypoint)
-            } else creature
+            } else {
+                creature
+            }
             val animal = act(commanded, tick, patches, previous.springs, random)
-            if (animal.depletedTicks < SurvivalTicks) animals.add(animal)
+            if (animal.depletedTicks < SURVIVAL_TICKS) animals.add(animal)
         }
         var nextId = previous.nextEntityId
         if (tick % 120L == 0L) {
-            for (species in LegacySpecies) {
+            for (species in LEGACY_SPECIES) {
                 if (nextId < Long.MAX_VALUE && breed(animals, species, tick, nextId)) nextId++
             }
         }
@@ -83,15 +85,19 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
                     tired.copy(action = CreatureAction.Walking)
                 }
             }
+
             goal.need == Need.Food -> eat(tired, tick, patches)
+
             goal.need == Need.Water -> tired.copy(
-                water = minOf(MaxReserve, tired.water + 30),
+                water = minOf(MAX_RESERVE, tired.water + 30),
                 action = CreatureAction.Drinking,
             )
+
             goal.need == Need.Rest -> tired.copy(
-                energy = minOf(MaxReserve, tired.energy + 24),
+                energy = minOf(MAX_RESERVE, tired.energy + 24),
                 action = CreatureAction.Resting,
             )
+
             else -> tired.copy(action = CreatureAction.Idle)
         }
         return result.copy(
@@ -109,25 +115,7 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
     ): Goal {
         val radius = if (animal.species == Species.Rabbit) 8 else 14
         val prior = animal.goal
-        fun wants(need: Need, value: Int, low: Int, high: Int) =
-            value <= low || (prior?.need == need && value < high)
-        fun water() = resourceGoal(Need.Water, animal, springs)
-        fun rest() = resourceGoal(Need.Rest, animal, island.forest)
-        fun food() = forageGoal(animal, patches, radius)
-
-        if (animal.water == 0) water()?.let { return it }
-        if (animal.food == 0) food()?.let { return it }
-        // Finish urgent trips through the recovery threshold before changing direction.
-        if (prior?.need == Need.Water && animal.water < 400) water()?.let { return it }
-        if (prior?.need == Need.Food && animal.food < 400) food()?.let { return it }
-        if (animal.water <= 180) water()?.let { return it }
-        if (animal.food <= 180) food()?.let { return it }
-        if (animal.energy <= 110) rest()?.let { return it }
-        animal.waypoint?.let { return Goal(Need.Waypoint, it) }
-
-        if (wants(Need.Water, animal.water, 400, 880)) water()?.let { return it }
-        if (wants(Need.Food, animal.food, 600, 850)) food()?.let { return it }
-        if (wants(Need.Rest, animal.energy, 300, 850)) rest()?.let { return it }
+        needGoal(animal, patches, springs, radius)?.let { return it }
         if (prior?.need == Need.Roam && prior.cell != animal.cell) return prior
         val distance = island.terrainDistance(animal.cell)
         val choices = island.roamCells(animal.species).filter { distance[grid.cellId(it)] in 1..radius }
@@ -137,6 +125,43 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
             choices[random.nextBounded(choices.size)]
         }
         return Goal(Need.Roam, target)
+    }
+
+    /** Water, food, rest and the player's waypoint, most urgent first; urgent trips finish past the recovery mark. */
+    private fun needGoal(animal: Creature, patches: List<ForagePatch>, springs: List<GridCell>, radius: Int): Goal? {
+        val prior = animal.goal
+        fun wants(need: Need, value: Int, low: Int, high: Int) = value <= low || (prior?.need == need && value < high)
+        fun water() = resourceGoal(Need.Water, animal, springs)
+        fun rest() = resourceGoal(Need.Rest, animal, island.forest)
+        fun food() = forageGoal(animal, patches, radius)
+        if (animal.water == 0) water()?.let { return it }
+        if (animal.food == 0) food()?.let { return it }
+        // Finish urgent trips through the recovery threshold before changing direction.
+        if (prior?.need == Need.Water && animal.water < 400) water()?.let { return it }
+        if (prior?.need == Need.Food && animal.food < 400) food()?.let { return it }
+        if (animal.water <= 180) water()?.let { return it }
+        if (animal.food <= 180) food()?.let { return it }
+        if (animal.energy <= 110) rest()?.let { return it }
+        animal.waypoint?.let { return Goal(Need.Waypoint, it) }
+        return toppingUpGoal(animal, patches, springs, radius)
+    }
+
+    /** Before water, food or rest run low: drink, eat and rest. */
+    private fun toppingUpGoal(
+        animal: Creature,
+        patches: List<ForagePatch>,
+        springs: List<GridCell>,
+        radius: Int,
+    ): Goal? {
+        val prior = animal.goal
+        fun wants(need: Need, value: Int, low: Int, high: Int) = value <= low || (prior?.need == need && value < high)
+        fun water() = resourceGoal(Need.Water, animal, springs)
+        fun rest() = resourceGoal(Need.Rest, animal, island.forest)
+        fun food() = forageGoal(animal, patches, radius)
+        if (wants(Need.Water, animal.water, 400, 880)) water()?.let { return it }
+        if (wants(Need.Food, animal.food, 600, 850)) food()?.let { return it }
+        if (wants(Need.Rest, animal.energy, 300, 850)) rest()?.let { return it }
+        return null
     }
 
     private fun resourceGoal(need: Need, animal: Creature, cells: List<GridCell>): Goal? {
@@ -149,19 +174,16 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
     private fun forageGoal(animal: Creature, patches: List<ForagePatch>, radius: Int): Goal? {
         val rabbit = animal.species == Species.Rabbit
         val prior = animal.goal
-        if (prior?.need == Need.Food && patches.any {
-                it.cell == prior.cell && it.biomass > 0 && (!rabbit || it.kind == ForageKind.Meadow)
-            }
-        ) return prior
+        if (prior?.need == Need.Food && patches.any { it.feeds(prior.cell, rabbit) }) return prior
 
         val distance = island.terrainDistance(animal.cell)
         var best: ForagePatch? = null
         var bestScore = Int.MAX_VALUE
         for (patch in patches) {
-            if (patch.biomass < Bite || (rabbit && patch.kind != ForageKind.Meadow)) continue
+            if (patch.biomass < BITE || (rabbit && patch.kind != ForageKind.Meadow)) continue
             val steps = distance[patch.id]
-            val outsideRange = if (steps > radius) ClassicArea * 2 else 0
-            val nonpreferred = if (!rabbit && patch.kind == ForageKind.Meadow) ClassicArea else 0
+            val outsideRange = if (steps > radius) CLASSIC_AREA * 2 else 0
+            val nonpreferred = if (!rabbit && patch.kind == ForageKind.Meadow) CLASSIC_AREA else 0
             val score = outsideRange + nonpreferred + steps
             if (score < bestScore) {
                 best = patch
@@ -176,17 +198,17 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
         if (index < 0) return animal.copy(action = CreatureAction.Idle)
         if (tick % 4L != 0L) return animal.copy(action = CreatureAction.Eating)
         val patch = patches[index]
-        val amount = minOf(Bite, patch.biomass)
+        val amount = minOf(BITE, patch.biomass)
         val multiplier = if (animal.species == Species.Deer && patch.kind == ForageKind.Browse) 4 else 3
         patches[index] = patch.copy(biomass = patch.biomass - amount)
         return animal.copy(
-            food = minOf(MaxReserve, animal.food + amount * multiplier),
+            food = minOf(MAX_RESERVE, animal.food + amount * multiplier),
             action = if (amount > 0) CreatureAction.Eating else CreatureAction.Idle,
         )
     }
 
     private fun breed(animals: MutableList<Creature>, species: Species, tick: Long, id: Long): Boolean {
-        if (animals.count { it.species == species } >= MaxPerSpecies) return false
+        if (animals.count { it.species == species } >= MAX_PER_SPECIES) return false
         val adults = animals.indices.filter {
             val candidate = animals[it]
             candidate.species == species && candidate.matureAt <= tick && candidate.breedAfter <= tick &&
@@ -203,9 +225,20 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
             } ?: continue
             for (index in listOf(firstIndex, secondIndex)) {
                 val parent = animals[index]
-                animals[index] = parent.copy(food = parent.food - 90, energy = parent.energy - 75, breedAfter = later(tick, 600))
+                animals[index] =
+                    parent.copy(food = parent.food - 90, energy = parent.energy - 75, breedAfter = later(tick, 600))
             }
-            animals.add(Creature(id, species, adjacent, food = 750, water = 750, energy = 750, matureAt = later(tick, MaturityTicks)))
+            animals.add(
+                Creature(
+                    id,
+                    species,
+                    adjacent,
+                    food = 750,
+                    water = 750,
+                    energy = 750,
+                    matureAt = later(tick, MATURITY_TICKS),
+                ),
+            )
             return true
         }
         return false
@@ -219,9 +252,13 @@ internal class LegacyCreatureRules(private val island: IslandEcology) {
     }
 
     private companion object {
-        const val Bite = 10
+        const val BITE = 10
 
         /** Pre-v12 rules always run on the classic 64-cell island; their scores keep its area as "out of reach". */
-        const val ClassicArea = 64 * 64
+        const val CLASSIC_AREA = 64 * 64
     }
 }
+
+/** Whether this patch at [cell] still has forage the animal can eat; rabbits eat only meadow. */
+private fun ForagePatch.feeds(cell: GridCell, rabbit: Boolean) =
+    this.cell == cell && biomass > 0 && (!rabbit || kind == ForageKind.Meadow)

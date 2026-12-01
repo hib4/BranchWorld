@@ -3,7 +3,7 @@ package id.branchworld.simulation.runtime
 import id.branchworld.simulation.core.CreatureHeading
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.ecology.canonicalBytes
-import id.branchworld.simulation.ecology.chapters.IslandSeeds
+import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.engine.EcologyEngine
 import id.branchworld.simulation.legacy.WorldEngine
 import id.branchworld.simulation.legacy.WorldState
@@ -39,7 +39,7 @@ class WorldClockTest {
 
     @Test
     fun ecologyPlaybackRatesProduceIdenticalCheckpoints() = runSimulationTest {
-        IslandSeeds.forEach { verifyEcologyPlayback(it) }
+        ISLAND_SEEDS.forEach { verifyEcologyPlayback(it) }
     }
 
     private suspend fun verifyEcologyPlayback(seed: Long) = coroutineScope {

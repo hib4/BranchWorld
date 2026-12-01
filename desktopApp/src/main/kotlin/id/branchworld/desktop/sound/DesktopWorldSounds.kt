@@ -29,6 +29,7 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
     private val music = DesktopMusic()
     private var duck = 1f
 
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     override fun play(sound: WorldSound) {
         if (audio.isShutdown) return
         audio.execute {
@@ -55,7 +56,9 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
                     loop.clip.stop()
                     loop.volume = 0f
                 }
-            } else updateLoops()
+            } else {
+                updateLoops()
+            }
         }
     }
 
@@ -74,6 +77,7 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     private fun updateLoops() {
         var moving = false
         for (layer in AmbienceLayer.entries) {
@@ -101,19 +105,22 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
                     loop.clip.loop(Clip.LOOP_CONTINUOUSLY)
                     DevLog.info { "BranchWorldSound Ambience ${layer.name} started" }
                 }
-            } else loop.clip.stop()
+            } else {
+                loop.clip.stop()
+            }
         }
-        if (moving && !audio.isShutdown) update = audio.schedule(::updateLoops, AmbienceGlide.StepMillis, MILLISECONDS)
+        if (moving && !audio.isShutdown) update = audio.schedule(::updateLoops, AmbienceGlide.STEP_MILLIS, MILLISECONDS)
     }
 
     private fun openClip(uri: String): Clip = AudioSystem.getAudioInputStream(URI(uri).toURL()).use { stream ->
         val clip = AudioSystem.getClip()
+        var opened = false
         try {
             clip.open(stream)
+            opened = true
             clip
-        } catch (error: Exception) {
-            clip.close()
-            throw error
+        } finally {
+            if (!opened) clip.close()
         }
     }
 
@@ -122,8 +129,8 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
         if (audio.isShutdown) return
         audio.execute {
             update?.cancel(false)
-            clips.values.forEach(Clip::close)
-            loops.values.forEach { it.clip.close() }
+            for (clip in clips.values) clip.close()
+            for (loop in loops.values) loop.clip.close()
         }
         audio.shutdown()
     }

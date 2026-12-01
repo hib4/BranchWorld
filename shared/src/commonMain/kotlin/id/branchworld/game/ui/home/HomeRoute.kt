@@ -43,19 +43,6 @@ import id.branchworld.game.ui.theme.LocalSpacing
 import id.branchworld.simulation.ecology.life.WorldStart
 import org.jetbrains.compose.resources.stringResource
 
-/** What the title side of the shell can ask for. */
-internal interface HomeActions {
-    fun enter(key: IslandSessionKey, start: Boolean)
-    fun createWorld(seed: Long, start: WorldStart, name: String)
-    fun show(screen: HomeScreen)
-    fun openCode(result: WorldCodeImport.Open)
-    fun retry()
-    fun changeSettings(next: GameSettings)
-
-    /** Asks for the first-world tour again: it begins in the next world opened. */
-    fun replayTour()
-}
-
 /** The menus over the live title island: begin, continue, browse worlds and change settings. */
 @Composable
 internal fun BoxScope.HomeRoute(
@@ -78,24 +65,66 @@ internal fun BoxScope.HomeRoute(
     val current = profile ?: PlayerProfile()
     val title = { actions.show(HomeScreen.Title) }
     when (screen) {
-        HomeScreen.Title -> LivingTitleMenu(current, canContinue, onContinue = { actions.enter(it.key(), start = false) },
-            onScreen = actions::show, modifier = Modifier.matchParentSize().safeDrawingPadding())
-        HomeScreen.NewWorld -> NewWorldScreen(onCreate = actions::createWorld, onBack = title,
-            modifier = page.widthIn(max = 640.dp))
-        HomeScreen.Worlds -> WorldsScreen(current, onOpen = { actions.enter(it.key(), start = false) },
-            onNew = { actions.show(HomeScreen.NewWorld) }, onBack = title,
-            modifier = page.widthIn(max = 600.dp), onImportCode = importCode, onOpenCode = actions::openCode)
+        HomeScreen.Title -> LivingTitleMenu(
+            current,
+            canContinue,
+            onContinue = {
+                actions.enter(it.key(), start = false)
+            },
+            onScreen = actions::show,
+            modifier = Modifier.matchParentSize().safeDrawingPadding(),
+        )
+
+        HomeScreen.NewWorld -> NewWorldScreen(
+            onCreate = actions::createWorld,
+            onBack = title,
+            modifier = page.widthIn(max = 640.dp),
+        )
+
+        HomeScreen.Worlds -> WorldsScreen(
+            current,
+            onOpen = { actions.enter(it.key(), start = false) },
+            onNew = { actions.show(HomeScreen.NewWorld) },
+            onBack = title,
+            modifier = page.widthIn(max = 600.dp),
+            onImportCode = importCode,
+            onOpenCode = actions::openCode,
+        )
+
         HomeScreen.Settings -> Unit
-        HomeScreen.Journal -> JournalScreen(current, onOpen = { actions.enter(it.key(), start = false) }, onBack = title,
-            modifier = page.widthIn(max = 600.dp))
-        HomeScreen.Stories -> StoriesScreen(current, onBegin = { actions.enter(it.key, start = true) },
-            onBack = title, modifier = page.widthIn(max = 740.dp))
-        HomeScreen.Atlas -> AtlasScreen(current, onOpen = { actions.enter(it.key(), start = false) },
-            onBack = title, modifier = page.widthIn(max = 600.dp),
-            onImportCode = importCode, onOpenCode = actions::openCode)
-        HomeScreen.Sandbox -> SandboxScreen(onShape = { actions.enter(IslandSessionKey.sandbox(it), start = true) },
-            onBack = title, modifier = page.widthIn(max = 640.dp),
-            onImportCode = importCode, onOpenCode = actions::openCode)
+
+        HomeScreen.Journal -> JournalScreen(
+            current,
+            onOpen = {
+                actions.enter(it.key(), start = false)
+            },
+            onBack = title,
+            modifier = page.widthIn(max = 600.dp),
+        )
+
+        HomeScreen.Stories -> StoriesScreen(
+            current,
+            onBegin = { actions.enter(it.key, start = true) },
+            onBack = title,
+            modifier = page.widthIn(max = 740.dp),
+        )
+
+        HomeScreen.Atlas -> AtlasScreen(
+            current,
+            onOpen = { actions.enter(it.key(), start = false) },
+            onBack = title,
+            modifier = page.widthIn(max = 600.dp),
+            onImportCode = importCode,
+            onOpenCode = actions::openCode,
+        )
+
+        HomeScreen.Sandbox -> SandboxScreen(
+            onShape = { actions.enter(IslandSessionKey.sandbox(it), start = true) },
+            onBack = title,
+            modifier = page.widthIn(max = 640.dp),
+            onImportCode = importCode,
+            onOpenCode = actions::openCode,
+        )
     }
     if (screen != HomeScreen.Title && screen != HomeScreen.Settings) StatusBarFade()
     if (failed) {
@@ -106,11 +135,18 @@ internal fun BoxScope.HomeRoute(
     }
     if (screen == HomeScreen.Settings) {
         Scrim(Modifier.matchParentSize())
-        SettingsSheet(current.settings, worldSounds = worldSounds, onChange = actions::changeSettings, onClose = title,
-            modifier = Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp)).widthIn(max = 480.dp)
+        SettingsSheet(
+            current.settings,
+            worldSounds = worldSounds,
+            onChange = actions::changeSettings,
+            onClose = title,
+            modifier = Modifier.align(
+                Alignment.Center,
+            ).safeDrawingPadding().padding(spacing.edge(16.dp)).widthIn(max = 480.dp)
                 .heightIn(max = layout.height - 40.dp),
             onReplayTour = actions::replayTour,
-            tourQueued = current.onboarding.status == TourStatus.NotStarted && current.worlds.isNotEmpty())
+            tourQueued = current.onboarding.status == TourStatus.NotStarted && current.worlds.isNotEmpty(),
+        )
     }
     if (hud != null && screen == HomeScreen.Title) {
         Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(spacing.edge(10.dp))) { hud() }
@@ -123,8 +159,16 @@ private fun BoxScope.StatusBarFade() {
     val top = WindowInsets.safeDrawing.getTop(LocalDensity.current)
     if (top == 0) return
     val height = with(LocalDensity.current) { top.toDp() } + 14.dp
-    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height)
-        .background(Brush.verticalGradient(0f to StatusSky, 0.7f to StatusSky.copy(alpha = 0.85f), 1f to Color.Transparent)))
+    Box(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height)
+            .background(
+                Brush.verticalGradient(
+                    0f to STATUS_SKY,
+                    0.7f to STATUS_SKY.copy(alpha = 0.85f),
+                    1f to Color.Transparent,
+                ),
+            ),
+    )
 }
 
-private val StatusSky = Color(0xFFBEE3DC)
+private val STATUS_SKY = Color(0xFFBEE3DC)

@@ -73,18 +73,38 @@ internal fun PauseMenu(
             if (diagnostics) add(Triple(stringResource(Res.string.diagnostics_title), onDiagnostics, true))
         }
         val resume = stringResource(Res.string.pause_resume)
-        BoardSheet(stringResource(Res.string.pause_title), Modifier.widthIn(max = if (band) 820.dp else 428.dp)
-            .fillMaxWidth(), onClose = onResume) {
-            Text(saved, style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+        BoardSheet(
+            stringResource(Res.string.pause_title),
+            Modifier.widthIn(max = if (band) 820.dp else 428.dp)
+                .fillMaxWidth(),
+            onClose = onResume,
+        ) {
+            Text(saved, style = MaterialTheme.typography.bodySmall, color = Wood.WALNUT_SOFT)
             ScrollColumn(spacing = 8.dp) {
-                if (!band) Block(resume, onResume, Modifier.fillMaxWidth(), paint = paint, icon = GameIcons.Play, size = BlockSize.Small)
+                if (!band) {
+                    Block(
+                        resume,
+                        onResume,
+                        Modifier.fillMaxWidth(),
+                        paint = paint,
+                        icon = GameIcons.PLAY,
+                        size = BlockSize.Small,
+                    )
+                }
                 val cells = if (band) listOf(Triple(resume, onResume, true)) + entries else entries
                 for (row in cells.chunked(columns)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((label, action, enabled) in row) {
                             val primary = band && label == resume && action == onResume
-                            Block(label, action, Modifier.weight(1f), enabled = enabled, paint = if (primary) paint else Wood.BeechLight,
-                                icon = if (primary) GameIcons.Play else null, size = BlockSize.Small)
+                            Block(
+                                label,
+                                action,
+                                Modifier.weight(1f),
+                                enabled = enabled,
+                                paint = if (primary) paint else Wood.BEECH_LIGHT,
+                                icon = if (primary) GameIcons.PLAY else null,
+                                size = BlockSize.Small,
+                            )
                         }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -110,10 +130,15 @@ internal fun PhotoControls(
         hint = false
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
-        Block(stringResource(Res.string.photo_leave), onLeave, icon = GameIcons.Close, size = BlockSize.Small)
+        Block(stringResource(Res.string.photo_leave), onLeave, icon = GameIcons.CLOSE, size = BlockSize.Small)
         if (onSave != null) {
-            Block(stringResource(if (saving) Res.string.photo_saving else Res.string.photo_keep), onSave,
-                icon = GameIcons.Camera, enabled = !saving, size = BlockSize.Small)
+            Block(
+                stringResource(if (saving) Res.string.photo_saving else Res.string.photo_keep),
+                onSave,
+                icon = GameIcons.CAMERA,
+                enabled = !saving,
+                size = BlockSize.Small,
+            )
         }
         val status = when (result) {
             is PhotoResult.Saved -> stringResource(Res.string.photo_saved, result.location)
@@ -126,15 +151,24 @@ internal fun PhotoControls(
             Board(Modifier.widthIn(max = 290.dp).semantics { liveRegion = LiveRegionMode.Polite }, padding = 10.dp) {
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 if (result is PhotoResult.Saved && result.share != null) {
-                    Block(stringResource(Res.string.photo_share), { shareFailed = !result.share.invoke() }, size = BlockSize.Compact)
-                    if (shareFailed) Text(stringResource(Res.string.photo_share_failed), style = MaterialTheme.typography.bodySmall)
+                    Block(stringResource(Res.string.photo_share), {
+                        shareFailed = !result.share.invoke()
+                    }, size = BlockSize.Compact)
+                    if (shareFailed) {
+                        Text(
+                            stringResource(Res.string.photo_share_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
         }
         val showHint = hint && !saving && result == null
         if (LocalUi.current.reducedMotion) {
             if (showHint) PhotoHint()
-        } else AnimatedVisibility(showHint, enter = fadeIn(), exit = fadeOut()) { PhotoHint() }
+        } else {
+            AnimatedVisibility(showHint, enter = fadeIn(), exit = fadeOut()) { PhotoHint() }
+        }
     }
 }
 

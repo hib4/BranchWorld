@@ -1,6 +1,6 @@
 package id.branchworld.renderer.camera
 
-import id.branchworld.renderer.geometry.CellSize
+import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.scene.cellPosition
@@ -30,8 +30,12 @@ class GroundPickingTest {
         val hit = terrain.raycastGround(camera.viewRay(width / 2, height / 2, width, height))!!
         val surface = terrain.surfaceAt(camera.targetX, camera.targetZ)
         // The ray meets the ground near where the camera looks; a hill in front may catch it a little early.
-        assertTrue(kotlin.math.abs(hit.point.x - camera.targetX) < 0.8f && kotlin.math.abs(hit.point.z - camera.targetZ) < 0.8f,
-            "hit $hit target ${camera.targetX},${camera.targetZ} surface $surface")
+        assertTrue(
+            kotlin.math.abs(
+                hit.point.x - camera.targetX,
+            ) < 0.8f && kotlin.math.abs(hit.point.z - camera.targetZ) < 0.8f,
+            "hit $hit target ${camera.targetX},${camera.targetZ} surface $surface",
+        )
     }
 
     @Test
@@ -44,24 +48,26 @@ class GroundPickingTest {
         for (camera in cameras) {
             var matched = 0
             var tried = 0
-            for (z in -24..24 step 3) for (x in -24..24 step 3) {
-                val cell = terrain.cellAt(x, z) ?: continue
-                if (!cell.walkable || cell.biome == Biome.Water) continue
-                val center = cellPosition(x, z, cell.elevationTwice)
-                val point = Point3(center.x, terrain.heightAt(center.x, center.z), center.z)
-                val (sx, sy) = camera.screenPoint(point, width, height) ?: continue
-                if (sx !in 0f..width || sy !in 0f..height) continue
-                // Only cells the camera can actually see: a hill in front hides what lies behind it.
-                val eye = camera.eye()
-                val sight = terrain.raycastGround(Ray(eye, (point - eye).norm())) ?: continue
-                val gap = sight.point - point
-                if (gap dot gap > (CellSize * 0.75f) * (CellSize * 0.75f)) continue
-                tried++
-                val pick = pickWorld(camera, width, height, sx, sy, terrain, emptyList(), 16f)
-                val ground = pick.ground ?: continue
-                // Hills can hide a cell's centre behind the slope in front of it; the neighbour is what is drawn there.
-                if (kotlin.math.abs(ground.x - x) <= 1 && kotlin.math.abs(ground.z - z) <= 1) matched++
-                // A visible cell's own pixel finds that cell or a neighbour on its shared edge.
+            for (z in -24..24 step 3) {
+                for (x in -24..24 step 3) {
+                    val cell = terrain.cellAt(x, z) ?: continue
+                    if (!cell.walkable || cell.biome == Biome.Water) continue
+                    val center = cellPosition(x, z, cell.elevationTwice)
+                    val point = Point3(center.x, terrain.heightAt(center.x, center.z), center.z)
+                    val (sx, sy) = camera.screenPoint(point, width, height) ?: continue
+                    if (sx !in 0f..width || sy !in 0f..height) continue
+                    // Only cells the camera can actually see: a hill in front hides what lies behind it.
+                    val eye = camera.eye()
+                    val sight = terrain.raycastGround(Ray(eye, (point - eye).norm())) ?: continue
+                    val gap = sight.point - point
+                    if (gap dot gap > (CELL_SIZE * 0.75f) * (CELL_SIZE * 0.75f)) continue
+                    tried++
+                    val pick = pickWorld(camera, width, height, sx, sy, terrain, emptyList(), 16f)
+                    val ground = pick.ground ?: continue
+                    // Hills can hide a cell's centre behind the slope in front of it; the neighbour is what is drawn there.
+                    if (kotlin.math.abs(ground.x - x) <= 1 && kotlin.math.abs(ground.z - z) <= 1) matched++
+                    // A visible cell's own pixel finds that cell or a neighbour on its shared edge.
+                }
             }
             assertTrue(tried > 20, "too few visible cells: $tried")
             assertTrue(matched >= tried * 95 / 100, "camera $camera matched $matched of $tried")
@@ -85,8 +91,13 @@ class GroundPickingTest {
     @Test
     fun theNearestDrawnCreatureWinsWithinReach() {
         val camera = heroCamera(width / height, opening = false, terrain)
-        fun pose(id: Long, x: Int, z: Int) = CreaturePose(id, Species.Rabbit, GroundPoint(x, z, terrain.cellAt(x, z)!!.elevationTwice),
-            CreatureHeading.PositiveZ, CreatureAction.Idle)
+        fun pose(id: Long, x: Int, z: Int) = CreaturePose(
+            id,
+            Species.Rabbit,
+            GroundPoint(x, z, terrain.cellAt(x, z)!!.elevationTwice),
+            CreatureHeading.PositiveZ,
+            CreatureAction.Idle,
+        )
         val near = pose(1, -2, 0)
         val other = pose(2, 4, 2)
         val center = cellPosition(-2, 0, near.ground.elevationTwice)

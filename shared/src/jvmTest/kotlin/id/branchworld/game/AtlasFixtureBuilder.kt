@@ -2,11 +2,11 @@ package id.branchworld.game
 
 import id.branchworld.game.data.AtlasEntry
 import id.branchworld.game.data.ChapterRecord
-import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.data.PlayerProfileCodec
+import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.ui.legacy.Story
-import id.branchworld.simulation.core.RangeRulesVersion
+import id.branchworld.simulation.core.RANGE_RULES_VERSION
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.ecology.settlement.PlanOption
@@ -29,7 +29,9 @@ class AtlasFixtureBuilder {
         val root = File(System.getProperty("user.dir")).parentFile
         val request = File(root, "build/verification/atlas-08/fixture.txt").takeIf { it.exists() } ?: return@runBlocking
         val folder = File(request.readText().trim()).also { File(it, "worlds").mkdirs() }
-        fun Timeline.advanceTo(tick: Long) { while (state.tick < tick) check(advance()) }
+        fun Timeline.advanceTo(tick: Long) {
+            while (state.tick < tick) check(advance())
+        }
 
         val grove = Timeline.start(IslandGenerator.generate(Story.FadingGrove.key.terrain), Story.FadingGrove.key.rules)
         grove.advanceTo(240)
@@ -46,7 +48,11 @@ class AtlasFixtureBuilder {
         File(folder, "worlds/story-fading-grove.json").writeBytes(TimelineSaveCodec.encode(groveCheckpoint))
         val ending = grove.outcomes().first { it.branch.id == rainId }
 
-        val crossing = Timeline.start(IslandGenerator.generate(Story.LastCrossing.key.terrain), RangeRulesVersion, Chapter.LastCrossing)
+        val crossing = Timeline.start(
+            IslandGenerator.generate(Story.LastCrossing.key.terrain),
+            RANGE_RULES_VERSION,
+            Chapter.LastCrossing,
+        )
         while (crossing.state.shaping?.warningAt == null) check(crossing.advance())
         val warning = crossing.state.tick
         check(crossing.fork("A refuge for the herd"))
@@ -65,8 +71,10 @@ class AtlasFixtureBuilder {
 
         fun entry(key: IslandSessionKey, timeline: Timeline, order: Long): AtlasEntry {
             val active = timeline.checkpoint().branches.first { it.id == timeline.branchId }
-            return AtlasEntry(key.slot, key.terrain.seed, key.terrain.worldgenVersion, key.rules, key.story?.code ?: 0,
-                active.head.tick, timeline.checkpoint().branches.size, active.name, order)
+            return AtlasEntry(
+                key.slot, key.terrain.seed, key.terrain.worldgenVersion, key.rules, key.story?.code ?: 0,
+                active.head.tick, timeline.checkpoint().branches.size, active.name, order,
+            )
         }
         val profile = PlayerProfile(
             chapters = listOf(ending.record(Story.FadingGrove.key.slot)),
@@ -74,9 +82,14 @@ class AtlasFixtureBuilder {
             legacyImported = true,
         )
         File(folder, "worlds/profile.json").writeBytes(PlayerProfileCodec.encode(profile))
-        println("ATLAS_FIXTURE grove=${grove.outcomes().map { it.branch.name to it.people }} crossing=${crossing.outcomes().map { Triple(it.branch.name, it.deer, it.people) }}")
+        println(
+            "ATLAS_FIXTURE grove=${grove.outcomes().map {
+                it.branch.name to it.people
+            }} crossing=${crossing.outcomes().map { Triple(it.branch.name, it.deer, it.people) }}",
+        )
     }
 
-    private fun ChapterOutcome.record(slot: String) =
-        ChapterRecord(Chapter.FadingGrove.code, slot, branch.id, branch.name, tick, people, departed.values.sum(), deer, homes)
+    private fun ChapterOutcome.record(slot: String) = ChapterRecord(
+        Chapter.FadingGrove.code, slot, branch.id, branch.name, tick, people, departed.values.sum(), deer, homes,
+    )
 }

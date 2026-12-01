@@ -2,6 +2,7 @@ package id.branchworld.game.ui.world.history
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,7 +27,12 @@ import id.branchworld.game.ui.world.title
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun MarkedMoments(bookmarks: List<Bookmark>, island: IslandLoad.Ready, onVisit: (Bookmark) -> Unit, onForget: (Bookmark) -> Unit) {
+internal fun ColumnScope.MarkedMoments(
+    bookmarks: List<Bookmark>,
+    island: IslandLoad.Ready,
+    onVisit: (Bookmark) -> Unit,
+    onForget: (Bookmark) -> Unit,
+) {
     val view by island.timelineView.collectAsStateWithLifecycle()
     Text(stringResource(Res.string.timeline_marks), style = MaterialTheme.typography.titleMedium)
     for (mark in bookmarks.sortedWith(compareBy<Bookmark> { it.branchId }.thenBy { it.tick })) {
@@ -34,10 +40,12 @@ internal fun MarkedMoments(bookmarks: List<Bookmark>, island: IslandLoad.Ready, 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(branch.title(), style = MaterialTheme.typography.titleSmall)
-                Text(dayLabel(mark.tick, null), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+                Text(dayLabel(mark.tick, null), style = MaterialTheme.typography.bodySmall, color = Wood.WALNUT_SOFT)
             }
-            Block(stringResource(Res.string.timeline_mark_go), { onVisit(mark) }, size = BlockSize.Small, enabled = !view.seeking)
-            PegButton(GameIcons.Close, stringResource(Res.string.timeline_mark_forget), { onForget(mark) })
+            Block(stringResource(Res.string.timeline_mark_go), {
+                onVisit(mark)
+            }, size = BlockSize.Small, enabled = !view.seeking)
+            PegButton(GameIcons.CLOSE, stringResource(Res.string.timeline_mark_forget), { onForget(mark) })
         }
     }
 }

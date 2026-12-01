@@ -10,12 +10,7 @@ enum class LandmarkKind(internal val id: Int) { Headwaters(1), Basin(2), Estuary
 
 data class TerrainLandmark(val kind: LandmarkKind, val x: Int, val z: Int)
 
-data class WaterCell(
-    val kind: WaterKind,
-    val surfaceTwice: Int,
-    val downstreamX: Int,
-    val downstreamZ: Int,
-)
+data class WaterCell(val kind: WaterKind, val surfaceTwice: Int, val downstreamX: Int, val downstreamZ: Int)
 
 /** Static drainage and access data. Seasonal recharge belongs to each history. */
 class Watershed internal constructor(
@@ -29,8 +24,7 @@ class Watershed internal constructor(
     internal val drinkingBanks = banks.toList()
     val landmarks: List<TerrainLandmark> = landmarks.toList()
 
-    fun waterAt(x: Int, z: Int): WaterCell? =
-        if (grid.contains(x, z)) water[grid.cellIndex(x, z)] else null
+    fun waterAt(x: Int, z: Int): WaterCell? = if (grid.contains(x, z)) water[grid.cellIndex(x, z)] else null
 
     /** 0 for freely draining uplands, up to 12 for buffered floodplain soil. */
     internal fun retentionAt(x: Int, z: Int): Int = drainage[grid.cellIndex(x, z)]

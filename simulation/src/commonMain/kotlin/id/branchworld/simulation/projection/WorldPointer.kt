@@ -63,6 +63,7 @@ class WorldPointer {
     fun travelled(input: CameraInput, orbit: Float = 0f, pan: Float = 0f, zoom: Float = 0f) {
         if (!(orbit.isFinite() && pan.isFinite() && zoom.isFinite())) return
         val before = travelling.value
-        travelling.value = CameraTravel(before.orbit + abs(orbit), before.pan + abs(pan), before.zoom + abs(zoom), input)
+        travelling.value =
+            CameraTravel(before.orbit + abs(orbit), before.pan + abs(pan), before.zoom + abs(zoom), input)
     }
 }

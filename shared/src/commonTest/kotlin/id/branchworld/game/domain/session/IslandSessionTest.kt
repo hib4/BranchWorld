@@ -1,11 +1,11 @@
 package id.branchworld.game.domain.session
 
-import id.branchworld.game.runSimulationTest
-import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.data.WorldRepository
+import id.branchworld.game.domain.IslandSessionKey
+import id.branchworld.game.runSimulationTest
 import id.branchworld.simulation.command.ReforestRegion
 import id.branchworld.simulation.command.SupplementForage
-import id.branchworld.simulation.core.WatershedRulesVersion
+import id.branchworld.simulation.core.WATERSHED_RULES_VERSION
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.terrain.IslandGenerator
 import id.branchworld.simulation.terrain.TerrainKey
@@ -67,9 +67,13 @@ class IslandSessionTest {
     fun sharedTrailClipsAtTheForkAndAuditsOnlyTheSelectedCommand() = runSimulationTest {
         val terrain = terrain()
         val initial = Timeline.start(terrain).state
-        val timeline = Timeline.restore(terrain, Timeline.root(initial, listOf(
-            SupplementForage(1, 0, 6), ReforestRegion(1, 1, 6), ReforestRegion(3, 0, 9),
-        )))
+        val timeline = Timeline.restore(
+            terrain,
+            Timeline.root(
+                initial,
+                listOf(SupplementForage(1, 0, 6), ReforestRegion(1, 1, 6), ReforestRegion(3, 0, 9)),
+            ),
+        )
         timeline.advanceTo(4)
         timeline.goTo(1, 2)
         assertTrue(timeline.fork("Left"))
@@ -101,7 +105,7 @@ class IslandSessionTest {
     fun legacyAndModernValleysKeepDistinctSessions() = runSimulationTest {
         val session = WorldRepository()
         val terrain = IslandGenerator.generate(TerrainKey(104729, 2))
-        val oldKey = IslandSessionKey(terrain.key, WatershedRulesVersion)
+        val oldKey = IslandSessionKey(terrain.key, WATERSHED_RULES_VERSION)
         val modernKey = IslandSessionKey(terrain.key)
         session.open(oldKey)
         val legacy = session.state.value as IslandLoad.Ready

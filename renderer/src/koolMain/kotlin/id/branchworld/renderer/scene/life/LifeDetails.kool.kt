@@ -7,8 +7,8 @@ import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
 import de.fabmax.kool.util.releaseDelayed
-import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.projection.GroundPoint
 import id.branchworld.simulation.projection.LifePose
 import id.branchworld.simulation.projection.PlaceTool
@@ -23,19 +23,26 @@ import kotlin.math.sin
  * the animals made. Everything here is cosmetic and drawn from the read-only projection.
  */
 internal class LifeDetails(private val scene: Scene, private val terrain: TerrainMap) {
-    private val valid = scene.addMarker("Placement ghost", Color(0.30f, 0.62f, 0.22f, 1f), Color(0.96f, 0.93f, 0.80f, 1f))
-    private val invalid = scene.addMarker("Placement refused", Color(0.74f, 0.20f, 0.13f, 1f), Color(0.98f, 0.86f, 0.80f, 1f))
-    private val selection = scene.addRing("Picked creature", Color(1f, 0.95f, 0.78f, 0.96f), outer = 0.19f, inner = 0.155f)
+    private val valid = scene.addMarker(
+        "Placement ghost",
+        Color(0.30f, 0.62f, 0.22f, 1f),
+        Color(0.96f, 0.93f, 0.80f, 1f),
+    )
+    private val invalid = scene.addMarker(
+        "Placement refused",
+        Color(0.74f, 0.20f, 0.13f, 1f),
+        Color(0.98f, 0.86f, 0.80f, 1f),
+    )
+    private val selection = scene.addRing(
+        "Picked creature",
+        Color(1f, 0.95f, 0.78f, 0.96f),
+        outer = 0.19f,
+        inner = 0.155f,
+    )
     private var homes: Node? = null
     private var shownHomes: Pair<List<GroundPoint>, List<GroundPoint>>? = null
 
-    fun show(
-        placement: PlacementPreview?,
-        selected: Vec3f?,
-        life: LifePose?,
-        seconds: Float,
-        reducedMotion: Boolean,
-    ) {
+    fun show(placement: PlacementPreview?, selected: Vec3f?, life: LifePose?, seconds: Float, reducedMotion: Boolean) {
         val bob = if (reducedMotion) 0f else sin(seconds * 4.2f) * 0.012f
         valid.isVisible = placement?.valid == true
         invalid.isVisible = placement != null && !placement.valid
@@ -83,9 +90,17 @@ internal class LifeDetails(private val scene: Scene, private val terrain: Terrai
                 addTriIndices(c, a, d)
             }
             color = rim
-            icoSphere { radius = 0.05f; steps = 1; center.set(0f, 0.30f, 0f) }
+            icoSphere {
+                radius = 0.05f
+                steps = 1
+                center.set(0f, 0.30f, 0f)
+            }
             color = paint
-            icoSphere { radius = 0.075f; steps = 2; center.set(0f, 0.36f, 0f) }
+            icoSphere {
+                radius = 0.075f
+                steps = 2
+                center.set(0f, 0.36f, 0f)
+            }
         }
         shader = KslBlinnPhongShader {
             color { vertexColor() }
@@ -102,7 +117,7 @@ internal class LifeDetails(private val scene: Scene, private val terrain: Terrai
             ring(this, paint, outer, inner, 0.035f)
             // Four notches so the ring visibly turns.
             color = Color(0.48f, 0.34f, 0.22f, 0.96f)
-            for (notch in 0 until 4) {
+            for (notch in 0..<4) {
                 val angle = notch * PI.toFloat() / 2f
                 val a = vertex(Vec3f(cos(angle) * inner, 0.003f, sin(angle) * inner), Vec3f.Y_AXIS)
                 val b = vertex(Vec3f(cos(angle + 0.18f) * outer, 0.003f, sin(angle + 0.18f) * outer), Vec3f.Y_AXIS)
@@ -126,18 +141,30 @@ internal class LifeDetails(private val scene: Scene, private val terrain: Terrai
                 val p = cellPosition(warren.x, warren.z, warren.elevationTwice)
                 val y = terrain.heightAt(p.x, p.z)
                 color = Color(0.47f, 0.34f, 0.21f, 1f)
-                icoSphere { radius = 0.055f; steps = 1; center.set(p.x, y - 0.025f, p.z) }
+                icoSphere {
+                    radius = 0.055f
+                    steps = 1
+                    center.set(p.x, y - 0.025f, p.z)
+                }
                 color = Color(0.21f, 0.15f, 0.10f, 1f)
-                icoSphere { radius = 0.022f; steps = 1; center.set(p.x + 0.035f, y + 0.005f, p.z + 0.012f) }
+                icoSphere {
+                    radius = 0.022f
+                    steps = 1
+                    center.set(p.x + 0.035f, y + 0.005f, p.z + 0.012f)
+                }
             }
             for (den in dens) {
                 val p = cellPosition(den.x, den.z, den.elevationTwice)
-                for (stone in 0 until 7) {
+                for (stone in 0..<7) {
                     val angle = stone * 2f * PI.toFloat() / 7f
                     val x = p.x + cos(angle) * 0.13f
                     val z = p.z + sin(angle) * 0.13f
                     color = if (stone % 2 == 0) Color(0.55f, 0.55f, 0.52f, 1f) else Color(0.46f, 0.46f, 0.44f, 1f)
-                    icoSphere { radius = 0.028f + (stone % 3) * 0.006f; steps = 1; center.set(x, terrain.heightAt(x, z), z) }
+                    icoSphere {
+                        radius = 0.028f + (stone % 3) * 0.006f
+                        steps = 1
+                        center.set(x, terrain.heightAt(x, z), z)
+                    }
                 }
             }
         }
@@ -148,7 +175,13 @@ internal class LifeDetails(private val scene: Scene, private val terrain: Terrai
     }
 }
 
-private fun ring(builder: de.fabmax.kool.scene.geometry.MeshBuilder<*>, paint: Color, outer: Float, inner: Float, y: Float) = with(builder) {
+private fun ring(
+    builder: de.fabmax.kool.scene.geometry.MeshBuilder<*>,
+    paint: Color,
+    outer: Float,
+    inner: Float,
+    y: Float,
+) = with(builder) {
     color = paint
     val segments = 28
     val points = List(segments) { index ->
@@ -167,7 +200,13 @@ private fun ring(builder: de.fabmax.kool.scene.geometry.MeshBuilder<*>, paint: C
 }
 
 /** An upright wall round a circle, so a marker stays visible on uneven ground. */
-private fun band(builder: de.fabmax.kool.scene.geometry.MeshBuilder<*>, paint: Color, radius: Float, bottom: Float, top: Float) = with(builder) {
+private fun band(
+    builder: de.fabmax.kool.scene.geometry.MeshBuilder<*>,
+    paint: Color,
+    radius: Float,
+    bottom: Float,
+    top: Float,
+) = with(builder) {
     color = paint
     val segments = 28
     val points = List(segments) { index ->

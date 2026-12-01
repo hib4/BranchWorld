@@ -6,8 +6,12 @@ import id.branchworld.simulation.projection.ClimatePose
 
 /** The soundscape a moment of the world asks for. Weather outranks fire, and fire outranks the time of day. */
 internal fun worldAmbience(
-    enabled: Boolean, active: Boolean, climate: ClimatePose?, calledRain: Boolean = false,
-    dryStorm: Boolean = false, burning: Boolean = false,
+    enabled: Boolean,
+    active: Boolean,
+    climate: ClimatePose?,
+    calledRain: Boolean = false,
+    dryStorm: Boolean = false,
+    burning: Boolean = false,
 ): WorldAmbience = when {
     !enabled || !active || climate == null -> WorldAmbience.Silent
     climate.isStorm -> WorldAmbience.Storm

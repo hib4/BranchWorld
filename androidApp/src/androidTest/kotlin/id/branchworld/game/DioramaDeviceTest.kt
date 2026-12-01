@@ -50,7 +50,9 @@ class DioramaDeviceTest {
             tap(bounds("Photo mode"))
             // A photo needs the island's first complete frame. The game says so and asks to try again, as a player would.
             waitUntil("Photo saved to Pictures/BranchWorld.") {
-                if (findVisible { it.text?.toString()?.trim() == "Photo saved to Pictures/BranchWorld." } != null) return@waitUntil true
+                if (findVisible { it.text?.toString()?.trim() == "Photo saved to Pictures/BranchWorld." } != null) {
+                    return@waitUntil true
+                }
                 findVisible { it.isEnabled && it.text?.toString()?.trim() == "Keep this view" }
                     ?.let { node -> tap(Rect().also(node::getBoundsInScreen)) }
                 Thread.sleep(1_500)
@@ -74,6 +76,27 @@ class DioramaDeviceTest {
         }
     }
 
+    /** One-finger drags orbit, two-finger drags pan and pinches zoom, each from the same starting view. */
+    private fun assertGesturesMoveCamera(viewport: Rect, start: Point, span: Int) {
+        resetCamera()
+        assertTrue(
+            "One-finger drag did not orbit",
+            difference(viewport) { gesture(start, start.copy(x = start.x + span)) } > 0.01,
+        )
+        resetCamera()
+        val panned = difference(viewport) {
+            val second = start.copy(x = start.x + span)
+            gesture(start, start.copy(x = start.x - span), second, second.copy(x = second.x - span))
+        }
+        assertTrue("Two-finger drag did not pan", panned > 0.01)
+        resetCamera()
+        val zoomed = difference(viewport) {
+            val second = start.copy(x = start.x + span)
+            gesture(start, start.copy(x = start.x - span / 2), second, second.copy(x = second.x + span / 2))
+        }
+        assertTrue("Pinch did not zoom", zoomed > 0.01)
+    }
+
     @Test
     fun dioramaRunsWorldClockAndSurvivesActivityRecreation() {
         input.serviceInfo = input.serviceInfo.apply {
@@ -86,8 +109,12 @@ class DioramaDeviceTest {
         try {
             openStory()
             // A new story starts playing; a continued one opens paused. Either way, pause before measuring.
-            waitUntil("Play or Pause") { findVisible { it.contentDescription?.toString() in setOf("Play", "Pause") } != null }
-            findVisible { it.contentDescription?.toString() == "Pause" }?.let { tap(Rect().also(it::getBoundsInScreen)) }
+            waitUntil("Play or Pause") {
+                findVisible { it.contentDescription?.toString() in setOf("Play", "Pause") } != null
+            }
+            findVisible {
+                it.contentDescription?.toString() == "Pause"
+            }?.let { tap(Rect().also(it::getBoundsInScreen)) }
             bounds("Play")
             bounds("Focus island")
             assertTrue(findVisible { it.text == "Send bunny left" } == null)
@@ -108,20 +135,7 @@ class DioramaDeviceTest {
             waitUntil("paused viewport pixels to settle") { difference(viewport, action = {}) < 0.002 }
             val orbit = firstVisibleOrbit(viewport, start, span)
             println("BranchWorldInput orbitToVisibleMs=$orbit surface=${viewport.width()}x${viewport.height()}")
-            resetCamera()
-            assertTrue("One-finger drag did not orbit", difference(viewport) {
-                gesture(start, start.copy(x = start.x + span))
-            } > 0.01)
-            resetCamera()
-            assertTrue("Two-finger drag did not pan", difference(viewport) {
-                val second = start.copy(x = start.x + span)
-                gesture(start, start.copy(x = start.x - span), second, second.copy(x = second.x - span))
-            } > 0.01)
-            resetCamera()
-            assertTrue("Pinch did not zoom", difference(viewport) {
-                val second = start.copy(x = start.x + span)
-                gesture(start, start.copy(x = start.x - span / 2), second, second.copy(x = second.x + span / 2))
-            } > 0.01)
+            assertGesturesMoveCamera(viewport, start, span)
             resetCamera()
 
             tap(bounds("Shape"))
@@ -132,7 +146,10 @@ class DioramaDeviceTest {
             tap(bounds("Plant saplings"))
             bounds("Queued. Watch the next harvest to see it take effect.")
             tap(bounds("Watch the next harvest"))
-            waitUntil("planting feedback") { findVisible { it.text?.endsWith("saplings are in the ground.") == true } != null }
+            waitUntil("planting feedback") {
+                findVisible { it.text?.endsWith("saplings are in the ground.") == true } !=
+                    null
+            }
             bounds("Play")
 
             tap(bounds("Menu"))
@@ -166,7 +183,10 @@ class DioramaDeviceTest {
             val beforeHome = currentTick()
             assertTrue(input.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME))
             waitUntil("launcher to become visible") {
-                input.rootInActiveWindow?.packageName?.toString()?.let { it != instrumentation.targetContext.packageName } == true
+                input.rootInActiveWindow?.packageName?.toString()?.let {
+                    it != instrumentation.targetContext.packageName
+                } ==
+                    true
             }
             SystemClock.sleep(2_000)
             ParcelFileDescriptor.AutoCloseInputStream(
@@ -232,8 +252,8 @@ class DioramaDeviceTest {
     private fun changedFraction(region: Rect, before: Bitmap, after: Bitmap): Double {
         var changed = 0
         var samples = 0
-        for (y in region.top until region.bottom step 8) {
-            for (x in region.left until region.right step 8) {
+        for (y in region.top..<region.bottom step 8) {
+            for (x in region.left..<region.right step 8) {
                 val a = before.getPixel(x, y)
                 val b = after.getPixel(x, y)
                 if (maxOf(channelDelta(a, b, 0), channelDelta(a, b, 8), channelDelta(a, b, 16)) > 8) changed++
@@ -243,8 +263,7 @@ class DioramaDeviceTest {
         return changed.toDouble() / samples
     }
 
-    private fun channelDelta(a: Int, b: Int, shift: Int): Int =
-        abs((a shr shift and 255) - (b shr shift and 255))
+    private fun channelDelta(a: Int, b: Int, shift: Int): Int = abs((a shr shift and 255) - (b shr shift and 255))
 
     private fun tap(bounds: Rect) {
         val tap = point(bounds.centerX(), bounds.centerY())
@@ -256,20 +275,28 @@ class DioramaDeviceTest {
     private fun gesture(first: Point, firstEnd: Point, second: Point? = null, secondEnd: Point? = null) {
         val start = SystemClock.uptimeMillis()
         send(start, MotionEvent.ACTION_DOWN, first)
-        if (second != null) send(start, MotionEvent.ACTION_POINTER_DOWN or IndexOne, first, second)
+        if (second != null) send(start, MotionEvent.ACTION_POINTER_DOWN or INDEX_ONE, first, second)
         for (step in 1..12) {
             val fraction = step / 12f
-            send(start, MotionEvent.ACTION_MOVE, first.lerp(firstEnd, fraction), second?.lerp(checkNotNull(secondEnd), fraction))
+            send(
+                start,
+                MotionEvent.ACTION_MOVE,
+                first.lerp(firstEnd, fraction),
+                second?.lerp(checkNotNull(secondEnd), fraction),
+            )
             SystemClock.sleep(16)
         }
-        if (secondEnd != null) send(start, MotionEvent.ACTION_POINTER_UP or IndexOne, firstEnd, secondEnd)
+        if (secondEnd != null) send(start, MotionEvent.ACTION_POINTER_UP or INDEX_ONE, firstEnd, secondEnd)
         send(start, MotionEvent.ACTION_UP, firstEnd)
     }
 
     private fun send(start: Long, action: Int, first: Point, second: Point? = null) {
         val points = listOfNotNull(first, second)
         val properties = Array(points.size) { index ->
-            MotionEvent.PointerProperties().apply { id = index; toolType = MotionEvent.TOOL_TYPE_FINGER }
+            MotionEvent.PointerProperties().apply {
+                id = index
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
         }
         val coordinates = Array(points.size) { index ->
             MotionEvent.PointerCoords().apply {
@@ -294,7 +321,8 @@ class DioramaDeviceTest {
         var result: Rect? = null
         waitUntil(label) {
             result = findVisible {
-                (!enabled || it.isEnabled) && (it.text?.toString()?.trim() == label || it.contentDescription?.toString()?.trim() == label)
+                (!enabled || it.isEnabled) &&
+                    (it.text?.toString()?.trim() == label || it.contentDescription?.toString()?.trim() == label)
             }
                 ?.let { node -> Rect().also(node::getBoundsInScreen) }
             result != null
@@ -318,11 +346,15 @@ class DioramaDeviceTest {
     }
 
     private fun currentTick(): Long =
-        findVisible { it.text?.startsWith("Tick ") == true }?.text?.toString()?.removePrefix("Tick ")?.toLongOrNull() ?: -1
+        findVisible { it.text?.startsWith("Tick ") == true }?.text?.toString()?.removePrefix("Tick ")?.toLongOrNull()
+            ?: -1
 
     /** Scrolls the open sheet the way a player would until [label] is on screen, then returns its bounds. */
     private fun revealed(label: String): Rect {
-        fun where(): Rect? = findVisible { it.text?.toString()?.trim() == label || it.contentDescription?.toString()?.trim() == label }
+        fun where(): Rect? = findVisible {
+            it.text?.toString()?.trim() == label ||
+                it.contentDescription?.toString()?.trim() == label
+        }
             ?.let { Rect().also(it::getBoundsInScreen) }
         repeat(8) {
             if (where() != null) {
@@ -343,16 +375,19 @@ class DioramaDeviceTest {
     }
 
     private fun currentForage(): Int =
-        findVisible { it.text?.startsWith("Forage ") == true }?.text?.toString()?.removePrefix("Forage ")?.toIntOrNull() ?: -1
+        findVisible { it.text?.startsWith("Forage ") == true }?.text?.toString()?.removePrefix("Forage ")?.toIntOrNull()
+            ?: -1
 
     private fun findVisible(matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         if (Build.VERSION.SDK_INT >= 33) input.clearCache()
         return input.rootInActiveWindow?.findMatching(matches)
     }
 
-    private fun AccessibilityNodeInfo.findMatching(matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+    private fun AccessibilityNodeInfo.findMatching(
+        matches: (AccessibilityNodeInfo) -> Boolean,
+    ): AccessibilityNodeInfo? {
         if (isVisibleToUser && matches(this)) return this
-        for (index in 0 until childCount) {
+        for (index in 0..<childCount) {
             getChild(index)?.findMatching(matches)?.let { return it }
         }
         return null
@@ -371,7 +406,7 @@ class DioramaDeviceTest {
                 val text = (node.text ?: node.contentDescription)?.toString()
                 if (node.isVisibleToUser && node.isCheckable) add("<switch checked=${node.isChecked}>")
                 if (node.isVisibleToUser && !text.isNullOrBlank()) add(text)
-                for (index in 0 until node.childCount) walk(node.getChild(index))
+                for (index in 0..<node.childCount) walk(node.getChild(index))
             }
             walk(root)
         }
@@ -385,6 +420,6 @@ class DioramaDeviceTest {
     private fun point(x: Int, y: Int) = Point(x.toFloat(), y.toFloat())
 
     private companion object {
-        const val IndexOne = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        const val INDEX_ONE = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
     }
 }

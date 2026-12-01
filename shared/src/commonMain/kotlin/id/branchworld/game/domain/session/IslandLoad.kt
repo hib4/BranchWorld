@@ -14,7 +14,8 @@ internal sealed interface IslandLoad {
      * An open world. Each role lives in its own class over one shared [WorldSessionCore]; this type joins them so
      * the interface can hand one object to the panels that need several roles.
      */
-    class Ready private constructor(core: WorldSessionCore) : IslandLoad,
+    class Ready private constructor(core: WorldSessionCore) :
+        IslandLoad,
         OpenWorld by core,
         WorldPlacement by WorldPlacementActions(core),
         HistoryNavigation by HistoryNavigator(core),

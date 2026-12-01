@@ -38,9 +38,13 @@ internal class FrameTiming(private val kind: String, private val measureDraws: B
         if (elapsed < 12_000) return
         samples.sort()
         val label = if (mode == null) kind else "$kind $mode"
-        DevLog.info { "BranchWorldRenderer $label frames=${samples.size} p50Ms=${samples[samples.lastIndex / 2]} p95Ms=${samples[(samples.lastIndex * 95) / 100]}" }
+        DevLog.info {
+            "BranchWorldRenderer $label frames=${samples.size} p50Ms=${samples[samples.lastIndex / 2]} p95Ms=${samples[(samples.lastIndex * 95) / 100]}"
+        }
         if (measureDraws) {
-            DevLog.info { "BranchWorldRenderer drawCommands=$minimumDraws..$maximumDraws buffers=${BackendStats.totalBufferSize} textures=${BackendStats.totalTextureSize}" }
+            DevLog.info {
+                "BranchWorldRenderer drawCommands=$minimumDraws..$maximumDraws buffers=${BackendStats.totalBufferSize} textures=${BackendStats.totalTextureSize}"
+            }
         }
         reported = true
     }

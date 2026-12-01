@@ -9,10 +9,10 @@ import de.fabmax.kool.modules.gltf.loadGltfFile
 import de.fabmax.kool.scene.InstanceLayouts
 import de.fabmax.kool.scene.Model
 import de.fabmax.kool.scene.Scene
-import id.branchworld.renderer.geometry.PineBark
+import id.branchworld.renderer.geometry.PINE_BARK
+import id.branchworld.renderer.geometry.PINE_VARIANTS
 import id.branchworld.renderer.geometry.PineVariant
-import id.branchworld.renderer.geometry.PineVariants
-import id.branchworld.renderer.geometry.YoungPine
+import id.branchworld.renderer.geometry.YOUNG_PINE
 import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.pinePlacements
 import id.branchworld.renderer.geometry.underFoliage
@@ -28,14 +28,18 @@ import kotlinx.coroutines.isActive
  * while the plots are in use (cosmetic); pines the fire took or the axe felled come down and return as young trees,
  * following the authoritative stand record (rules v11).
  */
-internal class PineForest(private val scene: Scene, private val terrain: TerrainMap, private val isCurrent: () -> Boolean) {
+internal class PineForest(
+    private val scene: Scene,
+    private val terrain: TerrainMap,
+    private val isCurrent: () -> Boolean,
+) {
     /** Each pine model's instances with their cells, so settlements can clear the trees on their plots. */
     private var stands = emptyList<Pair<Model, List<PineInstance>>>()
     private var shownStands: Map<Int, Succession>? = null
     private var clearedCells: Set<Long>? = null
 
     /** Loads and places every pine variant; returns the models so the session can light and wait for them. */
-    suspend fun plant(): List<Model> = PineVariants.mapNotNull { variant -> place(variant) }
+    suspend fun plant(): List<Model> = PINE_VARIANTS.mapNotNull { variant -> place(variant) }
 
     fun show(sites: List<SettlementPose>, burned: Map<Int, Succession>) {
         if (stands.isEmpty()) return
@@ -51,12 +55,18 @@ internal class PineForest(private val scene: Scene, private val terrain: Terrain
         clearedCells = cells
         shownStands = burned
         for ((model, stand) in stands) {
-            val kept = stand.filter { it.cell !in cells && burned[it.prop].let { stage -> stage == null || stage == Succession.Scrub || stage == Succession.Grove } }
-            model.meshes.values.forEach { mesh ->
+            val kept = stand.filter {
+                it.cell !in cells &&
+                    burned[it.prop].let { stage ->
+                        stage == null || stage == Succession.Scrub ||
+                            stage == Succession.Grove
+                    }
+            }
+            for (mesh in model.meshes.values) {
                 mesh.addInstances<InstanceLayouts.ModelMat>(kept.size, clear = true) { buffer ->
                     for (pine in kept) {
                         val young = burned[pine.prop] == Succession.Scrub
-                        val matrix = if (young) MutableMat4f(pine.matrix).scale(YoungPine) else pine.matrix
+                        val matrix = if (young) MutableMat4f(pine.matrix).scale(YOUNG_PINE) else pine.matrix
                         buffer.put { set(it.modelMat, matrix) }
                     }
                 }
@@ -74,29 +84,31 @@ internal class PineForest(private val scene: Scene, private val terrain: Terrain
         }
         if (matrices.isEmpty()) return null
         val imported = Assets.loadGltfFile(variant.asset.path).getOrThrow()
-        return imported.makeModel(GltfLoadConfig(
-            assetLoader = Assets.defaultLoader,
-            applyTransforms = true,
-            loadAnimations = false,
-            instanceLayout = InstanceLayouts.ModelMat,
-            pbrBlock = { primitive ->
-                val tint = when (primitive.material) {
-                    0 -> PineBark
-                    1 -> variant.foliage
-                    else -> variant.underFoliage()
-                }.kool()
-                color { constColor(tint) }
-                metallic(0f)
-                roughness(0.94f)
-                modelCustomizer = {
-                    pineSway()
-                    coastalHaze()
-                }
-            },
-        )).also { model ->
+        return imported.makeModel(
+            GltfLoadConfig(
+                assetLoader = Assets.defaultLoader,
+                applyTransforms = true,
+                loadAnimations = false,
+                instanceLayout = InstanceLayouts.ModelMat,
+                pbrBlock = { primitive ->
+                    val tint = when (primitive.material) {
+                        0 -> PINE_BARK
+                        1 -> variant.foliage
+                        else -> variant.underFoliage()
+                    }.kool()
+                    color { constColor(tint) }
+                    metallic(0f)
+                    roughness(0.94f)
+                    modelCustomizer = {
+                        pineSway()
+                        coastalHaze()
+                    }
+                },
+            ),
+        ).also { model ->
             attachWhileCurrent(model)
             stands = stands + (model to cells.indices.map { PineInstance(props[it], cells[it], matrices[it]) })
-            model.meshes.values.forEach { mesh ->
+            for (mesh in model.meshes.values) {
                 mesh.isFrustumChecked = false
                 mesh.addInstances<InstanceLayouts.ModelMat>(matrices.size) { buffer ->
                     for (matrix in matrices) buffer.put { set(it.modelMat, matrix) }

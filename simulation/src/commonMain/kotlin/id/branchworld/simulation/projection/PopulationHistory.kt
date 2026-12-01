@@ -22,11 +22,13 @@ fun EcologyState.populationSample(): PopulationSample {
     var deer = 0
     var foxes = 0
     var wolves = 0
-    for (creature in creatures) when (creature.species) {
-        Species.Rabbit -> rabbits++
-        Species.Deer -> deer++
-        Species.Fox -> foxes++
-        Species.Wolf -> wolves++
+    for (creature in creatures) {
+        when (creature.species) {
+            Species.Rabbit -> rabbits++
+            Species.Deer -> deer++
+            Species.Fox -> foxes++
+            Species.Wolf -> wolves++
+        }
     }
     return PopulationSample(tick, rabbits, deer, foxes, wolves)
 }
@@ -61,7 +63,7 @@ suspend fun ReplayRequest.samplePopulation(
         val state = engine.advance()
         if (state.tick % every == 0L || state.tick == through) {
             samples += state.populationSample()
-            if (samples.size - reported >= ProgressStep) {
+            if (samples.size - reported >= PROGRESS_STEP) {
                 reported = samples.size
                 onProgress(samples.toList())
             }
@@ -70,4 +72,4 @@ suspend fun ReplayRequest.samplePopulation(
     return samples
 }
 
-private const val ProgressStep = 24
+private const val PROGRESS_STEP = 24

@@ -20,6 +20,7 @@ internal class TouchGestureTracker(private val controller: PreviewController) {
     private var originX = 0f
     private var originY = 0f
     private var downAt = 0L
+
     // A touch is a tap until it travels past the slop, takes a second finger, is cancelled or lasts too long.
     private var gesture = false
 
@@ -56,7 +57,7 @@ internal class TouchGestureTracker(private val controller: PreviewController) {
 
     /** A finger lifted at [lifted], when the platform says where; [down] holds the fingers still on the view. */
     fun release(lifted: Finger?, down: List<Finger>, timeMillis: Long, width: Int, height: Int, pickRadius: Float) {
-        if (lifted != null && down.isEmpty() && !gesture && timeMillis - downAt < TapMillis) {
+        if (lifted != null && down.isEmpty() && !gesture && timeMillis - downAt < TAP_MILLIS) {
             controller.tap(lifted.x, lifted.y, width.toFloat(), height.toFloat(), pickRadius)
         }
         if (down.isEmpty()) gesture = false
@@ -71,7 +72,13 @@ internal class TouchGestureTracker(private val controller: PreviewController) {
 
     private fun rebase(down: List<Finger>) {
         fingers = down.size
-        if (down.isNotEmpty()) shape(down).let { (x, y, nextSpan) -> centroidX = x; centroidY = y; span = nextSpan }
+        if (down.isNotEmpty()) {
+            shape(down).let { (x, y, nextSpan) ->
+                centroidX = x
+                centroidY = y
+                span = nextSpan
+            }
+        }
     }
 
     private fun shape(down: List<Finger>): Triple<Float, Float, Float> {
@@ -82,9 +89,9 @@ internal class TouchGestureTracker(private val controller: PreviewController) {
 
     companion object {
         /** Longer than this, a touch is a press rather than a tap. */
-        const val TapMillis = 350L
+        const val TAP_MILLIS = 350L
 
         /** How near a tap must land to pick a creature, in density-independent pixels. */
-        const val PickRadius = 24f
+        const val PICK_RADIUS = 24f
     }
 }

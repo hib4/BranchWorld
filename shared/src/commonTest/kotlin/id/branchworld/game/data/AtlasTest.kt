@@ -1,16 +1,16 @@
 package id.branchworld.game.data
 
-import id.branchworld.game.domain.IslandGallery
+import id.branchworld.game.domain.ISLAND_GALLERY
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.session.IslandLoad
-import id.branchworld.game.platform.storage.SaveFileName
+import id.branchworld.game.platform.storage.SAVE_FILE_NAME
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.game.runSimulationTest
 import id.branchworld.game.ui.app.navigation.ShellState
 import id.branchworld.game.ui.legacy.Story
-import id.branchworld.simulation.core.RangeRulesVersion
-import id.branchworld.simulation.core.ShapingRulesVersion
-import id.branchworld.simulation.core.WatershedWorldgenVersion
+import id.branchworld.simulation.core.RANGE_RULES_VERSION
+import id.branchworld.simulation.core.SHAPING_RULES_VERSION
+import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.chapters.Chapter
@@ -54,15 +54,24 @@ class AtlasTest {
         assertEquals("sandbox-271828-w2-r11.json", IslandSessionKey.sandbox(271828).slot)
         assertEquals("sandbox-n0-w2-r11.json", IslandSessionKey.sandbox(-1).slot)
         // Islands shaped in the rules-v10 sandbox keep their original slots and open under their own rules.
-        assertEquals("sandbox-271828-w2.json", IslandSessionKey(TerrainKey(271828, WatershedWorldgenVersion), RangeRulesVersion).slot)
+        assertEquals(
+            "sandbox-271828-w2.json",
+            IslandSessionKey(TerrainKey(271828, WATERSHED_WORLDGEN_VERSION), RANGE_RULES_VERSION).slot,
+        )
         assertEquals("story-ember-season.json", Story.EmberSeason.key.slot)
         assertEquals(Story.EmberSeason, Story.LastCrossing.next)
-        assertEquals("island-104729-w2-r8.json", IslandSessionKey(IslandGallery[0], ShapingRulesVersion).slot)
+        assertEquals("island-104729-w2-r8.json", IslandSessionKey(ISLAND_GALLERY[0], SHAPING_RULES_VERSION).slot)
         assertEquals(Chapter.FadingGrove, Story.FadingGrove.key.story)
-        assertNull(IslandSessionKey.sandbox(FadingGroveSeedForTest).story)
+        assertNull(IslandSessionKey.sandbox(FADING_GROVE_SEED_FOR_TEST).story)
         assertTrue(IslandSessionKey.sandbox(1).sandbox)
-        val names = listOf(Story.FadingGrove.key, Story.LastCrossing.key, IslandSessionKey.sandbox(Long.MIN_VALUE)).map { it.slot }
-        assertTrue(names.all { id.branchworld.game.platform.storage.SaveFileName.matches(it) })
+        val names = listOf(
+            Story.FadingGrove.key,
+            Story.LastCrossing.key,
+            IslandSessionKey.sandbox(Long.MIN_VALUE),
+        ).map {
+            it.slot
+        }
+        assertTrue(names.all { id.branchworld.game.platform.storage.SAVE_FILE_NAME.matches(it) })
     }
 
     @Test
@@ -70,17 +79,30 @@ class AtlasTest {
         val fresh = PlayerProfile()
         assertTrue(Story.FadingGrove.unlocked(fresh))
         assertFalse(Story.LastCrossing.unlocked(fresh))
-        val closed = fresh.record(ChapterRecord(Chapter.FadingGrove.code, Story.FadingGrove.key.slot, 2, "Rain", 1000, 7, 0, 4, 3))
+        val closed = fresh.record(
+            ChapterRecord(Chapter.FadingGrove.code, Story.FadingGrove.key.slot, 2, "Rain", 1000, 7, 0, 4, 3),
+        )
         assertTrue(Story.LastCrossing.unlocked(closed))
         assertEquals(Story.LastCrossing, Story.FadingGrove.next)
     }
 
     @Test
     fun theProfileRoundTripsAndForgetsNothingSilently() {
-        val entry = AtlasEntry(Story.LastCrossing.key.slot, 271828, WatershedWorldgenVersion, RangeRulesVersion, Chapter.LastCrossing.code,
-            7200, 3, "A refuge for the herd")
+        val entry =
+            AtlasEntry(
+                Story.LastCrossing.key.slot,
+                271828,
+                WATERSHED_WORLDGEN_VERSION,
+                RANGE_RULES_VERSION,
+                Chapter.LastCrossing.code,
+                7200,
+                3,
+                "A refuge for the herd",
+            )
         val mark = Bookmark(entry.slot, 2, 960, "A refuge for the herd")
-        val profile = PlayerProfile().visit(entry).visit(entry.copy(tick = 7300)).mark(mark).mark(mark).see("look").see("look")
+        val profile = PlayerProfile().visit(
+            entry,
+        ).visit(entry.copy(tick = 7300)).mark(mark).mark(mark).see("look").see("look")
             .copy(settings = PlayerProfile().settings.copy(textScale = 130, reducedMotion = true))
         assertEquals(1, profile.atlas.size)
         assertEquals(7300, profile.lastPlayed?.tick)
@@ -118,7 +140,8 @@ class AtlasTest {
     @Test
     fun anIslandReopensFromItsSlotAndAutosavesBack() = runSimulationTest {
         val store = MemoryStore()
-        val key = IslandSessionKey(TerrainKey(271828, WatershedWorldgenVersion), RangeRulesVersion, Chapter.LastCrossing)
+        val key =
+            IslandSessionKey(TerrainKey(271828, WATERSHED_WORLDGEN_VERSION), RANGE_RULES_VERSION, Chapter.LastCrossing)
         val first = WorldRepository()
         first.open(key, store)
         val island = assertIs(first.state.value)
@@ -196,7 +219,11 @@ class AtlasTest {
         assertEquals(grove.state.creatures.count { it.species == Species.Deer }, rain.deer)
         assertEquals(900, rain.tick)
 
-        val crossing = Timeline.start(IslandGenerator.generate(Story.LastCrossing.key.terrain), RangeRulesVersion, Chapter.LastCrossing)
+        val crossing = Timeline.start(
+            IslandGenerator.generate(Story.LastCrossing.key.terrain),
+            RANGE_RULES_VERSION,
+            Chapter.LastCrossing,
+        )
         while (crossing.state.habitat!!.herd.crossings < 3) {
             assertTrue(crossing.advance())
             if (crossing.state.habitat!!.herd.crossings < 3) assertFalse(crossing.canCloseChapter)
@@ -205,9 +232,10 @@ class AtlasTest {
         assertTrue(crossing.canCloseChapter)
     }
 
-    private fun assertIs(load: IslandLoad): IslandLoad.Ready = load as? IslandLoad.Ready ?: error("Expected a ready island, got $load")
+    private fun assertIs(load: IslandLoad): IslandLoad.Ready =
+        load as? IslandLoad.Ready ?: error("Expected a ready island, got $load")
 
     private companion object {
-        const val FadingGroveSeedForTest = 104729L
+        const val FADING_GROVE_SEED_FOR_TEST = 104729L
     }
 }

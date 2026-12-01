@@ -3,15 +3,15 @@ package id.branchworld.simulation.timeline
 import id.branchworld.simulation.command.EndorsePlan
 import id.branchworld.simulation.command.SetDestination
 import id.branchworld.simulation.command.WorldCommand
-import id.branchworld.simulation.core.EnvironmentalRulesVersion
+import id.branchworld.simulation.core.ENVIRONMENTAL_RULES_VERSION
 import id.branchworld.simulation.core.GridCell
-import id.branchworld.simulation.core.VillageRulesVersion
+import id.branchworld.simulation.core.VILLAGE_RULES_VERSION
 import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.ecology.Intervention
 import id.branchworld.simulation.ecology.InterventionResult
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.chapters.Chapter
-import id.branchworld.simulation.ecology.chapters.FadingGroveSeed
+import id.branchworld.simulation.ecology.chapters.FADING_GROVE_SEED
 import id.branchworld.simulation.ecology.life.PlacementCheck
 import id.branchworld.simulation.ecology.life.PlantKind
 import id.branchworld.simulation.ecology.life.WorldStart
@@ -34,15 +34,15 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 
-internal const val MaxBranches = 16
-internal const val MaxCommands = 16_384
-internal const val SnapshotInterval = 300L
-internal const val RetainedSnapshots = 8
-const val MaxBranchNameLength = 40
+internal const val MAX_BRANCHES = 16
+internal const val MAX_COMMANDS = 16_384
+internal const val SNAPSHOT_INTERVAL = 300L
+internal const val RETAINED_SNAPSHOTS = 8
+const val MAX_BRANCH_NAME_LENGTH = 40
 
 /** The stored name of every world's first history; the interface shows its own words for it. */
-const val RootBranchName = "Main"
-const val FadingGroveRecovery = 900L
+const val ROOT_BRANCH_NAME = "Main"
+const val FADING_GROVE_RECOVERY = 900L
 
 @Serializable
 data class BranchCheckpoint(
@@ -57,18 +57,20 @@ data class BranchCheckpoint(
 )
 
 @Serializable
-data class TimelineCheckpoint(
-    val activeBranchId: Int,
-    val viewedTick: Long,
-    val branches: List<BranchCheckpoint>,
-)
+data class TimelineCheckpoint(val activeBranchId: Int, val viewedTick: Long, val branches: List<BranchCheckpoint>)
 
 data class BranchSummary(
-    val id: Int, val name: String, val parentId: Int?, val start: Long, val head: Long, val interventionCount: Int,
+    val id: Int,
+    val name: String,
+    val parentId: Int?,
+    val start: Long,
+    val head: Long,
+    val interventionCount: Int,
     val milestoneCount: Int,
 )
 
 /** Owned by the world clock. A background seek receives an immutable replay request. */
+@Suppress("TooManyFunctions") // Deliberate API surface; splitting it is an architecture change (AGENTS.md 5.1).
 class Timeline private constructor(
     private val terrain: TerrainMap,
     checkpoint: TimelineCheckpoint,
@@ -82,22 +84,39 @@ class Timeline private constructor(
 
     private val active get() = branches.getValue(branchId)
     val state get() = engine.state
-    val editsAllowed get() = state.tick == active.head.tick && state.tick < Long.MAX_VALUE && commandCount < MaxCommands
-    val commandLimitReached get() = commandCount >= MaxCommands
-    val canFork get() = branches.size < MaxBranches
+    val editsAllowed get() = state.tick == active.head.tick && state.tick < Long.MAX_VALUE &&
+        commandCount < MAX_COMMANDS
+    val commandLimitReached get() = commandCount >= MAX_COMMANDS
+    val canFork get() = branches.size < MAX_BRANCHES
     val interventionResults: List<InterventionResult> get() = engine.interventionResults
     val queuedInterventions: Int get() = if (state.tick == active.head.tick) interventionCount else 0
 
     fun summaries() = branches.values.map {
-        BranchSummary(it.id, it.name, it.parentId, it.start.tick, it.head.tick, it.interventions,
-            it.head.settlements?.events?.size ?: 0)
+        BranchSummary(
+            it.id,
+            it.name,
+            it.parentId,
+            it.start.tick,
+            it.head.tick,
+            it.interventions,
+            it.head.settlements?.events?.size ?: 0,
+        )
     }
 
     /** The current head of every history, for a chapter's closing comparison. */
     fun outcomes(): List<ChapterOutcome> {
         parkPending()
         val summaries = summaries().associateBy { it.id }
-        return branches.values.map { ChapterOutcome.of(summaries.getValue(it.id), if (it.id == branchId && state.tick == it.head.tick) state else it.head) }
+        return branches.values.map {
+            ChapterOutcome.of(
+                summaries.getValue(it.id),
+                if (it.id == branchId && state.tick == it.head.tick) {
+                    state
+                } else {
+                    it.head
+                },
+            )
+        }
     }
 
     val canCloseChapter: Boolean get() = state.tick == active.head.tick && state.chapterCanClose(chapter)
@@ -133,21 +152,27 @@ class Timeline private constructor(
 
     fun renameActive(name: String): Boolean {
         val trimmed = name.trim()
-        if (trimmed.length !in 1..MaxBranchNameLength) return false
+        if (trimmed.length !in 1..MAX_BRANCH_NAME_LENGTH) return false
         active.name = trimmed
         return true
     }
 
-    fun interventionMarkers(branchId: Int, through: Long = Long.MAX_VALUE, includePending: Boolean = false): List<InterventionMarker> {
+    fun interventionMarkers(
+        branchId: Int,
+        through: Long = Long.MAX_VALUE,
+        includePending: Boolean = false,
+    ): List<InterventionMarker> {
         val branch = branches[branchId] ?: return emptyList()
         return buildList {
-            for (index in 0 until branch.commands.firstAfter(through)) {
+            for (index in 0..<branch.commands.firstAfter(through)) {
                 branch.commands[index].marker(queued = false)?.let(::add)
             }
             if (includePending) {
                 val queue = if (branchId == this@Timeline.branchId && state.tick == branch.head.tick) {
                     engine.pendingCommands()
-                } else branch.pending
+                } else {
+                    branch.pending
+                }
                 queue.mapNotNullTo(this) { it.marker(queued = true) }
             }
         }
@@ -158,7 +183,7 @@ class Timeline private constructor(
         if (tick <= branch.start.tick || tick > branch.head.tick) return null
         val first = branch.commands.firstAfter(tick - 1)
         val last = branch.commands.firstAfter(tick)
-        if ((first until last).none { branch.commands[it].marker(queued = false) != null }) return null
+        if ((first..<last).none { branch.commands[it].marker(queued = false) != null }) return null
         return seek(branchId, tick - 1)
     }
 
@@ -167,8 +192,10 @@ class Timeline private constructor(
         val left = seek(leftId, tick) ?: return null
         val right = seek(rightId, tick) ?: return null
         return ComparisonReplay(
-            left.throughTarget(), right.throughTarget(),
-            interventionTrail(leftId, tick), interventionTrail(rightId, tick),
+            left.throughTarget(),
+            right.throughTarget(),
+            interventionTrail(leftId, tick),
+            interventionTrail(rightId, tick),
         )
     }
 
@@ -200,18 +227,22 @@ class Timeline private constructor(
             val branch = branches.getValue(origin.branchId)
             val end = forkState ?: branch.head
             forkState = branch.start
-            HistorySegment(branch.id, branch.parentId, branch.start.tick, end.tick,
+            HistorySegment(
+                branch.id,
+                branch.parentId,
+                branch.start.tick,
+                end.tick,
                 listOf(branch.start) + branch.snapshots.filter { it.tick < end.tick } + end,
-                interventionMarkers(branch.id, end.tick))
+                interventionMarkers(branch.id, end.tick),
+            )
         }
         return HistoryBrowser(segments)
     }
 
-    fun historyLocation(branchId: Int, tick: Long): Pair<Int, Long>? =
-        lineage(branchId, tick).lastOrNull { origin ->
-            val branch = branches.getValue(origin.branchId)
-            tick in branch.start.tick..minOf(branch.head.tick, origin.tick)
-        }?.let { it.branchId to tick }
+    fun historyLocation(branchId: Int, tick: Long): Pair<Int, Long>? = lineage(branchId, tick).lastOrNull { origin ->
+        val branch = branches.getValue(origin.branchId)
+        tick in branch.start.tick..minOf(branch.head.tick, origin.tick)
+    }?.let { it.branchId to tick }
 
     private fun interventionTrail(branchId: Int, through: Long): List<OwnedIntervention> =
         lineage(branchId, through).asReversed().flatMap { origin ->
@@ -246,11 +277,13 @@ class Timeline private constructor(
                         .mapTo(this) { HistoryMoment(it.tick, HistoryMoment.Kind.Departure) }
                 }
             }
-            for (command in (interventionTrail(leftId, range.last) + interventionTrail(rightId, range.last)).distinct()) {
+            for (command in (
+                interventionTrail(leftId, range.last) + interventionTrail(rightId, range.last)
+                ).distinct()) {
                 add(HistoryMoment(command.marker.tick, HistoryMoment.Kind.Intervention, command))
             }
-            if (left.shaping != null && left.life == null && terrain.key.seed == FadingGroveSeed) {
-                add(HistoryMoment(FadingGroveRecovery, HistoryMoment.Kind.AfterRain))
+            if (left.shaping != null && left.life == null && terrain.key.seed == FADING_GROVE_SEED) {
+                add(HistoryMoment(FADING_GROVE_RECOVERY, HistoryMoment.Kind.AfterRain))
             }
         }.filter { it.tick in range }.distinct().sortedBy { it.tick }
     }
@@ -295,9 +328,11 @@ class Timeline private constructor(
     fun plantCheck(kind: PlantKind, cell: GridCell): PlacementCheck =
         if (commandLimitReached) PlacementCheck.PlantsFull else engine.plantCheck(kind, cell)
 
-    fun place(species: Species, cell: GridCell): Boolean = editsAllowed && engine.place(species, cell).also { if (it) commandCount++ }
+    fun place(species: Species, cell: GridCell): Boolean =
+        editsAllowed && engine.place(species, cell).also { if (it) commandCount++ }
 
-    fun plant(kind: PlantKind, cell: GridCell): Boolean = editsAllowed && engine.plant(kind, cell).also { if (it) commandCount++ }
+    fun plant(kind: PlantKind, cell: GridCell): Boolean =
+        editsAllowed && engine.plant(kind, cell).also { if (it) commandCount++ }
 
     fun remove(id: Long): Boolean = editsAllowed && engine.remove(id).also { if (it) commandCount++ }
 
@@ -320,9 +355,9 @@ class Timeline private constructor(
             branch.head = next
             branch.commands.addAll(engine.appliedCommands)
             branch.interventions += appliedInterventions
-            if (next.tick % SnapshotInterval == 0L) {
+            if (next.tick % SNAPSHOT_INTERVAL == 0L) {
                 branch.snapshots.addLast(next)
-                if (branch.snapshots.size > RetainedSnapshots) branch.snapshots.removeFirst()
+                if (branch.snapshots.size > RETAINED_SNAPSHOTS) branch.snapshots.removeFirst()
             }
         } else if (next.tick == branch.head.tick && next != branch.head) {
             engine = EcologyEngine(terrain, branch.head, branch.pending, recordHistory = false)
@@ -335,12 +370,24 @@ class Timeline private constructor(
     fun seek(branchId: Int, tick: Long): ReplayRequest? {
         val branch = branches[branchId] ?: return null
         if (tick !in branch.start.tick..branch.head.tick) return null
-        val pending = if (branchId == this.branchId && state.tick == branch.head.tick) engine.pendingCommands()
-        else branch.pending
-        val start = if (tick == branch.head.tick) branch.head
-        else branch.snapshots.lastOrNull { it.tick <= tick } ?: branch.start
+        val pending = if (branchId == this.branchId && state.tick == branch.head.tick) {
+            engine.pendingCommands()
+        } else {
+            branch.pending
+        }
+        val start = if (tick == branch.head.tick) {
+            branch.head
+        } else {
+            branch.snapshots.lastOrNull { it.tick <= tick } ?: branch.start
+        }
         val firstCommand = branch.commands.firstAfter(start.tick)
-        return ReplayRequest(terrain, branchId, tick, start, branch.commands.subList(firstCommand, branch.commands.size).toList() + pending)
+        return ReplayRequest(
+            terrain,
+            branchId,
+            tick,
+            start,
+            branch.commands.subList(firstCommand, branch.commands.size).toList() + pending,
+        )
     }
 
     /**
@@ -366,7 +413,7 @@ class Timeline private constructor(
         branch.pending = lived.pending
         for (snapshot in lived.snapshots) {
             branch.snapshots.addLast(snapshot)
-            if (branch.snapshots.size > RetainedSnapshots) branch.snapshots.removeFirst()
+            if (branch.snapshots.size > RETAINED_SNAPSHOTS) branch.snapshots.removeFirst()
         }
         if (lived.branchId == branchId) {
             engine = EcologyEngine(terrain, branch.head, branch.pending, recordHistory = false)
@@ -384,7 +431,7 @@ class Timeline private constructor(
 
     fun fork(name: String): Boolean {
         val trimmed = name.trim()
-        if (!canFork || trimmed.length !in 1..MaxBranchNameLength) return false
+        if (!canFork || trimmed.length !in 1..MAX_BRANCH_NAME_LENGTH) return false
         parkPending()
         val id = branches.size + 1
         val start = state
@@ -416,22 +463,32 @@ class Timeline private constructor(
         var interventions = commands.count { it !is SetDestination }
         var pending = checkpoint.pending
 
-        fun checkpoint() = BranchCheckpoint(id, name, parentId, start, head, snapshots.toList(), commands.toList(), pending)
+        fun checkpoint() =
+            BranchCheckpoint(id, name, parentId, start, head, snapshots.toList(), commands.toList(), pending)
     }
 
     companion object {
         fun start(
             terrain: TerrainMap,
-            rulesVersion: Int = if (terrain.watershed == null) EnvironmentalRulesVersion else VillageRulesVersion,
+            rulesVersion: Int = if (terrain.watershed == null) ENVIRONMENTAL_RULES_VERSION else VILLAGE_RULES_VERSION,
             chapter: Chapter? = null,
             start: WorldStart = WorldStart.Empty,
         ): Timeline {
-            val engine = EcologyEngine(terrain, rulesVersion = rulesVersion, recordHistory = false, newChapter = chapter, newStart = start)
+            val engine =
+                EcologyEngine(
+                    terrain,
+                    rulesVersion = rulesVersion,
+                    recordHistory = false,
+                    newChapter = chapter,
+                    newStart = start,
+                )
             return Timeline(terrain, root(engine.state, emptyList()), engine)
         }
 
         fun root(start: EcologyState, pending: List<WorldCommand>) = TimelineCheckpoint(
-            1, start.tick, listOf(BranchCheckpoint(1, RootBranchName, null, start, start, emptyList(), emptyList(), pending)),
+            1,
+            start.tick,
+            listOf(BranchCheckpoint(1, ROOT_BRANCH_NAME, null, start, start, emptyList(), emptyList(), pending)),
         )
 
         suspend fun restore(terrain: TerrainMap, checkpoint: TimelineCheckpoint): Timeline {
@@ -485,9 +542,16 @@ data class LiveOnRequest(
             context.ensureActive()
             val next = engine.advance()
             applied += engine.appliedCommands
-            if (next.tick % SnapshotInterval == 0L) snapshots += next
+            if (next.tick % SNAPSHOT_INTERVAL == 0L) snapshots += next
         }
-        return LivedOn(branchId, head.tick, engine.state, applied, snapshots.takeLast(RetainedSnapshots), engine.pendingCommands())
+        return LivedOn(
+            branchId,
+            head.tick,
+            engine.state,
+            applied,
+            snapshots.takeLast(RETAINED_SNAPSHOTS),
+            engine.pendingCommands(),
+        )
     }
 }
 

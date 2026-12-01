@@ -7,7 +7,6 @@ import id.branchworld.game.platform.sound.MusicTrack
 import id.branchworld.game.platform.sound.WorldAmbience
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.platform.sound.WorldSoundPlayer
-import kotlin.js.Promise
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CompletableDeferred
@@ -17,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import org.w3c.dom.events.Event
+import kotlin.js.Promise
 
 /**
  * WebAudio playback mirroring the desktop mix: one-shot cues and looping ambience layers that glide to
@@ -47,6 +47,7 @@ internal class WebWorldSounds : WorldSoundPlayer {
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     override fun play(sound: WorldSound) {
         if (context == null) return
         scope.launch {
@@ -69,7 +70,7 @@ internal class WebWorldSounds : WorldSoundPlayer {
                 val volume = mix.volume(layer) * duck
                 val loop = loops[layer] ?: if (volume > 0f && layer !in unavailable) start(layer) else null
                 // The same glide as the desktop mixer, which moves 17% of the way every 42 ms.
-                loop?.gain?.gain?.setTargetAtTime(volume, context.currentTime, GlideSeconds)
+                loop?.gain?.gain?.setTargetAtTime(volume, context.currentTime, GLIDE_SECONDS)
             }
         }
     }
@@ -78,13 +79,20 @@ internal class WebWorldSounds : WorldSoundPlayer {
         if (context == null || duck == level) return
         duck = level
         devLog("BranchWorldSound Ambience level $level")
-        for ((layer, loop) in loops) loop.gain.gain.setTargetAtTime(mix.volume(layer) * duck, context.currentTime, GlideSeconds)
+        for ((layer, loop) in loops) {
+            loop.gain.gain.setTargetAtTime(
+                mix.volume(layer) * duck,
+                context.currentTime,
+                GLIDE_SECONDS,
+            )
+        }
     }
 
     /**
      * Music streams through a media element routed into WebAudio, so a piece is never decoded whole into memory and
      * its gain fades in every browser, Safari included.
      */
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     override fun playMusic(track: MusicTrack?, ended: () -> Unit) {
         if (context == null) return
         piece?.let(::leave)
@@ -126,25 +134,30 @@ internal class WebWorldSounds : WorldSoundPlayer {
     private fun start(next: Piece) {
         val now = context.currentTime
         next.gain.gain.setValueAtTime(0, now)
-        next.gain.gain.linearRampToValueAtTime(MusicGlide.Volume, now + MusicGlide.FadeInMillis / 1000.0)
+        next.gain.gain.linearRampToValueAtTime(MusicGlide.VOLUME, now + MusicGlide.FADE_IN_MILLIS / 1000.0)
         val playing = next.element.play()
-        (playing as? Promise<dynamic>)?.then({ _: dynamic -> devLog("BranchWorldSound Music ${next.track.name} started") },
-            { _: dynamic -> waitingForPlayer = next }) // Autoplay waits for the first tap or key press.
+        (playing as? Promise<dynamic>)?.then(
+            { _: dynamic ->
+                devLog("BranchWorldSound Music ${next.track.name} started")
+            },
+            { _: dynamic -> waitingForPlayer = next },
+        ) // Autoplay waits for the first tap or key press.
     }
 
     private fun leave(gone: Piece) {
         val now = context.currentTime
         gone.gain.gain.cancelScheduledValues(now)
         gone.gain.gain.setValueAtTime(gone.gain.gain.value, now)
-        gone.gain.gain.linearRampToValueAtTime(0, now + MusicGlide.FadeOutMillis / 1000.0)
+        gone.gain.gain.linearRampToValueAtTime(0, now + MusicGlide.FADE_OUT_MILLIS / 1000.0)
         gone.element.onended = null
         window.setTimeout({
             gone.element.pause()
             gone.gain.disconnect()
             devLog("BranchWorldSound Music ${gone.track.name} faded")
-        }, MusicGlide.FadeOutMillis.toInt())
+        }, MusicGlide.FADE_OUT_MILLIS.toInt())
     }
 
+    @Suppress("TooGenericExceptionCaught") // Audio is optional: a platform audio failure is logged.
     private suspend fun start(layer: AmbienceLayer): Loop? = try {
         val gain = context.createGain()
         gain.gain.value = 0
@@ -172,8 +185,11 @@ internal class WebWorldSounds : WorldSoundPlayer {
 
     private fun decode(bytes: dynamic): Deferred<dynamic> {
         val done = CompletableDeferred<dynamic>()
-        val promise = context.decodeAudioData(bytes, { decoded: dynamic -> done.complete(decoded) },
-            { error: dynamic -> done.completeExceptionally(IllegalStateException("Could not decode audio: $error")) })
+        val promise = context.decodeAudioData(
+            bytes,
+            { decoded: dynamic -> done.complete(decoded) },
+            { error: dynamic -> done.completeExceptionally(IllegalStateException("Could not decode audio: $error")) },
+        )
         // Current browsers also return a promise; failures already reach the error callback.
         (promise as? Promise<dynamic>)?.catch { }
         return done
@@ -184,7 +200,7 @@ internal class WebWorldSounds : WorldSoundPlayer {
     private class Piece(val track: MusicTrack, val element: dynamic, val gain: dynamic, val ended: () -> Unit)
 
     private companion object {
-        const val GlideSeconds = 0.23
+        const val GLIDE_SECONDS = 0.23
 
         fun createAudioContext(): dynamic {
             val type = window.asDynamic().AudioContext ?: window.asDynamic().webkitAudioContext ?: return null

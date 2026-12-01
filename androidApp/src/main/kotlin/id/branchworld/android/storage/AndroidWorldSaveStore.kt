@@ -13,7 +13,8 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /** World saves in the app's private files directory. */
-internal class AndroidWorldSaveStore(directory: File) : WorldSaveStore by KeyedWorldSaveStore(AndroidFileStorage(directory))
+internal class AndroidWorldSaveStore(directory: File) :
+    WorldSaveStore by KeyedWorldSaveStore(AndroidFileStorage(directory))
 
 /**
  * Whole files under [directory], written through [AtomicFile] with an fsync, and read back before a write reports
@@ -30,16 +31,21 @@ internal class AndroidFileStorage(private val directory: File) : BlobStorage {
             file.baseFile.parentFile?.mkdirs()
             if (!replace && file.existsOnDisk()) return@withContext false
             val stream = file.startWrite()
+            var written = false
             try {
                 stream.write(bytes)
                 stream.fd.sync()
                 file.finishWrite(stream)
-            } catch (error: Exception) {
-                file.failWrite(stream)
-                throw error
+                written = true
+            } finally {
+                if (!written) file.failWrite(stream)
             }
             // AtomicFile logs rename failures. Verify the resulting commit before reporting success.
-            check(file.openRead().use { it.channel.size() == bytes.size.toLong() && it.readBytes().contentEquals(bytes) })
+            check(
+                file.openRead().use {
+                    it.channel.size() == bytes.size.toLong() && it.readBytes().contentEquals(bytes)
+                },
+            )
             true
         }
     }

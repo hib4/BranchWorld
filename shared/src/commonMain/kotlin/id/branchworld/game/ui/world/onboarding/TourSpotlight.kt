@@ -40,35 +40,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Where the interface drew each piece the tour may point at, in root coordinates, as the pieces report themselves.
- * Nothing is placed by hand-written coordinates: a piece that is not on screen simply has no entry.
- */
-@Stable
-internal class TourAnchors {
-    private val bounds = mutableStateMapOf<TourTarget, Rect>()
-
-    operator fun get(target: TourTarget): Rect? = bounds[target]
-
-    fun report(target: TourTarget, rect: Rect) {
-        if (bounds[target] != rect) bounds[target] = rect
-    }
-
-    fun forget(target: TourTarget) {
-        bounds.remove(target)
-    }
-}
-
-internal val LocalTourAnchors = staticCompositionLocalOf<TourAnchors?> { null }
-
-/** Reports where this piece is drawn, so the tour can light it; forgets it when the piece leaves the screen. */
-@Composable
-internal fun Modifier.tourAnchor(target: TourTarget): Modifier {
-    val anchors = LocalTourAnchors.current ?: return this
-    DisposableEffect(anchors, target) { onDispose { anchors.forget(target) } }
-    return onGloballyPositioned { anchors.report(target, it.boundsInRoot()) }
-}
-
 /** A slow breath from 0 to 1 and back, or a still middle when the player asked for less motion. */
 @Composable
 internal fun tourBreath(periodMillis: Int = 1400): State<Float> {
@@ -76,10 +47,14 @@ internal fun tourBreath(periodMillis: Int = 1400): State<Float> {
     val still = remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
     if (reduced) return still
     val transition = rememberInfiniteTransition()
-    return transition.animateFloat(0f, 1f, infiniteRepeatable(tween(periodMillis, easing = LinearEasing), RepeatMode.Reverse))
+    return transition.animateFloat(
+        0f,
+        1f,
+        infiniteRepeatable(tween(periodMillis, easing = LinearEasing), RepeatMode.Reverse),
+    )
 }
 
-private val Dim = Wood.Walnut.copy(alpha = 0.42f)
+private val DIM = Wood.WALNUT.copy(alpha = 0.42f)
 
 /**
  * Lights [target]: a warm walnut dim over everything else (only when [dim]), with the piece cut clear, and a breathing
@@ -91,19 +66,37 @@ internal fun TourSpotlight(target: Rect?, dim: Boolean, modifier: Modifier = Mod
     val breath = tourBreath()
     Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val radius = 16.dp.toPx()
-        if (dim) drawRect(Dim)
+        if (dim) drawRect(DIM)
         if (target == null) return@Canvas
         // A round peg gets a round light; blocks and boards get a rounded rectangle.
         val round = target.width <= 64.dp.toPx() && kotlin.math.abs(target.width - target.height) < 8.dp.toPx()
         val clear = target.inflate(if (round) 2.dp.toPx() else 6.dp.toPx())
         val corner = if (round) clear.minDimension / 2 else radius
-        if (dim) drawRoundRect(Color.Transparent, clear.topLeft, clear.size, CornerRadius(corner), blendMode = BlendMode.Clear)
+        if (dim) {
+            drawRoundRect(
+                Color.Transparent,
+                clear.topLeft,
+                clear.size,
+                CornerRadius(corner),
+                blendMode = BlendMode.Clear,
+            )
+        }
         val grow = (4 + 6 * breath.value).dp.toPx()
         val ring = clear.inflate(grow)
-        drawRoundRect(Wood.BeechLight.copy(alpha = 0.55f * (1f - breath.value * 0.5f)), ring.topLeft, ring.size,
-            CornerRadius(corner + grow), style = Stroke(6.dp.toPx()))
-        drawRoundRect(Wood.Leaf.copy(alpha = 0.95f - breath.value * 0.45f), ring.topLeft, ring.size,
-            CornerRadius(corner + grow), style = Stroke(3.dp.toPx()))
+        drawRoundRect(
+            Wood.BEECH_LIGHT.copy(alpha = 0.55f * (1f - breath.value * 0.5f)),
+            ring.topLeft,
+            ring.size,
+            CornerRadius(corner + grow),
+            style = Stroke(6.dp.toPx()),
+        )
+        drawRoundRect(
+            Wood.LEAF.copy(alpha = 0.95f - breath.value * 0.45f),
+            ring.topLeft,
+            ring.size,
+            CornerRadius(corner + grow),
+            style = Stroke(3.dp.toPx()),
+        )
     }
 }
 
@@ -115,8 +108,13 @@ internal fun Modifier.tourGlow(on: Boolean): Modifier {
     return drawBehind {
         val grow = (3 + 5 * breath.value).dp.toPx()
         val rect = Rect(Offset.Zero, size).inflate(grow)
-        drawRoundRect(Wood.Leaf.copy(alpha = 0.9f - breath.value * 0.45f), rect.topLeft, rect.size,
-            CornerRadius(18.dp.toPx() + grow), style = Stroke(3.dp.toPx()))
+        drawRoundRect(
+            Wood.LEAF.copy(alpha = 0.9f - breath.value * 0.45f),
+            rect.topLeft,
+            rect.size,
+            CornerRadius(18.dp.toPx() + grow),
+            style = Stroke(3.dp.toPx()),
+        )
     }
 }
 
@@ -134,13 +132,13 @@ internal fun GestureGlyph(gesture: Gesture, input: CameraInput, modifier: Modifi
 }
 
 private fun DrawScope.fingertip(center: Offset) {
-    drawCircle(Wood.Shadow, radius = 9.dp.toPx(), center = center + Offset(0f, 2.dp.toPx()))
-    drawCircle(Wood.BeechLight, radius = 9.dp.toPx(), center = center)
-    drawCircle(Wood.Leaf, radius = 6.dp.toPx(), center = center)
+    drawCircle(Wood.SHADOW, radius = 9.dp.toPx(), center = center + Offset(0f, 2.dp.toPx()))
+    drawCircle(Wood.BEECH_LIGHT, radius = 9.dp.toPx(), center = center)
+    drawCircle(Wood.LEAF, radius = 6.dp.toPx(), center = center)
 }
 
 private fun DrawScope.trail(from: Offset, to: Offset) {
-    drawLine(Wood.WalnutSoft.copy(alpha = 0.45f), from, to, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+    drawLine(Wood.WALNUT_SOFT.copy(alpha = 0.45f), from, to, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
 }
 
 private fun DrawScope.touchGlyph(gesture: Gesture, t: Float) {
@@ -157,10 +155,11 @@ private fun DrawScope.touchGlyph(gesture: Gesture, t: Float) {
                 val p = Offset(c.x + cos(a) * reach * 1.3f, c.y + sin(a) * reach * 0.7f + reach * 0.5f)
                 if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
             }
-            drawPath(path, Wood.WalnutSoft.copy(alpha = 0.4f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(path, Wood.WALNUT_SOFT.copy(alpha = 0.4f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
             val a = (start + sweep * t) * PI.toFloat() / 180f
             fingertip(Offset(c.x + cos(a) * reach * 1.3f, c.y + sin(a) * reach * 0.7f + reach * 0.5f))
         }
+
         Gesture.Zoom -> {
             // Two fingers pinching apart along a diagonal.
             val spread = reach * (0.35f + 0.65f * t)
@@ -169,6 +168,7 @@ private fun DrawScope.touchGlyph(gesture: Gesture, t: Float) {
             fingertip(c - d)
             fingertip(c + d)
         }
+
         Gesture.Slide -> {
             // Two fingers moving together.
             val shift = (t - 0.5f) * reach * 1.6f
@@ -191,20 +191,29 @@ private fun DrawScope.mouseGlyph(gesture: Gesture, t: Float) {
     val body = Size(w, h)
     val corner = CornerRadius(w * 0.48f)
     val stroke = 2.5.dp.toPx()
-    drawRoundRect(Wood.Shadow, topLeft + Offset(0f, 2.dp.toPx()), body, corner)
-    drawRoundRect(Wood.BeechLight, topLeft, body, corner)
+    drawRoundRect(Wood.SHADOW, topLeft + Offset(0f, 2.dp.toPx()), body, corner)
+    drawRoundRect(Wood.BEECH_LIGHT, topLeft, body, corner)
     // Light the button or wheel this gesture uses.
     val half = Size(w / 2, h * 0.42f)
     when (gesture) {
-        Gesture.Turn -> drawRoundRect(Wood.Leaf, topLeft, half, CornerRadius(w * 0.48f, w * 0.48f))
-        Gesture.Slide -> drawRoundRect(Wood.Leaf, topLeft + Offset(w / 2, 0f), half, CornerRadius(w * 0.48f, w * 0.48f))
+        Gesture.Turn -> drawRoundRect(Wood.LEAF, topLeft, half, CornerRadius(w * 0.48f, w * 0.48f))
+        Gesture.Slide -> drawRoundRect(Wood.LEAF, topLeft + Offset(w / 2, 0f), half, CornerRadius(w * 0.48f, w * 0.48f))
         Gesture.Zoom -> Unit
     }
-    drawRoundRect(Wood.Walnut, topLeft, body, corner, style = Stroke(stroke))
-    drawLine(Wood.Walnut, topLeft + Offset(0f, h * 0.42f), topLeft + Offset(w, h * 0.42f), stroke)
-    drawLine(Wood.Walnut, topLeft + Offset(w / 2, 0f), topLeft + Offset(w / 2, h * 0.42f), stroke)
+    drawRoundRect(Wood.WALNUT, topLeft, body, corner, style = Stroke(stroke))
+    drawLine(Wood.WALNUT, topLeft + Offset(0f, h * 0.42f), topLeft + Offset(w, h * 0.42f), stroke)
+    drawLine(Wood.WALNUT, topLeft + Offset(w / 2, 0f), topLeft + Offset(w / 2, h * 0.42f), stroke)
     val wheel = Rect(Offset(topLeft.x + w / 2 - w * 0.09f, topLeft.y + h * 0.1f), Size(w * 0.18f, h * 0.22f))
-    drawRoundRect(if (gesture == Gesture.Zoom) Wood.Leaf else Wood.Walnut, wheel.topLeft, wheel.size, CornerRadius(w * 0.09f))
+    drawRoundRect(
+        if (gesture == Gesture.Zoom) {
+            Wood.LEAF
+        } else {
+            Wood.WALNUT
+        },
+        wheel.topLeft,
+        wheel.size,
+        CornerRadius(w * 0.09f),
+    )
     if (gesture == Gesture.Zoom) {
         // Chevrons above and below the wheel, nudging up and down.
         val bob = (t - 0.5f) * 6.dp.toPx()
@@ -212,8 +221,8 @@ private fun DrawScope.mouseGlyph(gesture: Gesture, t: Float) {
         for (direction in listOf(-1f, 1f)) {
             val y = center.y + direction * (h * 0.28f) + bob * direction
             val tip = Offset(x, y + direction * 5.dp.toPx())
-            drawLine(Wood.Walnut, Offset(x - 6.dp.toPx(), y), tip, stroke, cap = StrokeCap.Round)
-            drawLine(Wood.Walnut, Offset(x + 6.dp.toPx(), y), tip, stroke, cap = StrokeCap.Round)
+            drawLine(Wood.WALNUT, Offset(x - 6.dp.toPx(), y), tip, stroke, cap = StrokeCap.Round)
+            drawLine(Wood.WALNUT, Offset(x + 6.dp.toPx(), y), tip, stroke, cap = StrokeCap.Round)
         }
     }
 }
