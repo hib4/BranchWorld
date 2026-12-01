@@ -75,6 +75,31 @@ internal fun forageTuft(kind: ForageKind, wildlife: Boolean): SurfaceMesh = Shap
     cylinder(0.024f, 0.008f, second, Point3(0.039f, second / 2, -0.021f), 4)
 }.build()
 
+/** One tuft of a wild forage patch: its offset from the cell's centre and its height as a fraction of a full tuft. */
+internal class Tuft(val dx: Float, val dz: Float, val height: Float)
+
+/**
+ * The tufts a wild meadow or berry patch shows for its biomass tier (0–4): one for a thin patch, two at three quarters,
+ * three when full, each as tall as the tier. Grazing visibly thins the ground and regrowth fills it again. The spread
+ * turns by the patch id so neighbouring cells do not line up.
+ */
+internal fun wildTufts(tier: Int, id: Int): List<Tuft> {
+    if (tier <= 0) return emptyList()
+    val count = when (tier) {
+        1, 2 -> 1
+        3 -> 2
+        else -> 3
+    }
+    val height = tier / 4f
+    val turn = id * 2.3999631f
+    return List(count) { index ->
+        if (index == 0) Tuft(0f, 0f, height) else {
+            val angle = turn + index * 2.0943952f
+            Tuft(cos(angle) * CellSize * 0.3f, sin(angle) * CellSize * 0.3f, height * 0.8f)
+        }
+    }
+}
+
 /** Ground grazed to the roots (rules v14): a ragged patch of bare, trodden earth lying on the grass. */
 internal fun wornGround(): SurfaceMesh {
     val out = MeshArrays(0)

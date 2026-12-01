@@ -1,5 +1,6 @@
 package id.branchworld.game.data
 
+import id.branchworld.game.domain.journal.JournalEntry
 import id.branchworld.game.domain.onboarding.TourProgress
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -19,11 +20,15 @@ internal data class GameSettings(
     val interfaceSounds: Boolean = true,
     val music: Boolean = true,
     val reducedMotion: Boolean = false,
+    /** Small signs over animals doing something worth noticing. */
+    val behaviourSigns: Boolean = true,
     /** Text scale in percent: 100, 115 or 130. */
     val textScale: Int = 100,
     val tickTools: Boolean = false,
     /** Developer mode: the crafted stories and earlier sandbox, hidden from players since living worlds. */
     val earlierStories: Boolean = false,
+    /** Shows the developer options in Settings; turned on by tapping the settings footnote seven times. */
+    val developer: Boolean = false,
 )
 
 /** A history the player chose to close a chapter with. Outcome numbers come from that branch's real head state. */
@@ -78,6 +83,8 @@ internal data class PlayerProfile(
     val nextWorld: Int = 1,
     /** How far the player has come through the first-world tour. Absent from profiles written before it existed. */
     val onboarding: TourProgress = TourProgress(),
+    /** What the player's worlds have shown them for the first time. Absent from profiles written before it existed. */
+    val journal: List<JournalEntry> = emptyList(),
 ) {
     val lastPlayed: AtlasEntry? get() = atlas.maxByOrNull { it.order }
 

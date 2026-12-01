@@ -1,6 +1,7 @@
 package id.branchworld.renderer.stage
 
-import id.branchworld.renderer.geometry.wornGround
+import id.branchworld.game.platform.DevLog
+import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.renderer.WorldStage
 import id.branchworld.renderer.assets.CreatureClips
 import id.branchworld.renderer.assets.DioramaAsset
@@ -10,32 +11,40 @@ import id.branchworld.renderer.camera.ViewFovYDegrees
 import id.branchworld.renderer.camera.ViewportStatus
 import id.branchworld.renderer.camera.eye
 import id.branchworld.renderer.geometry.Mat4
+import id.branchworld.renderer.geometry.MaxSigns
 import id.branchworld.renderer.geometry.PineBark
 import id.branchworld.renderer.geometry.PineVariants
+import id.branchworld.renderer.geometry.PlacedSign
+import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.Rgba
+import id.branchworld.renderer.geometry.SignKind
 import id.branchworld.renderer.geometry.SurfaceMesh
-import id.branchworld.renderer.geometry.canopyShade
-import id.branchworld.renderer.geometry.inlandWaterSurface
-import id.branchworld.renderer.geometry.meadowBlades
-import id.branchworld.renderer.geometry.meadowFlowers
-import id.branchworld.renderer.geometry.reedBanks
-import id.branchworld.renderer.geometry.weatheredStones
 import id.branchworld.renderer.geometry.YoungPine
+import id.branchworld.renderer.geometry.archipelago
+import id.branchworld.renderer.geometry.canopyShade
 import id.branchworld.renderer.geometry.cellPosition
 import id.branchworld.renderer.geometry.forageTuft
 import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.geometry.inlandWaterSurface
 import id.branchworld.renderer.geometry.instanced
+import id.branchworld.renderer.geometry.meadowBlades
+import id.branchworld.renderer.geometry.meadowFlowers
 import id.branchworld.renderer.geometry.pinePlacements
 import id.branchworld.renderer.geometry.pitchQuaternion
+import id.branchworld.renderer.geometry.placeSigns
 import id.branchworld.renderer.geometry.placementPeg
 import id.branchworld.renderer.geometry.quaternionProduct
+import id.branchworld.renderer.geometry.reedBanks
 import id.branchworld.renderer.geometry.sapling
-import id.branchworld.renderer.geometry.archipelago
 import id.branchworld.renderer.geometry.seaSurface
 import id.branchworld.renderer.geometry.selectionRing
 import id.branchworld.renderer.geometry.terrainChunks
+import id.branchworld.renderer.geometry.thoughtSign
 import id.branchworld.renderer.geometry.underFoliage
 import id.branchworld.renderer.geometry.warrensAndDens
+import id.branchworld.renderer.geometry.weatheredStones
+import id.branchworld.renderer.geometry.wildTufts
+import id.branchworld.renderer.geometry.wornGround
 import id.branchworld.renderer.geometry.yawQuaternion
 import id.branchworld.renderer.lighting.CoastalLight
 import id.branchworld.renderer.lighting.coastalLight
@@ -81,7 +90,7 @@ internal class StageSession(private val stage: WorldStage, private val controlle
             if (timedSince == 0L) timedSince = nanos
             timedFrames++
             if (nanos - timedSince >= 10_000_000_000L) {
-                println("BranchWorldRenderer ios fps=${(timedFrames * 1e9 / (nanos - timedSince) * 10).toInt() / 10.0} creatures=${controller.renderWorld?.poses?.value?.creatures?.size}")
+                DevLog.info { "BranchWorldRenderer ios fps=${(timedFrames * 1e9 / (nanos - timedSince) * 10).toInt() / 10.0} creatures=${controller.renderWorld?.poses?.value?.creatures?.size}" }
                 timedFrames = 0
                 timedSince = nanos
             }
@@ -97,8 +106,8 @@ internal class StageSession(private val stage: WorldStage, private val controlle
             scene = try {
                 IslandStage(stage, ids, world).also { controller.status.value = ViewportStatus.Loading }
             } catch (error: Throwable) {
-                println("BranchWorldRenderer iosAssetsFailed: ${error.stackTraceToString()}")
-                controller.status.value = ViewportStatus.Failed("Island assets could not load. Go home and reopen the island to retry.")
+                DevLog.warn("BranchWorldRenderer iosAssetsFailed", error)
+                controller.status.value = ViewportStatus.Failed(ViewportMessage.AssetsFailed)
                 null
             }
         }
@@ -120,7 +129,7 @@ internal class StageSession(private val stage: WorldStage, private val controlle
         val eye = pose.eye()
         stage.setCamera(eye.x, eye.y, eye.z, pose.targetX, pose.targetY, pose.targetZ, ViewFovYDegrees)
         island.light(snapshot, request)
-        island.show(snapshot, request, pose.distance, dt, seconds, nanos, batch)
+        island.show(snapshot, request, pose.distance, Point3(eye.x, eye.y, eye.z), dt, seconds, nanos, batch)
         if (!batch.isEmpty) stage.setTransforms(batch.drain())
         if (controller.status.value == ViewportStatus.Loading) controller.status.value = ViewportStatus.Ready
     }
@@ -142,6 +151,7 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
     private val pines = StagePines(stage, ids, terrain)
     private val forage = StageForage(stage, ids, terrain, world.poses.value.wildlife != null)
     private val markers = StageMarkers(stage, ids, terrain)
+    private val signs = StageSigns(stage, ids)
     private val atmosphere = StageAtmosphere(stage, ids, terrain)
     private val fire = StageFire(stage, ids, terrain)
     private var light: CoastalLight? = null
@@ -191,13 +201,15 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
         stage.setLighting(lightingTexels(next, request.reducedMotion, level).data(), Backdrop.r, Backdrop.g, Backdrop.b)
     }
 
-    fun show(snapshot: WorldRenderProjection, request: WorldCamera, cameraDistance: Float, dt: Float, seconds: Float, nanos: Long, batch: TransformBatch) {
+    fun show(snapshot: WorldRenderProjection, request: WorldCamera, cameraDistance: Float, eye: Point3, dt: Float, seconds: Float, nanos: Long,
+        batch: TransformBatch) {
         // The fine blades are subpixel at survey height.
         batch.put(fineGrass, 0f, 0f, 0f, TransformBatch.Identity, 1f, 1f, 1f, visible = cameraDistance < 12.4f)
         pines.show(snapshot)
         forage.show(snapshot)
         creatures.show(snapshot, request.reducedMotion, dt, nanos, batch)
         markers.show(request, request.selected?.let { creatures.shownAt(it) }, snapshot, seconds, batch)
+        signs.show(if (!request.signs) emptyList() else placeSigns(snapshot.creatures, creatures::shownAt, eye, seconds, request.reducedMotion), batch)
         atmosphere.show(snapshot, light, seconds, request.reducedMotion, batch)
         fire.show(snapshot.fire, seconds, request.reducedMotion, targeting = request.targetSites.isNotEmpty(), batch)
     }
@@ -279,15 +291,21 @@ private class StageForage(private val stage: WorldStage, private val ids: StageI
 
     private fun update(key: String, shape: id.branchworld.renderer.geometry.SurfaceMesh, visible: List<ForagePose>, snapshot: WorldRenderProjection,
         flat: Boolean = false) {
-        val placements = visible.map { patch ->
+        val placements = visible.flatMap { patch ->
             val p = cellPosition(patch.ground.x, patch.ground.z, patch.ground.elevationTwice)
+            // A wild patch shows as many tufts as its biomass allows (see wildTufts), as the Kool renderer does.
+            if (!flat && !patch.planted) return@flatMap wildTufts(patch.biomassTier, patch.id).map { tuft ->
+                val x = p.x + tuft.dx
+                val z = p.z + tuft.dz
+                Mat4.trs(x, terrain.heightAt(x, z), z, 0f, 0f, 0f, 1f, 1f, tuft.height, 1f)
+            }
             val height = when {
                 flat -> 1f
                 !patch.planted -> patch.biomassTier / 4f
                 snapshot.shaping != null -> 0.22f + patch.biomassTier * 0.25f
                 else -> 0.6f + patch.biomassTier * 0.13f
             }
-            Mat4.trs(p.x, terrain.heightAt(p.x, p.z), p.z, 0f, 0f, 0f, 1f, 1f, height, 1f)
+            listOf(Mat4.trs(p.x, terrain.heightAt(p.x, p.z), p.z, 0f, 0f, 0f, 1f, 1f, height, 1f))
         }
         stage.define(checkNotNull(meshes[key]), instanced(shape, placements))
     }
@@ -340,6 +358,26 @@ private class StageMarkers(private val stage: WorldStage, private val ids: Stage
     }
 }
 
+/** Small signs over animals doing something worth noticing (see `placeSigns`): a pool of entities for each kind. */
+private class StageSigns(private val stage: WorldStage, private val ids: StageIds) {
+    private val material = ids.take().also { stage.defineMaterial(it, StageShading.Plain, -1, 1f, 1f, 1f, 1f, 0) }
+    private val pools = SignKind.entries.associateWith { kind ->
+        val mesh = ids.take().also { stage.define(it, thoughtSign(kind)) }
+        List(MaxSigns) { ids.take().also { entity -> stage.addEntity(entity, -1, mesh, material) } }
+    }
+
+    fun show(signs: List<PlacedSign>, batch: TransformBatch) {
+        for ((kind, pool) in pools) {
+            val mine = signs.filter { it.kind == kind }
+            for ((index, entity) in pool.withIndex()) {
+                val sign = mine.getOrNull(index)
+                if (sign == null) batch.hide(entity)
+                else batch.put(entity, sign.x, sign.y, sign.z, yawQuaternion(sign.yaw * 57.29578f), sign.scale, sign.scale, sign.scale, visible = true)
+            }
+        }
+    }
+}
+
 /** The animals: one entity tree per creature from the species' glTF model, posed by the shared motion and clips. */
 private class StageCreatures(
     private val stage: WorldStage,
@@ -350,7 +388,7 @@ private class StageCreatures(
 ) {
     private val models = mapOf(
         Species.Rabbit to (DioramaAsset.Bunny to Coat.Rabbit),
-        Species.Deer to (DioramaAsset.Deer to Coat.None),
+        Species.Deer to (DioramaAsset.Deer to Coat.Deer),
         Species.Fox to (DioramaAsset.Fox to Coat.Fox),
         Species.Wolf to (DioramaAsset.Wolf to Coat.Wolf),
     ).mapValues { (_, source) ->

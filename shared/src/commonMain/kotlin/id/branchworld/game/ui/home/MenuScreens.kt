@@ -1,5 +1,6 @@
 package id.branchworld.game.ui.home
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,10 +20,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import branchworld.shared.generated.resources.*
@@ -47,6 +53,7 @@ import id.branchworld.game.ui.theme.LocalSpacing
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.theme.chapterPaint
 import id.branchworld.game.ui.world.dayOf
+import id.branchworld.game.ui.world.historyTitle
 import id.branchworld.game.ui.world.sessionKind
 import id.branchworld.game.ui.world.sessionTitle
 import org.jetbrains.compose.resources.stringResource
@@ -89,12 +96,12 @@ internal fun AtlasRow(entry: AtlasEntry, profile: PlayerProfile, onOpen: () -> U
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(sessionTitle(key), style = MaterialTheme.typography.titleLarge)
                 if (key.isShared) Peg(stringResource(sessionKind(key)), paint = Wood.Woad)
-                Text(stringResource(Res.string.atlas_day, dayOf(entry.tick), entry.branches, entry.branchName),
+                Text(stringResource(Res.string.atlas_day, dayOf(entry.tick), entry.branches, historyTitle(entry.branchName)),
                     style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
             }
         }
         record?.let {
-            Text(stringResource(Res.string.atlas_chapter_closed, it.branchName, it.people, it.deer),
+            Text(stringResource(Res.string.atlas_chapter_closed, historyTitle(it.branchName), it.people, it.deer),
                 style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
             it.burned?.let { count ->
                 Text(stringResource(Res.string.atlas_ember_burned, count),
@@ -130,6 +137,8 @@ internal fun SettingsSheet(
             Text(stringResource(Res.string.settings_display), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
             WoodSwitchRow(stringResource(Res.string.reduced_camera_motion), stringResource(Res.string.settings_motion_detail),
                 settings.reducedMotion) { onChange(settings.copy(reducedMotion = it)) }
+            WoodSwitchRow(stringResource(Res.string.settings_signs), stringResource(Res.string.settings_signs_detail),
+                settings.behaviourSigns) { onChange(settings.copy(behaviourSigns = it)) }
             Text(stringResource(Res.string.settings_text), style = MaterialTheme.typography.titleMedium)
             val sizes = listOf(100 to Res.string.text_standard, 115 to Res.string.text_large, 130 to Res.string.text_largest)
             BlockChoice(sizes.map { (scale, label) -> stringResource(label) to (settings.textScale == scale) }) {
@@ -146,13 +155,40 @@ internal fun SettingsSheet(
                 if (tourQueued) Text(stringResource(Res.string.tour_replay_queued), style = MaterialTheme.typography.bodySmall,
                     color = Wood.WalnutSoft)
             }
-            Text(stringResource(Res.string.settings_developer), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
-            WoodSwitchRow(stringResource(Res.string.shape_tick_tools), null, settings.tickTools) { onChange(settings.copy(tickTools = it)) }
-            WoodSwitchRow(stringResource(Res.string.settings_earlier_stories), stringResource(Res.string.settings_earlier_stories_detail),
-                settings.earlierStories) { onChange(settings.copy(earlierStories = it)) }
+            // Developer options stay out of players' way: shown once unlocked, or while one of them is still on.
+            if (settings.developer || settings.tickTools || settings.earlierStories) {
+                Text(stringResource(Res.string.settings_developer), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+                WoodSwitchRow(stringResource(Res.string.shape_tick_tools), null, settings.tickTools) { onChange(settings.copy(tickTools = it)) }
+                WoodSwitchRow(stringResource(Res.string.settings_earlier_stories), stringResource(Res.string.settings_earlier_stories_detail),
+                    settings.earlierStories) { onChange(settings.copy(earlierStories = it)) }
+            }
             Text(stringResource(Res.string.settings_credits), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(Res.string.credits_music), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
-            Text(stringResource(Res.string.settings_saved), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+            DeveloperUnlock(settings, onChange)
         }
     }
 }
+
+/** The settings footnote. Seven taps in a row show or hide the developer options, with a short note saying which. */
+@Composable
+private fun DeveloperUnlock(settings: GameSettings, onChange: (GameSettings) -> Unit) {
+    var taps by remember { mutableStateOf(0) }
+    var note by remember { mutableStateOf<Boolean?>(null) }
+    Text(stringResource(Res.string.settings_saved), Modifier.pointerInput(settings) {
+        detectTapGestures {
+            taps++
+            if (taps >= DeveloperTaps) {
+                taps = 0
+                val shown = !settings.developer
+                note = shown
+                onChange(if (shown) settings.copy(developer = true) else settings.copy(developer = false, tickTools = false, earlierStories = false))
+            }
+        }
+    }, style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+    note?.let {
+        Text(stringResource(if (it) Res.string.settings_developer_shown else Res.string.settings_developer_hidden),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+    }
+}
+
+private const val DeveloperTaps = 7

@@ -46,6 +46,7 @@ internal object Coat {
     const val Rabbit = 1
     const val Wolf = 2
     const val Fox = 3
+    const val Deer = 4
 }
 
 /**

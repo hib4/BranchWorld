@@ -41,6 +41,7 @@ import id.branchworld.game.data.PlayerProfile
 import id.branchworld.game.data.WorldCodeImport
 import id.branchworld.game.data.key
 import id.branchworld.game.domain.LivingGallery
+import id.branchworld.game.domain.journal.Discovery
 import id.branchworld.game.domain.onboarding.TourStatus
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.ui.app.navigation.HomeScreen
@@ -104,6 +105,9 @@ internal fun LivingTitleMenu(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Block(stringResource(Res.string.menu_my_worlds), { onScreen(HomeScreen.Worlds) }, Modifier.weight(1f),
                     paint = Wood.BeechLight, enabled = ready, size = BlockSize.Small)
+                // The journal appears once a world has shown the player something; there is no list of what is left.
+                if (profile.journal.isNotEmpty()) Block(stringResource(Res.string.menu_journal), { onScreen(HomeScreen.Journal) },
+                    Modifier.weight(1f), paint = Wood.BeechLight, enabled = ready, size = BlockSize.Small)
                 Block(stringResource(Res.string.menu_settings), { onScreen(HomeScreen.Settings) }, Modifier.weight(1f),
                     paint = Wood.BeechLight, size = BlockSize.Small)
             }
@@ -246,4 +250,60 @@ private fun WorldRow(entry: AtlasEntry, onOpen: () -> Unit) {
         }
         Block(stringResource(Res.string.worlds_open), onOpen, paint = Wood.Leaf, size = BlockSize.Small)
     }
+}
+
+/** The field journal: each thing the player's worlds have shown them, newest first, with the world and day it happened. */
+@Composable
+internal fun JournalScreen(profile: PlayerProfile, onOpen: (AtlasEntry) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    MenuPage(stringResource(Res.string.journal_title), onBack, modifier) {
+        Board(Modifier.widthIn(max = 460.dp).fillMaxWidth(), padding = 10.dp) {
+            Text(pluralCount(profile.journal.size), style = MaterialTheme.typography.bodyMedium, color = Wood.WalnutSoft)
+        }
+        for (entry in profile.journal.asReversed()) {
+            val discovery = Discovery.of(entry.discovery) ?: continue
+            val world = profile.atlas.firstOrNull { it.slot == entry.slot }
+            Board(Modifier.widthIn(max = 460.dp).fillMaxWidth(), padding = 12.dp, gap = 4.dp) {
+                Text(stringResource(discovery.title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(discovery.detail), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.journal_where, world?.let { worldName(it) } ?: stringResource(Res.string.journal_world_gone),
+                    dayOf(entry.tick)), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
+                if (world != null) Block(stringResource(Res.string.journal_open), { onOpen(world) }, paint = Wood.BeechLight, size = BlockSize.Compact)
+            }
+        }
+    }
+}
+
+@Composable
+private fun pluralCount(count: Int) =
+    if (count == 1) stringResource(Res.string.journal_count_one) else stringResource(Res.string.journal_count, count)
+
+private val Discovery.title get() = when (this) {
+    Discovery.RabbitCaught -> Res.string.journal_caught_rabbit
+    Discovery.DeerCaught -> Res.string.journal_caught_deer
+    Discovery.PackFormed -> Res.string.journal_pack
+    Discovery.PackOfSix -> Res.string.journal_pack_six
+    Discovery.RabbitLitter -> Res.string.journal_litter_rabbit
+    Discovery.DeerLitter -> Res.string.journal_litter_deer
+    Discovery.FoxLitter -> Res.string.journal_litter_fox
+    Discovery.WolfLitter -> Res.string.journal_litter_wolf
+    Discovery.Escape -> Res.string.journal_escape
+    Discovery.Boom -> Res.string.journal_boom
+    Discovery.Crash -> Res.string.journal_crash
+    Discovery.Vanished -> Res.string.journal_vanished
+    Discovery.Fire -> Res.string.journal_fire
+    Discovery.Regrowth -> Res.string.journal_regrowth
+}
+
+private val Discovery.detail get() = when (this) {
+    Discovery.RabbitCaught -> Res.string.journal_caught_rabbit_detail
+    Discovery.DeerCaught -> Res.string.journal_caught_deer_detail
+    Discovery.PackFormed -> Res.string.journal_pack_detail
+    Discovery.PackOfSix -> Res.string.journal_pack_six_detail
+    Discovery.RabbitLitter, Discovery.DeerLitter, Discovery.FoxLitter, Discovery.WolfLitter -> Res.string.journal_litter_detail
+    Discovery.Escape -> Res.string.journal_escape_detail
+    Discovery.Boom -> Res.string.journal_boom_detail
+    Discovery.Crash -> Res.string.journal_crash_detail
+    Discovery.Vanished -> Res.string.journal_vanished_detail
+    Discovery.Fire -> Res.string.journal_fire_detail
+    Discovery.Regrowth -> Res.string.journal_regrowth_detail
 }

@@ -86,6 +86,8 @@ internal const val WolfDesperate = 400
 /** Below this food a v14 wolf, or its pack on average, follows the scent of the nearest prey within [ScentReach]. */
 internal const val ScentHunger = 450
 internal const val ScentReach = 40
+/** How often, in ticks, a hungry v14 wolf or pack leader re-reads the scent it follows. */
+internal const val ScentRefresh = 30L
 /** A v14 she-wolf raises pups by the prey within this reach for each wolf there, a deer counting as this many rabbits. */
 internal const val WolfLitterReach = 20
 internal const val DeerAsRabbits = 4

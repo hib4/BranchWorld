@@ -44,6 +44,8 @@ internal class WorldScreenState(
     var plantingNotice by mutableStateOf<Int?>(null)
 
     var focus by mutableStateOf<WorldCamera.Focus?>(null)
+    /** Watch mode: the camera follows whatever is most worth seeing until the player moves it. */
+    var watching by mutableStateOf(false)
     var focusRequest by mutableIntStateOf(0)
         private set
     var shapeSites by mutableStateOf<List<GroundPoint>>(emptyList())

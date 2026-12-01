@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.semantics
 import de.fabmax.kool.KoolConfigJs
 import de.fabmax.kool.createContext
 import de.fabmax.kool.pipeline.backend.gl.RenderBackendGl
+import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
@@ -19,6 +20,7 @@ import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderSource
+import kotlin.coroutines.resume
 import kotlinx.browser.document
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -27,7 +29,6 @@ import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int8Array
 import org.w3c.dom.HTMLCanvasElement
 import org.w3c.files.Blob
-import kotlin.coroutines.resume
 
 /**
  * The browser viewport. Kool draws into a page-level `<canvas>` that sits beneath the transparent
@@ -75,14 +76,14 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
         started = true
         val target = document.getElementById(canvasId) as? HTMLCanvasElement
         if (target == null) {
-            controller.status.value = ViewportStatus.Failed("Renderer unavailable. Reload the page to try again.")
+            controller.status.value = ViewportStatus.Failed(ViewportMessage.ReloadPage)
             return
         }
         // Kool asks the canvas for "webgl2" again and receives this same context. Creating it here first
         // keeps the drawing buffer for photos and lets an unsupported browser show a message instead of an alert.
         val gl = target.getContext("webgl2", WebGlOptions)
         if (gl == null) {
-            controller.status.value = ViewportStatus.Failed("This browser cannot draw the island. Try a current Chrome, Edge, Firefox or Safari.")
+            controller.status.value = ViewportStatus.Failed(ViewportMessage.BrowserUnsupported)
             return
         }
         canvas = target
@@ -99,7 +100,7 @@ class WebDiorama(private val canvasId: String = DefaultCanvasId) : WorldViewport
                 DioramaSession(context, controller)
                 context.run()
             } catch (error: Throwable) {
-                controller.status.value = ViewportStatus.Failed("Renderer unavailable. Reload the page to try again.")
+                controller.status.value = ViewportStatus.Failed(ViewportMessage.ReloadPage)
                 console.error("BranchWorld renderer could not start", error)
             }
         }

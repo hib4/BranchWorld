@@ -12,6 +12,7 @@ import de.fabmax.kool.scene.PerspectiveCamera
 import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
+import id.branchworld.game.platform.DevLog
 import id.branchworld.renderer.camera.ViewFovYDegrees
 import id.branchworld.renderer.lighting.CoastalLight
 import id.branchworld.renderer.lighting.coastalLight
@@ -45,7 +46,7 @@ internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
         (camera as? PerspectiveCamera)?.fovY = ViewFovYDegrees.deg
         lighting.singleDirectionalLight { setup(Vec3f(-0.55f, -1.4f, -0.9f)) }
         lighting.addDirectionalLight { setup(Vec3f(0.6f, -0.72f, 1f)) }
-        onRelease { println("BranchWorldRenderer sceneReleased") }
+        onRelease { DevLog.info { "BranchWorldRenderer sceneReleased" } }
     }
 
     init {

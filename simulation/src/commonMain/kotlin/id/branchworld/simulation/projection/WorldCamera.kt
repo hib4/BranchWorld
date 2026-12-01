@@ -13,6 +13,8 @@ data class WorldCamera(
     val placement: PlacementPreview? = null,
     /** Rules v12: the creature the player picked out. */
     val selected: Long? = null,
+    /** Small signs over animals that are alarmed, hunting, courting, sleeping or howling. */
+    val signs: Boolean = true,
 ) {
     sealed interface Focus {
         data class Region(val index: Int, val rain: Boolean = false) : Focus

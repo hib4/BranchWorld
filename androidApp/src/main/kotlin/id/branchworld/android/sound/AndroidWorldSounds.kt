@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.sound.AmbienceGlide
 import id.branchworld.game.platform.sound.AmbienceLayer
 import id.branchworld.game.platform.sound.MusicGlide
@@ -87,7 +88,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
                 requestFocus()
                 player.start()
                 piece = next
-                Log.i("BranchWorldSound", "Music ${track.name} started")
+                if (DevLog.verbose) Log.i("BranchWorldSound", "Music ${track.name} started")
             } catch (error: Exception) {
                 Log.w("BranchWorldSound", "Could not play music ${track.name}", error)
                 handler.post(ended)
@@ -101,7 +102,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
     override fun duckAmbience(level: Float) {
         if (duck == level) return
         duck = level
-        Log.i("BranchWorldSound", "Ambience level $level")
+        if (DevLog.verbose) Log.i("BranchWorldSound", "Ambience level $level")
         if (foreground && mix != WorldAmbience.Silent) scheduleFade()
     }
 
@@ -208,7 +209,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
             if (loop.volume > 0f) {
                 if (loop.stream == 0) {
                     loop.stream = player.play(loop.sample, loop.volume, loop.volume, 0, -1, 1f)
-                    if (loop.stream != 0) Log.i("BranchWorldSound", "Ambience ${layer.name} started")
+                    if (loop.stream != 0 && DevLog.verbose) Log.i("BranchWorldSound", "Ambience ${layer.name} started")
                 } else player.setVolume(loop.stream, loop.volume, loop.volume)
             } else if (loop.stream != 0) {
                 player.stop(loop.stream)
@@ -230,7 +231,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
         if (ended !== piece) return
         ended.player.release()
         piece = null
-        Log.i("BranchWorldSound", "Music ${ended.track.name} ended")
+        if (DevLog.verbose) Log.i("BranchWorldSound", "Music ${ended.track.name} ended")
         if (mix == WorldAmbience.Silent) releaseFocus()
         ended.ended()
     }
@@ -251,7 +252,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
             if (gone.volume == 0f) {
                 gone.player.release()
                 iterator.remove()
-                Log.i("BranchWorldSound", "Music ${gone.track.name} faded")
+                if (DevLog.verbose) Log.i("BranchWorldSound", "Music ${gone.track.name} faded")
             } else gone.player.setVolume(gone.volume * focusGain, gone.volume * focusGain)
         }
         val moving = leaving.isNotEmpty() || piece?.let { it.volume < MusicGlide.Volume } == true
@@ -270,7 +271,7 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundPlay
 
     private fun play(player: SoundPool, sample: Int) {
         if (player.play(sample, 1f, 1f, 1, 0, 1f) != 0) {
-            Log.i("BranchWorldSound", "Played ${samples.entries.firstOrNull { it.value == sample }?.key?.name}")
+            if (DevLog.verbose) Log.i("BranchWorldSound", "Played ${samples.entries.firstOrNull { it.value == sample }?.key?.name}")
         }
     }
 }

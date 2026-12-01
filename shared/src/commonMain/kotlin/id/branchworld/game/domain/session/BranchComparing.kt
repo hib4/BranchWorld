@@ -1,14 +1,15 @@
 package id.branchworld.game.domain.session
 
+import id.branchworld.game.platform.DevLog
 import id.branchworld.simulation.core.ShapingRulesVersion
 import id.branchworld.simulation.projection.InterventionMarker
 import id.branchworld.simulation.projection.TimelinePair
 import id.branchworld.simulation.projection.commonTicks
 import id.branchworld.simulation.projection.inTreeOrder
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.time.TimeSource
 
 /** Two histories side by side at one moment: picking them, moving through their shared ticks, and returning. */
 internal interface BranchComparing {
@@ -128,11 +129,11 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
             val current = state.value?.takeIf { it.target == target } ?: return
             showPair(current, pair)
             state.value = current.copy(pair = pair)
-            println("BranchWorldComparison tick=${pair.tick} left=${pair.left.hash} right=${pair.right.hash} compareMs=${started.elapsedNow().inWholeMilliseconds}")
+            DevLog.info { "BranchWorldComparison tick=${pair.tick} left=${pair.left.hash} right=${pair.right.hash} compareMs=${started.elapsedNow().inWholeMilliseconds}" }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            println("BranchWorldComparison failed: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldComparison failed", error)
             state.value?.takeIf { it.target == target }?.let { state.value = it.copy(failed = true) }
         }
     }
@@ -158,7 +159,7 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
             state.value?.let { state.value = it.copy(livingOn = null) }
             throw error
         } catch (error: Exception) {
-            println("BranchWorldComparison live on failed: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldComparison live on failed", error)
             state.value?.let { state.value = it.copy(livingOn = null) }
         }
     }
@@ -190,7 +191,7 @@ internal class BranchComparisons(private val session: WorldSessionCore) : Branch
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            println("BranchWorldComparison event failed: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldComparison event failed", error)
             state.value?.takeIf { it.event == event }?.let { state.value = it.copy(outcomeFailed = true) }
         }
     }

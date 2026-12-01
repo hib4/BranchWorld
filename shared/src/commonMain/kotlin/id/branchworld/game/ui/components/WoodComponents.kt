@@ -49,11 +49,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -328,7 +331,11 @@ internal fun WoodSwitchRow(label: String, detail: String?, on: Boolean, onToggle
         Canvas(Modifier.width(54.dp).height(30.dp)) {
             val groove = size.height / 2
             drawRoundRect(Color(0xFFB98F5C), cornerRadius = CornerRadius(groove))
-            drawRoundRect(Color(0x33000000), Offset.Zero, Size(size.width, 4f), CornerRadius(groove))
+            // The groove's inner shade, clipped to its rounded shape so it follows the curve instead of a flat bar above it.
+            val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(groove))) }
+            clipPath(shape) {
+                drawRect(Brush.verticalGradient(listOf(Color(0x40000000), Color.Transparent), endY = 6.dp.toPx()))
+            }
             val knob = size.height - 6f
             translate(3f + (size.width - knob - 6f) * slide, 2f) {
                 val piece = Size(knob, knob)

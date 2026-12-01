@@ -11,6 +11,7 @@ import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.geometry.wildTufts
 import id.branchworld.renderer.geometry.wornGround
 import id.branchworld.renderer.scene.addSurface
 import id.branchworld.simulation.ecology.ForageKind
@@ -181,10 +182,22 @@ internal class ForageMeshes(
         isVisible = visible.isNotEmpty()
         if (visible.isEmpty()) return
         val transform = MutableMat4f()
-        addInstances<InstanceLayouts.ModelMat>(visible.size, clear = true) { buffer ->
+        val wild = this != worn && this != saplings
+        val count = if (wild) visible.sumOf { wildTufts(it.biomassTier, it.id).size } else visible.size
+        addInstances<InstanceLayouts.ModelMat>(count, clear = true) { buffer ->
             for (patch in visible) {
                 val location = patch.ground
                 val point = cellPosition(location.x, location.z, location.elevationTwice)
+                if (wild) {
+                    // A wild patch shows as many tufts as its biomass allows (see wildTufts), on the drawn ground.
+                    for (tuft in wildTufts(patch.biomassTier, patch.id)) {
+                        val x = point.x + tuft.dx
+                        val z = point.z + tuft.dz
+                        transform.setIdentity().translate(Vec3f(x, terrain.heightAt(x, z), z)).scale(Vec3f(1f, tuft.height, 1f))
+                        buffer.put { set(it.modelMat, transform) }
+                    }
+                    continue
+                }
                 val height = when {
                     this == worn -> 1f
                     !patch.planted -> patch.biomassTier / 4f

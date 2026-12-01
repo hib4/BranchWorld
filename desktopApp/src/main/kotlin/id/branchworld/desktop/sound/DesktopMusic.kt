@@ -1,6 +1,7 @@
 package id.branchworld.desktop.sound
 
 import fr.delthas.javamp3.Sound
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.sound.MusicGlide
 import id.branchworld.game.platform.sound.MusicTrack
 import java.io.BufferedInputStream
@@ -59,7 +60,7 @@ internal class DesktopMusic {
                     val line = AudioSystem.getSourceDataLine(format)
                     line.open(format)
                     line.start()
-                    println("BranchWorldSound Music ${track.name} started")
+                    DevLog.info { "BranchWorldSound Music ${track.name} started" }
                     val bytesPerMilli = format.frameRate * format.frameSize / 1000f
                     val buffer = ByteArray(4096)
                     var playedMillis = 0L
@@ -90,12 +91,12 @@ internal class DesktopMusic {
                     if (finished) line.drain() else line.flush()
                     line.close()
                     if (finished && !leaving && !stopped) {
-                        println("BranchWorldSound Music ${track.name} ended")
+                        DevLog.info { "BranchWorldSound Music ${track.name} ended" }
                         ended()
-                    } else println("BranchWorldSound Music ${track.name} faded")
+                    } else DevLog.info { "BranchWorldSound Music ${track.name} faded" }
                 }
             } catch (error: Exception) {
-                println("BranchWorldSound Could not play music ${track.name}: ${error.message}")
+                DevLog.warn("BranchWorldSound Could not play music ${track.name}", error)
                 if (!leaving && !stopped) ended()
             }
         }

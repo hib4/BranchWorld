@@ -1,6 +1,7 @@
 package id.branchworld.renderer.diagnostics
 
 import de.fabmax.kool.pipeline.backend.stats.BackendStats
+import id.branchworld.game.platform.DevLog
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -37,9 +38,9 @@ internal class FrameTiming(private val kind: String, private val measureDraws: B
         if (elapsed < 12_000) return
         samples.sort()
         val label = if (mode == null) kind else "$kind $mode"
-        println("BranchWorldRenderer $label frames=${samples.size} p50Ms=${samples[samples.lastIndex / 2]} p95Ms=${samples[(samples.lastIndex * 95) / 100]}")
+        DevLog.info { "BranchWorldRenderer $label frames=${samples.size} p50Ms=${samples[samples.lastIndex / 2]} p95Ms=${samples[(samples.lastIndex * 95) / 100]}" }
         if (measureDraws) {
-            println("BranchWorldRenderer drawCommands=$minimumDraws..$maximumDraws buffers=${BackendStats.totalBufferSize} textures=${BackendStats.totalTextureSize}")
+            DevLog.info { "BranchWorldRenderer drawCommands=$minimumDraws..$maximumDraws buffers=${BackendStats.totalBufferSize} textures=${BackendStats.totalTextureSize}" }
         }
         reported = true
     }

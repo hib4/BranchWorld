@@ -86,6 +86,8 @@ internal fun BoxScope.HomeRoute(
             onNew = { actions.show(HomeScreen.NewWorld) }, onBack = title,
             modifier = page.widthIn(max = 600.dp), onImportCode = importCode, onOpenCode = actions::openCode)
         HomeScreen.Settings -> Unit
+        HomeScreen.Journal -> JournalScreen(current, onOpen = { actions.enter(it.key(), start = false) }, onBack = title,
+            modifier = page.widthIn(max = 600.dp))
         HomeScreen.Stories -> StoriesScreen(current, onBegin = { actions.enter(it.key, start = true) },
             onBack = title, modifier = page.widthIn(max = 740.dp))
         HomeScreen.Atlas -> AtlasScreen(current, onOpen = { actions.enter(it.key(), start = false) },

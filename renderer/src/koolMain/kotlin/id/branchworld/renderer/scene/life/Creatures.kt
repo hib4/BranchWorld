@@ -139,7 +139,6 @@ internal class CreatureModels(
 }
 
 private fun KslProgram.wildlifeCoat(species: Species) {
-    if (species == Species.Deer) return
     fragmentStage {
         main {
             val material = getFloat4Port("materialColor")
@@ -151,6 +150,10 @@ private fun KslProgram.wildlifeCoat(species: Species) {
                 // A grey wolf's coat: the toy dog's colours drawn toward dark slate, the darkest animal on the island.
                 val light = float1Var(dot(source.rgb, float3Value(0.30f.const, 0.55f.const, 0.15f.const)), "wolfLight")
                 mix(source.rgb, float3Value(light * 0.60f.const, light * 0.64f.const, light * 0.72f.const), 0.85f.const)
+            } else if (species == Species.Deer) {
+                // A deer's coat: dark chestnut, darker and duller than the vivid orange fox and far from the pale rabbit.
+                val light = float1Var(dot(source.rgb, float3Value(0.35f.const, 0.50f.const, 0.15f.const)), "deerLight")
+                mix(source.rgb, float3Value(light * 0.98f.const, light * 0.70f.const, light * 0.48f.const), 0.85f.const)
             } else {
                 source.rgb * float3Value(1.38f.const, 0.80f.const, 0.46f.const)
             }

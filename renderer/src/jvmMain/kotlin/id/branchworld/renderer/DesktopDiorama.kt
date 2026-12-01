@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import de.fabmax.kool.KoolConfigJvm
 import de.fabmax.kool.createContext
 import de.fabmax.kool.platform.swing.SwingWindowSubsystem
+import id.branchworld.game.platform.DevLog
+import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
@@ -28,13 +30,13 @@ import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderSource
-import kotlinx.coroutines.runBlocking
 import java.awt.BorderLayout
 import java.awt.Canvas
 import java.awt.event.HierarchyEvent
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
 
 class DesktopDiorama : WorldViewport {
     private val controller = PreviewController()
@@ -130,7 +132,7 @@ class DesktopDiorama : WorldViewport {
     }
 
     private fun initializationFailed(error: Throwable) {
-        controller.status.value = ViewportStatus.Failed("Renderer unavailable. Reopen the app to try again.")
-        error.printStackTrace()
+        controller.status.value = ViewportStatus.Failed(ViewportMessage.ReopenApp)
+        DevLog.warn("BranchWorldRenderer unavailable", error)
     }
 }

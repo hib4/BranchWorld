@@ -22,6 +22,7 @@ import id.branchworld.game.ui.components.PegButton
 import id.branchworld.game.ui.theme.GameIcons
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.world.dayLabel
+import id.branchworld.game.ui.world.title
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -32,7 +33,7 @@ internal fun MarkedMoments(bookmarks: List<Bookmark>, island: IslandLoad.Ready, 
         val branch = view.branches.firstOrNull { it.id == mark.branchId } ?: continue
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(branch.name, style = MaterialTheme.typography.titleSmall)
+                Text(branch.title(), style = MaterialTheme.typography.titleSmall)
                 Text(dayLabel(mark.tick, null), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
             }
             Block(stringResource(Res.string.timeline_mark_go), { onVisit(mark) }, size = BlockSize.Small, enabled = !view.seeking)

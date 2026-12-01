@@ -22,4 +22,16 @@ class GameSettingsTest {
         val decoded = checkNotNull(PlayerProfileCodec.decode(PlayerProfileCodec.encode(profile)))
         assertFalse(decoded.settings.music)
     }
+
+    @Test
+    fun anOlderProfileShowsSignsAndKeepsDeveloperOptionsHidden() {
+        val older = """{"version":1,"settings":{"worldSounds":true,"tickTools":false}}"""
+        val settings = checkNotNull(PlayerProfileCodec.decode(older.encodeToByteArray())).settings
+        assertTrue(settings.behaviourSigns)
+        assertFalse(settings.developer)
+        val kept = checkNotNull(PlayerProfileCodec.decode(PlayerProfileCodec.encode(PlayerProfile(settings = GameSettings(developer = true,
+            behaviourSigns = false))))).settings
+        assertTrue(kept.developer)
+        assertFalse(kept.behaviourSigns)
+    }
 }

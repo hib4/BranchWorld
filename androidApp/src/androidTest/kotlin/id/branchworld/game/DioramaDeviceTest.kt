@@ -177,7 +177,7 @@ class DioramaDeviceTest {
             tap(bounds("Pause"))
             tap(bounds("Close"))
             tap(bounds("Menu"))
-            tap(bounds("Return to title"))
+            tap(bounds("Return to home"))
             bounds("Continue")
         } finally {
             if (!activity.isDestroyed) instrumentation.runOnMainSync { activity.finish() }

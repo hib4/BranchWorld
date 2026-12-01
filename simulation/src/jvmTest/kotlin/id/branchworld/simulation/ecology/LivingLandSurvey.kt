@@ -5,6 +5,11 @@ import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.ecology.chapters.IslandSeeds
 import id.branchworld.simulation.ecology.life.LifeLimits
 import id.branchworld.simulation.ecology.life.WorldStart
+import id.branchworld.simulation.ecology.life.HuntStamina
+import id.branchworld.simulation.ecology.life.packHunger
+import id.branchworld.simulation.ecology.life.ScentHunger
+import id.branchworld.simulation.ecology.life.WolfSight
+import id.branchworld.simulation.ecology.life.chebyshev
 import id.branchworld.simulation.ecology.life.octile
 import id.branchworld.simulation.ecology.wildlife.WildlifeMilestone
 import id.branchworld.simulation.engine.EcologyEngine
@@ -23,7 +28,7 @@ import kotlin.test.Test
  * kind sat at its limit. Runs are independent and use separate island instances, so they go in parallel.
  */
 class LivingLandSurvey {
-    private enum class SetDown { Alone, Near, Far }
+    private enum class SetDown { Alone, Near, Far, Mixed }
 
     private class Run(val seed: Long, val setDown: SetDown, val days: List<IntArray>, val atLimit: Boolean, val line: String,
         val early: Map<String, Int>)
@@ -42,7 +47,7 @@ class LivingLandSurvey {
         val runs = pool.invokeAll(jobs).map { it.get() }
         pool.shutdown()
         val out = StringBuilder("SURVEY rules $rules ticks $ticks seeds ${seeds.size}\n")
-        val checkpoints = listOf(4, 10, 20).filter { it * 1200 <= ticks }
+        val checkpoints = listOf(4, 10, 20, 40).filter { it * 1200 <= ticks }
         for (setDown in SetDown.entries) {
             val group = runs.filter { it.setDown == setDown }
             out.append("$setDown (${group.size} runs):")
@@ -71,7 +76,7 @@ class LivingLandSurvey {
         val spawn = island.navigation.spawn
         val ring = when (setDown) {
             SetDown.Alone -> emptyList()
-            SetDown.Near -> island.reachable.filter { octile(it, spawn) in 20..50 }
+            SetDown.Near, SetDown.Mixed -> island.reachable.filter { octile(it, spawn) in 20..50 }
             SetDown.Far -> island.reachable.filter { octile(it, spawn) in 110..140 }.ifEmpty { island.reachable.filter { octile(it, spawn) >= 60 } }
         }.sortedBy { octile(it, spawn) * 100_000 + island.grid.cellId(it) }
         var set = 0
@@ -80,13 +85,23 @@ class LivingLandSurvey {
             if (engine.place(Species.Wolf, cell)) set++
         }
         val limits = LifeLimits.of(terrain.grid, rules)
+        val ground = id.branchworld.simulation.ecology.life.LifeGround(island, rules)
         val days = mutableListOf<IntArray>()
         var atLimit = false
         val line = StringBuilder("$seed $setDown wolves=$set ")
         val early = sortedMapOf<String, Int>()
         var before = engine.state.creatures.associateBy { it.id }
         var hunts = emptyMap<Int, Pair<Long, Long>>()
+        // Mixed: after the wolves, deer and foxes set down far away on day 1 and rabbits in mid-distance on day 2.
+        val far = island.reachable.filter { octile(it, spawn) in 110..140 }.ifEmpty { island.reachable.filter { octile(it, spawn) >= 60 } }
+            .sortedBy { octile(it, spawn) * 100_000 + island.grid.cellId(it) }
+        val mid = island.reachable.filter { octile(it, spawn) in 60..90 }.sortedBy { octile(it, spawn) * 100_000 + island.grid.cellId(it) }
         for (i in 0 until ticks) {
+            if (setDown == SetDown.Mixed && i == 1200) {
+                far.filterIndexed { n, _ -> n % 5 == 0 }.take(4).forEach { engine.place(Species.Deer, it) }
+                far.filterIndexed { n, _ -> n % 7 == 3 }.take(2).forEach { engine.place(Species.Fox, it) }
+            }
+            if (setDown == SetDown.Mixed && i == 2400) mid.filterIndexed { n, _ -> n % 4 == 0 }.take(6).forEach { engine.place(Species.Rabbit, it) }
             val state = engine.advance()
             // How each pack hunt ended: a catch, the prey down its warren, the prey gone some other way, time, or tiring.
             val life = state.life
@@ -108,6 +123,41 @@ class LivingLandSurvey {
                     early.merge("Hunt-${prey?.species?.name}-$end", 1, Int::plus)
                 }
                 hunts = life.packs.associate { it.id to (it.target to it.huntFrom) }
+                // Why a hungry pack is not hunting: the first reason that holds, per pack per tick.
+                for (pack in life.packs) {
+                    if (pack.target != 0L) continue
+                    val members = state.creatures.filter { it.species == Species.Wolf && it.life?.packId == pack.id }
+                    if (members.isEmpty()) continue
+                    val mean = members.sumOf { it.food } / members.size
+                    if (mean >= ScentHunger) continue
+                    val leader = members.firstOrNull { it.matureAt <= state.tick } ?: members.first()
+                    val phase = state.tick % 1200
+                    val night = phase >= 600 || phase < 60
+                    val preys = state.creatures.filter { it.species == Species.Rabbit || it.species == Species.Deer && members.size >= 2 }
+                    val nearest = preys.minOfOrNull { p -> members.minOf { chebyshev(it.cell, p.cell) } } ?: 999
+                    val why = when {
+                        phase in 560 until 610 -> "dusk"
+                        !night && members.any { it.action == id.branchworld.simulation.ecology.CreatureAction.Sleeping } -> "dayDen"
+                        members.any { state.tick < checkNotNull(it.wildlife).huntUntil } -> "fed-lockout"
+                        checkNotNull(leader.life).stamina < HuntStamina -> "tired"
+                        mean >= packHunger(state.tick) -> if (night) "full-night" else "full-day"
+                        nearest > 40 -> "noPrey40"
+                        nearest > WolfSight -> "prey12-40"
+                        else -> {
+                            ground.updateCover(state.patches, emptySet(), life.warrens)
+                            val close = preys.filter { p -> members.any { chebyshev(it.cell, p.cell) <= WolfSight } }
+                            val open = close.filter { !ground.refuge(it) }
+                            val seen = open.filter { p -> members.any { ground.sees(it.cell, p.cell, WolfSight) } }
+                            when {
+                                open.isEmpty() -> "inReach-warren"
+                                seen.isEmpty() -> if (open.all { it.cell in ground.cover }) "inReach-hidden" else "inReach-blocked"
+                                (state.tick + pack.id) % 3 != 0L -> "inReach-scanWait"
+                                else -> "inReach-seen-" + seen.joinToString("") { it.species.name.take(1) }.toSortedSet().joinToString("")
+                            }
+                        }
+                    }
+                    early.merge("Idle-$why", 1, Int::plus)
+                }
             }
             state.wildlife?.events?.filter { it.tick == state.tick && it.kind == WildlifeMilestone.Scarcity && (state.tick <= 2400 || it.species == Species.Wolf) }
                 ?.forEach { e ->
@@ -125,7 +175,7 @@ class LivingLandSurvey {
             }
             if (state.tick % 2400 == 0L || state.tick == 4800L) {
                 val counts = IntArray(Species.entries.size) { s -> state.creatures.count { it.species.ordinal == s } }
-                if (state.tick == 4800L || state.tick == 12_000L || state.tick == 24_000L) days += counts
+                if (state.tick == 4800L || state.tick == 12_000L || state.tick == 24_000L || state.tick == 48_000L) days += counts
                 if (state.tick % 2400 == 0L) line.append(" d${state.tick / 1200}:${counts.joinToString("/")}")
             }
         }

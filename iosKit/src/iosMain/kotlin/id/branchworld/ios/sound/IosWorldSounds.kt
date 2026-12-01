@@ -2,6 +2,7 @@
 
 package id.branchworld.ios.sound
 
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.sound.AmbienceGlide
 import id.branchworld.game.platform.sound.AmbienceLayer
 import id.branchworld.game.platform.sound.MusicGlide
@@ -65,7 +66,7 @@ internal class IosWorldSounds : WorldSoundPlayer {
             val player = cues[sound] ?: open(sound.assetUri(), sound)?.also { cues[sound] = it } ?: return@launch
             player.stop()
             player.currentTime = 0.0
-            if (player.play()) println("BranchWorldSound Played ${sound.name}")
+            if (player.play()) DevLog.info { "BranchWorldSound Played ${sound.name}" }
         }
     }
 
@@ -87,7 +88,7 @@ internal class IosWorldSounds : WorldSoundPlayer {
         scope.launch {
             if (duck == level) return@launch
             duck = level
-            println("BranchWorldSound Ambience level $level")
+            DevLog.info { "BranchWorldSound Ambience level $level" }
             if (mix != WorldAmbience.Silent) {
                 fading?.cancel()
                 fading = launch { glide() }
@@ -103,7 +104,7 @@ internal class IosWorldSounds : WorldSoundPlayer {
                 launch {
                     delay(MusicGlide.FadeOutMillis)
                     gone.player.stop()
-                    println("BranchWorldSound Music ${gone.track.name} faded")
+                    DevLog.info { "BranchWorldSound Music ${gone.track.name} faded" }
                 }
             }
             piece = null
@@ -113,7 +114,7 @@ internal class IosWorldSounds : WorldSoundPlayer {
             val finished = Finished {
                 if (piece === next) {
                     piece = null
-                    println("BranchWorldSound Music ${track.name} ended")
+                    DevLog.info { "BranchWorldSound Music ${track.name} ended" }
                     ended()
                 }
             }
@@ -123,7 +124,7 @@ internal class IosWorldSounds : WorldSoundPlayer {
             if (player.play()) {
                 player.setVolume(MusicGlide.Volume, fadeDuration = MusicGlide.FadeInMillis / 1000.0)
                 piece = next
-                println("BranchWorldSound Music ${track.name} started")
+                DevLog.info { "BranchWorldSound Music ${track.name} started" }
             } else ended()
         }
     }
@@ -145,7 +146,7 @@ internal class IosWorldSounds : WorldSoundPlayer {
                 if (loop.volume != target) moving = true
                 loop.player.volume = loop.volume
                 if (loop.volume > 0f) {
-                    if (!loop.player.playing && loop.player.play()) println("BranchWorldSound Ambience ${layer.name} started")
+                    if (!loop.player.playing && loop.player.play()) DevLog.info { "BranchWorldSound Ambience ${layer.name} started" }
                 } else if (loop.player.playing) loop.player.stop()
             }
             if (!moving) return
@@ -160,7 +161,7 @@ internal class IosWorldSounds : WorldSoundPlayer {
         val player = url?.let { AVAudioPlayer(contentsOfURL = it, error = null) }
         if (player == null) {
             unavailable += key
-            println("BranchWorldSound Could not open $key at $uri")
+            DevLog.warn("BranchWorldSound Could not open $key at $uri")
             return null
         }
         player.prepareToPlay()

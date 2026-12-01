@@ -31,6 +31,7 @@ import id.branchworld.game.ui.theme.GameIcons
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.theme.chapterPaint
 import id.branchworld.game.ui.world.dayLabel
+import id.branchworld.game.ui.world.historyTitle
 import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.ecology.range.RangeEventKind
@@ -81,7 +82,7 @@ internal fun ChapterClosing(
             for (outcome in outcomes.sortedByDescending { it.branch.id == activeBranch }) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(outcome.branch.name, style = MaterialTheme.typography.titleLarge)
+                        Text(historyTitle(outcome.branch.name), style = MaterialTheme.typography.titleLarge)
                         if (outcome.branch.id == activeBranch) Peg(stringResource(Res.string.close_current))
                     }
                     Text(dayLabel(outcome.tick, null), style = MaterialTheme.typography.labelMedium, color = Wood.WalnutSoft)

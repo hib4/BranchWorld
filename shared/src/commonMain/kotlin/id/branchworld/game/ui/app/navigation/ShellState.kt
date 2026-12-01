@@ -19,6 +19,8 @@ internal enum class HomeScreen(val savedId: String) {
     Title("title"), Stories("stories"), Atlas("atlas"), Sandbox("sandbox"), Settings("settings"),
     /** Living worlds: create one, or reopen one the player made. */
     NewWorld("new"), Worlds("worlds"),
+    /** The field journal: what the player's worlds have shown them. */
+    Journal("journal"),
 }
 
 internal data class ShellState(

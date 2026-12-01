@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import id.branchworld.game.ui.components.WorldCameraReset
+import id.branchworld.game.platform.viewport.viewportText
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
 
@@ -24,7 +25,7 @@ internal fun PreviewHud(controller: PreviewController) {
     Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
         status.message?.let { message ->
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
-                Text(message, Modifier.padding(6.dp), style = MaterialTheme.typography.labelLarge)
+                Text(viewportText(message), Modifier.padding(6.dp), style = MaterialTheme.typography.labelLarge)
             }
         }
         if (!opening.opening) WorldCameraReset { controller.focus(motion) }

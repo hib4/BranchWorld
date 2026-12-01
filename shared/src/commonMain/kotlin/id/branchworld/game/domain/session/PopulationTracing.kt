@@ -1,5 +1,6 @@
 package id.branchworld.game.domain.session
 
+import id.branchworld.game.platform.DevLog
 import id.branchworld.simulation.projection.PopulationSample
 import id.branchworld.simulation.projection.populationSample
 import id.branchworld.simulation.projection.samplePopulation
@@ -65,7 +66,7 @@ internal class PopulationTracer(private val session: WorldSessionCore) : Populat
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            println("BranchWorldPopulation failed: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldPopulation failed", error)
         }
     }
 

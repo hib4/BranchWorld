@@ -1,12 +1,12 @@
 package id.branchworld.desktop.sound
 
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.sound.AmbienceGlide
 import id.branchworld.game.platform.sound.AmbienceLayer
 import id.branchworld.game.platform.sound.MusicTrack
 import id.branchworld.game.platform.sound.WorldAmbience
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.platform.sound.WorldSoundPlayer
-
 import java.net.URI
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -37,9 +37,9 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
                 clip.stop()
                 clip.framePosition = 0
                 clip.start()
-                println("BranchWorldSound Played ${sound.name}")
+                DevLog.info { "BranchWorldSound Played ${sound.name}" }
             } catch (error: Exception) {
-                println("BranchWorldSound Could not play ${sound.name}: ${error.message}")
+                DevLog.warn("BranchWorldSound Could not play ${sound.name}", error)
             }
         }
     }
@@ -66,7 +66,7 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
         audio.execute {
             if (duck == level) return@execute
             duck = level
-            println("BranchWorldSound Ambience level $level")
+            DevLog.info { "BranchWorldSound Ambience level $level" }
             if (mix != WorldAmbience.Silent) {
                 update?.cancel(false)
                 updateLoops()
@@ -89,7 +89,7 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
                     }
                 } catch (error: Exception) {
                     unavailable.add(layer)
-                    println("BranchWorldSound Could not open ambience ${layer.name}: ${error.message}")
+                    DevLog.warn("BranchWorldSound Could not open ambience ${layer.name}", error)
                 }
             }
             val loop = loops[layer] ?: continue
@@ -99,7 +99,7 @@ internal class DesktopWorldSounds : WorldSoundPlayer {
                 loop.gain.value = (20f * log10(loop.volume)).coerceIn(loop.gain.minimum, loop.gain.maximum)
                 if (!loop.clip.isRunning) {
                     loop.clip.loop(Clip.LOOP_CONTINUOUSLY)
-                    println("BranchWorldSound Ambience ${layer.name} started")
+                    DevLog.info { "BranchWorldSound Ambience ${layer.name} started" }
                 }
             } else loop.clip.stop()
         }

@@ -110,18 +110,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         val patches = step.patches
         val current = prior?.takeIf { it.need == Need.Food }?.let { patches.getOrNull(ground.patchCells[it.cell]) }
         // A patch others are already working is worth less; a grazed-out one is left for fresher grass.
-        val crowd = HashMap<GridCell, Int>()
-        for (other in step.animals) if (other.id != animal.id && other.goal?.need == Need.Food) crowd[other.goal.cell] = (crowd[other.goal.cell] ?: 0) + 1
-        val patch = current?.takeIf { edible(it, animal.species) && it.biomass >= FreshGrass } ?: patches.asSequence().filter { edible(it, animal.species) }
-            .minWithOrNull(compareBy<ForagePatch> {
-                val run = octile(animal.cell, it.cell) + (crowd[it.cell] ?: 0) * 25
-                val liked = when (animal.species) {
-                    Species.Rabbit -> (if (it.kind == ForageKind.Meadow) 60 else 0) + if (nearCover(it.cell)) 40 else 0
-                    Species.Deer -> if (it.kind == ForageKind.Browse) 50 else 0
-                    else -> 0
-                }
-                run - liked - it.biomass / 8
-            }.thenBy { it.id }) ?: return null
+        val patch = current?.takeIf { edible(it, animal.species) && it.biomass >= FreshGrass } ?: bestPatch(animal, patches, step) ?: return null
         if (patch.cell != animal.cell) {
             return ground.travel(animal, Goal(Need.Food, patch.cell), CreatureAction.Walking, animal.species.gait.walk, moving = false)
         }
@@ -144,6 +133,30 @@ internal class EverydayNeeds(private val ground: LifeGround) {
             water = minOf(MaxReserve, animal.water + moisture), action = CreatureAction.Eating, life = life)
     }
 
+    /** The edible patch with the lowest cost (distance and crowding, less liking and biomass), lowest id on a tie; one pass. */
+    private fun bestPatch(animal: Creature, patches: List<ForagePatch>, step: LifeStep): ForagePatch? {
+        // Others at each patch: everyone feeding there, less this animal itself.
+        val own = step.byId[animal.id]?.goal?.takeIf { it.need == Need.Food }?.cell
+        fun crowd(cell: GridCell) = (step.feeding[cell] ?: 0) - if (cell == own) 1 else 0
+        var best: ForagePatch? = null
+        var bestCost = 0
+        for (it in patches) {
+            if (!edible(it, animal.species)) continue
+            val run = octile(animal.cell, it.cell) + crowd(it.cell) * 25
+            val liked = when (animal.species) {
+                Species.Rabbit -> (if (it.kind == ForageKind.Meadow) 60 else 0) + if (nearCover(it.cell)) 40 else 0
+                Species.Deer -> if (it.kind == ForageKind.Browse) 50 else 0
+                else -> 0
+            }
+            val cost = run - liked - it.biomass / 8
+            if (best == null || cost < bestCost || cost == bestCost && it.id < best.id) {
+                best = it
+                bestCost = cost
+            }
+        }
+        return best
+    }
+
     private fun edible(patch: ForagePatch, species: Species): Boolean {
         val available = patch.availableBrowse(true)
         return when (species) {
@@ -155,7 +168,7 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         }
     }
 
-    private fun nearCover(cell: GridCell) = cell in ground.cover || ground.navigation.adjacent(cell).any(ground.cover::contains)
+    private fun nearCover(cell: GridCell) = cell in ground.nearCover
 
     private fun rest(animal: Creature, step: LifeStep): Creature? {
         val tick = step.tick
@@ -224,22 +237,25 @@ internal class EverydayNeeds(private val ground: LifeGround) {
                 return ground.travel(animal, Goal(Need.Rally, other.cell), CreatureAction.Walking, animal.species.gait.walk, moving = true)
             }
             if (ground.land && animal.food < ScentHunger) {
-                val trail = if (animal.goal?.need == Need.Roam && animal.goal.cell != animal.cell && (tick + animal.id) % 200L != 0L) animal.goal.cell
+                val trail = if (animal.goal?.need == Need.Roam && animal.goal.cell != animal.cell && (tick + animal.id) % ScentRefresh != 0L) animal.goal.cell
                     else scent(animal, 1, step)
                 if (trail != null) return ground.travel(animal, Goal(Need.Roam, trail), CreatureAction.Walking, animal.species.gait.walk, moving = true)
             }
             return null
         }
         val members = step.animals.filter { it.species == Species.Wolf && step.packOf[it.id] == packId }
-        val leader = members.first()
+        // Rules v14: the pack follows the grown wolf that leads its hunts, never a pup that happens to come first.
+        val leader = if (ground.land) members.firstOrNull { it.matureAt <= tick } ?: members.first() else members.first()
         val phase = step.phase
         // Dusk: the pack gathers at the den and howls.
         if (phase in 600 until 610 && chebyshev(animal.cell, pack.den) <= 4) {
             return animal.copy(goal = Goal(Need.Den, pack.den), action = CreatureAction.Howling,
                 life = life.copy(busyUntil = tick + HowlTicks, stride = 0))
         }
-        // By day a fed pack rests at the den.
-        if (!step.night && phase < 560 && animal.food >= 420) {
+        // By day a fed pack rests at the den. Rules v14: the pack rests only when it is fed as a whole, so a hungry pack
+        // keeps hunting through the day instead of sleeping while its leader starves.
+        val fed = if (ground.land) members.sumOf { it.food } / members.size >= ScentHunger else animal.food >= 420
+        if (!step.night && phase < 560 && fed) {
             if (chebyshev(animal.cell, pack.den) <= 1) {
                 return animal.copy(goal = Goal(Need.Den, pack.den), energy = minOf(MaxReserve, animal.energy + 20),
                     action = CreatureAction.Sleeping, life = life.copy(stride = 0))
@@ -259,7 +275,9 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         val prior = animal.goal
         val hunger = members.sumOf { it.food } / members.size
         val range = if (hunger < 450) ground.limits.hungryTerritory else Territory
-        val patrol = if (prior?.need == Need.Roam && prior.cell != animal.cell && (tick + animal.id) % 200L != 0L) prior.cell
+        // Rules v14: a hungry pack re-reads the scent often, so it closes on prey that moved instead of the cell it left.
+        val keep = if (ground.land && hunger < ScentHunger) ScentRefresh else 200L
+        val patrol = if (prior?.need == Need.Roam && prior.cell != animal.cell && (tick + animal.id) % keep != 0L) prior.cell
             // Rules v14: a hungry pack follows the scent of prey beyond its usual round.
             else (if (ground.land && hunger < ScentHunger) scent(animal, members.size, step) else null)
                 ?: roamCell(animal, pack.den, range, { true }, tick)

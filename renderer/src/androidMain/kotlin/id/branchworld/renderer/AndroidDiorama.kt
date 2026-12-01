@@ -18,6 +18,7 @@ import de.fabmax.kool.KoolConfigAndroid
 import de.fabmax.kool.createKoolContext
 import de.fabmax.kool.platform.KoolContextAndroid
 import de.fabmax.kool.platform.KoolSurfaceView
+import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
@@ -27,15 +28,15 @@ import id.branchworld.renderer.input.TouchGestureTracker
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderSource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLContext
 import javax.microedition.khronos.egl.EGLDisplay
 import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 class AndroidDiorama(context: Context) : WorldViewport {
     private val appContext = context.applicationContext
@@ -49,7 +50,7 @@ class AndroidDiorama(context: Context) : WorldViewport {
                 try {
                     AndroidRenderer.surface(appContext)
                 } catch (error: IllegalStateException) {
-                    controller.status.value = ViewportStatus.Failed("Renderer unavailable. Reopen the app to try again.")
+                    controller.status.value = ViewportStatus.Failed(ViewportMessage.ReopenApp)
                     android.util.Log.e("BranchWorldRenderer", "Could not start the Kool surface", error)
                     View(it)
                 }

@@ -113,6 +113,10 @@ float3 coat(float3 source, int variant) {
         return mix(source, float3(light * 0.60, light * 0.64, light * 0.72), 0.85);
     }
     if (variant == 3) return source * float3(1.38, 0.80, 0.46);
+    if (variant == 4) {
+        float light = dot(source, float3(0.35, 0.50, 0.15));
+        return mix(source, float3(light * 0.98, light * 0.70, light * 0.48), 0.85);
+    }
     return source;
 }
 

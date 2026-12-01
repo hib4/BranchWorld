@@ -36,6 +36,13 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
     var plantedCover: List<GridCell> = emptyList()
     var bareCover: Set<GridCell> = emptySet()
     var cover: Set<GridCell> = naturalCover
+        private set(value) {
+            field = value
+            nearCover = around(value)
+        }
+    /** Cover cells and their four neighbours: where a rabbit grazes within a dash of hiding. Kept with [cover]. */
+    var nearCover: Set<GridCell> = around(naturalCover)
+        private set
     var warrenCells: Set<GridCell> = emptySet()
     val fields = LinkedHashMap<GridCell, IntArray>()
     var fieldBuilds = 0
@@ -62,6 +69,19 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
                 addAll(navigation.adjacent(cell))
             }
         }
+    }
+
+    /** Exactly the cells in [cells] or with a walkable neighbour in it; candidates are the 3×3 around each cell. */
+    private fun around(cells: Set<GridCell>): Set<GridCell> {
+        val near = HashSet<GridCell>(cells.size * 2)
+        for (cell in cells) {
+            for (dz in -1..1) for (dx in -1..1) {
+                val candidate = GridCell(cell.x + dx, cell.z + dz)
+                if (candidate in near || !grid.contains(candidate.x, candidate.z)) continue
+                if (candidate in cells || navigation.adjacent(candidate).any(cells::contains)) near += candidate
+            }
+        }
+        return near
     }
 
     /** A rabbit down its warren cannot be caught; cover only makes a catch harder. */

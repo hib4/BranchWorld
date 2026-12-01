@@ -13,10 +13,13 @@ import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.util.Uint8Buffer
 import de.fabmax.kool.util.releaseWith
 import de.fabmax.kool.util.useRaw
+import id.branchworld.game.platform.DevLog
+import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
 import id.branchworld.renderer.diagnostics.DioramaOutput
 import id.branchworld.renderer.diagnostics.FrameTiming
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,7 +31,6 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
-import kotlin.math.roundToInt
 
 internal class DesktopFrameOutput(private val controller: PreviewController) : DioramaOutput {
     val frame = MutableStateFlow<ImageBitmap?>(null)
@@ -101,7 +103,7 @@ internal class DesktopFrameOutput(private val controller: PreviewController) : D
                 if (!current.reported && controller.status.value == ViewportStatus.Ready) {
                     current.reported = true
                     val elapsed = controller.enteredAt.value?.elapsedNow()?.inWholeMilliseconds
-                    println("BranchWorldRenderer composeAssetFrameMs=$elapsed viewport=${pixels.width}x${pixels.height}")
+                    DevLog.info { "BranchWorldRenderer composeAssetFrameMs=$elapsed viewport=${pixels.width}x${pixels.height}" }
                 }
                 if (current.reported) current.timing.frame()
             } catch (error: CancellationException) {
@@ -109,8 +111,8 @@ internal class DesktopFrameOutput(private val controller: PreviewController) : D
             } catch (error: Exception) {
                 if (target !== current) return@launch
                 current.failed = true
-                controller.status.value = ViewportStatus.Failed("Could not display the rendered island")
-                error.printStackTrace()
+                controller.status.value = ViewportStatus.Failed(ViewportMessage.DisplayFailed)
+                DevLog.warn("BranchWorldRenderer displayFailed", error)
             }
         }
     }

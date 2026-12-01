@@ -10,12 +10,16 @@ import de.fabmax.kool.scene.Node
 import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.util.Time
 import de.fabmax.kool.util.releaseDelayed
+import id.branchworld.game.platform.DevLog
+import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.renderer.camera.FocusFraming
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
 import id.branchworld.renderer.camera.eye
 import id.branchworld.renderer.diagnostics.DioramaOutput
 import id.branchworld.renderer.diagnostics.FrameTiming
+import id.branchworld.renderer.geometry.Point3
+import id.branchworld.renderer.geometry.placeSigns
 import id.branchworld.renderer.lighting.coastalLight
 import id.branchworld.renderer.scene.effects.FireDetails
 import id.branchworld.renderer.scene.effects.ShapingDetails
@@ -25,6 +29,7 @@ import id.branchworld.renderer.scene.life.HerdTrail
 import id.branchworld.renderer.scene.life.LifeDetails
 import id.branchworld.renderer.scene.life.LivingEcho
 import id.branchworld.renderer.scene.life.LocalDetails
+import id.branchworld.renderer.scene.life.ThoughtSignMeshes
 import id.branchworld.renderer.scene.life.VillageModels
 import id.branchworld.renderer.scene.life.loadCreatureAssets
 import id.branchworld.simulation.ecology.environment.Weather
@@ -61,6 +66,7 @@ internal class DioramaSession(
     private var herdTrail: HerdTrail? = null
     private var localDetails: LocalDetails? = null
     private var lifeDetails: LifeDetails? = null
+    private var thoughtSigns: ThoughtSignMeshes? = null
     private var previousClimate: ClimatePose? = null
     private var previousOpening = false
     private val framing = FocusFraming()
@@ -162,6 +168,8 @@ internal class DioramaSession(
         }
         wildlife?.show(snapshot, request.reducedMotion)
         lifeDetails?.show(request.placement, request.selected?.let { wildlife?.shownAt(it) }, snapshot.life, time, request.reducedMotion)
+        thoughtSigns?.show(if (!request.signs) emptyList() else placeSigns(snapshot.creatures,
+            { id -> wildlife?.shownAt(id)?.let { Point3(it.x, it.y, it.z) } }, Point3(eye.x, eye.y, eye.z), time, request.reducedMotion))
         pines?.show(snapshot.settlements.orEmpty(), snapshot.fire?.stands.orEmpty())
         settlements?.show(snapshot.settlements.orEmpty(), snapshot.tick, snapshot.climate?.dayPhase ?: 0.2f, world.terrain,
             request.reducedMotion, time)
@@ -175,8 +183,8 @@ internal class DioramaSession(
             if (Time.frameCount == assetFrame + 1) {
                 val size = context.window.framebufferSize
                 val elapsed = controller.enteredAt.value?.elapsedNow()?.inWholeMilliseconds
-                println("BranchWorldRenderer seed=${world.terrain.key.seed} firstAssetFrameMs=$elapsed backend=${context.backend.name} gpu=${context.backend.deviceName} nativeSurface=${size.x}x${size.y}")
-                println("BranchWorldRenderer activeBytes buffers=${BackendStats.totalBufferSize} textures=${BackendStats.totalTextureSize}")
+                DevLog.info { "BranchWorldRenderer seed=${world.terrain.key.seed} firstAssetFrameMs=$elapsed backend=${context.backend.name} gpu=${context.backend.deviceName} nativeSurface=${size.x}x${size.y}" }
+                DevLog.info { "BranchWorldRenderer activeBytes buffers=${BackendStats.totalBufferSize} textures=${BackendStats.totalTextureSize}" }
             }
             if (Time.frameCount > assetFrame) controller.status.value = ViewportStatus.Ready
             timing.frame(mode)
@@ -196,7 +204,10 @@ internal class DioramaSession(
         herdTrail = HerdTrail(scene, world.terrain, world.herdRoute)
         if (opening.shaping != null) shapingDetails = ShapingDetails(scene, world.terrain, compact = output == null)
         if (opening.fire != null) fireDetails = FireDetails(scene, world.terrain, compact = output == null)
-        if (opening.life != null) lifeDetails = LifeDetails(scene, world.terrain)
+        if (opening.life != null) {
+            lifeDetails = LifeDetails(scene, world.terrain)
+            thoughtSigns = ThoughtSignMeshes(scene)
+        }
         controller.status.value = ViewportStatus.Loading
         output?.attach(scene)
         context.addScene(scene)
@@ -235,6 +246,7 @@ internal class DioramaSession(
         timingMode = null
         localDetails = null
         lifeDetails = null
+        thoughtSigns = null
         propModels = emptyList()
         pines = null
         settlements = null
@@ -268,8 +280,8 @@ internal class DioramaSession(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            if (isCurrent()) controller.status.value = ViewportStatus.Failed("Island assets could not load. Go home and reopen the island to retry.")
-            println("BranchWorldRenderer assetsFailed: ${error.stackTraceToString()}")
+            if (isCurrent()) controller.status.value = ViewportStatus.Failed(ViewportMessage.AssetsFailed)
+            DevLog.warn("BranchWorldRenderer assetsFailed", error)
         }
     }
 }

@@ -53,12 +53,13 @@ import id.branchworld.game.ui.theme.LocalUi
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.theme.chapterPaint
 import id.branchworld.game.ui.world.dayOf
+import id.branchworld.game.ui.world.historyTitle
 import id.branchworld.game.ui.world.islandTitle
 import id.branchworld.simulation.core.WatershedWorldgenVersion
 import id.branchworld.simulation.ecology.chapters.IslandSeeds
 import id.branchworld.simulation.terrain.TerrainKey
-import org.jetbrains.compose.resources.stringResource
 import kotlin.random.Random
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,7 +86,7 @@ private fun StoryCard(story: Story, profile: PlayerProfile, onBegin: () -> Unit)
         Text(stringResource(story.premise), style = MaterialTheme.typography.bodySmall, color = Wood.WalnutSoft)
         val status = when {
             !unlocked -> stringResource(Res.string.story_locked, stringResource(checkNotNull(story.previous).title))
-            record != null -> stringResource(Res.string.story_closed, record.branchName)
+            record != null -> stringResource(Res.string.story_closed, historyTitle(record.branchName))
             entry != null -> stringResource(Res.string.story_progress, dayOf(entry.tick), entry.branches)
             else -> null
         }

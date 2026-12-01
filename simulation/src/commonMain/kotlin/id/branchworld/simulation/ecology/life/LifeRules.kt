@@ -137,7 +137,8 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
             val rested = !ground.land || checkNotNull(leader.life).stamina >= HuntStamina
             if (current.target == 0L && settled && rested && (tick + pack.id) % ScanEvery == 0L) {
                 val hunger = members.sumOf { it.food } / members.size
-                if (hunger < packHunger(tick)) {
+                // Rules v14: by day a pack sets out once it is hungry enough to follow scent, not only when nearly starving.
+                if (hunger < if (ground.land) maxOf(packHunger(tick), ScentHunger) else packHunger(tick)) {
                     val seen = start.asSequence()
                         .filter { it.species in Species.Wolf.prey() && (it.species != Species.Deer || members.size >= 2) && !ground.refuge(it) }
                         .filter { prey -> members.any { ground.sees(it.cell, prey.cell, WolfSight) } }

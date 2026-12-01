@@ -1,6 +1,7 @@
 package id.branchworld.game.ui.world.hud
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -114,7 +116,7 @@ internal fun LivingTopBoard(title: String, pose: WorldRenderProjection?, wide: B
                 for (species in Species.entries) {
                     val count = census[species] ?: 0
                     if (count == 0) continue
-                    val label = "${species.plural()} $count"
+                    val label = stringResource(Res.string.hud_census_chip, species.plural(), count)
                     Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Wood.BeechLight).padding(horizontal = 8.dp, vertical = 3.dp)
                         .semantics(mergeDescendants = true) { contentDescription = label },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -129,15 +131,26 @@ internal fun LivingTopBoard(title: String, pose: WorldRenderProjection?, wide: B
 
 /** Play, pause and how fast time runs. */
 @Composable
-internal fun TimeControls(playing: Boolean, speed: WorldSpeed, enabled: Boolean, onToggle: () -> Unit, onSpeed: (WorldSpeed) -> Unit) {
+internal fun TimeControls(playing: Boolean, speed: WorldSpeed, enabled: Boolean, onToggle: () -> Unit, onSpeed: (WorldSpeed) -> Unit,
+    /** Narrow screens: one block that steps through the speeds instead of four. */
+    cycle: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PegButton(if (playing) GameIcons.Pause else GameIcons.Play,
             stringResource(if (playing) Res.string.pause_world else Res.string.play_world), onToggle, enabled,
             Modifier.tourAnchor(TourTarget.Play))
+        if (cycle) {
+            val label = stringResource(speed.label)
+            val spoken = stringResource(Res.string.hud_speed_cycle, label)
+            val next = WorldSpeed.entries[(speed.ordinal + 1) % WorldSpeed.entries.size]
+            Block(label, { onSpeed(next) }, Modifier.tourAnchor(TourTarget.Speed).semantics { contentDescription = spoken },
+                paint = if (speed == WorldSpeed.Normal) Wood.BeechLight else Wood.Woad, size = BlockSize.Compact, enabled = enabled)
+            return@Row
+        }
         Row(Modifier.selectableGroup().tourAnchor(TourTarget.Speed), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for (option in WorldSpeed.entries) {
                 val label = stringResource(option.label)
-                Block(label, { onSpeed(option) }, Modifier.semantics { contentDescription = "Speed $label" },
+                val speedLabel = stringResource(Res.string.hud_speed_option, label)
+                Block(label, { onSpeed(option) }, Modifier.semantics { contentDescription = speedLabel },
                     paint = if (option == speed) Wood.Woad else Wood.BeechLight, size = BlockSize.Compact, selected = option == speed,
                     enabled = enabled)
             }
@@ -155,18 +168,28 @@ private val WorldSpeed.label get() = when (this) {
 /** The player's hand: wooden pegs for every animal, plant and the lifting hand. One is always chosen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlacePalette(tool: PlaceTool, compact: Boolean, onTool: (PlaceTool) -> Unit) {
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+internal fun PlacePalette(tool: PlaceTool, compact: Boolean, oneRow: Boolean = false,
+    /** With [compact], the chosen piece still shows its name, so the player sees what a tap will set down. */
+    labelChosen: Boolean = false, onTool: (PlaceTool) -> Unit) {
+    // On a phone the palette is one row that scrolls sideways when the screen is narrower than the pieces.
+    val pieces = @Composable {
         for (option in PlaceTool.entries) {
             val chosen = option == tool
             val anchor = option.tourTarget?.let { Modifier.tourAnchor(it) } ?: Modifier
-            Block(stringResource(option.label), { onTool(option) }, anchor, icon = option.icon, iconOnly = compact,
+            Block(stringResource(option.label), { onTool(option) }, anchor, icon = option.icon, iconOnly = compact && !(labelChosen && chosen),
                 paint = when {
                     !chosen -> Wood.BeechLight
                     option == PlaceTool.Eraser -> Wood.Madder
                     option == PlaceTool.Inspect -> Wood.Woad
                     else -> Wood.Leaf
                 }, size = BlockSize.Compact, selected = chosen)
+        }
+    }
+    if (oneRow) {
+        Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { pieces() }
+    } else {
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            pieces()
         }
     }
 }
@@ -288,7 +311,8 @@ private fun Meter(label: String, value: Int) {
         fraction < 0.45f -> Wood.Weld
         else -> Wood.Leaf
     }
-    Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "$label ${(fraction * 100).toInt()}%" },
+    val spoken = stringResource(Res.string.hud_meter, label, (fraction * 100).toInt())
+    Row(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = Wood.WalnutSoft)
         Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Wood.BeechEdge.copy(alpha = 0.45f))) {

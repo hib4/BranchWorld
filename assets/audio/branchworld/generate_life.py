@@ -89,6 +89,8 @@ def write(name, signal, peak_db):
 
 
 if __name__ == '__main__':
-    write('wolf-howl.wav', howl(), -8.0)
-    write('rabbit-thump.wav', thump(), -10.0)
+    # Levels set against the ambience (measured 2026-12-01): the sunlit bed sits near -31 dBFS RMS and rain near -28.
+    # Each cue's loudest 50 ms lands about -22 to -24 dBFS: clear over the island, not over the music or the interface.
+    write('wolf-howl.wav', howl(), -16.5)
+    write('rabbit-thump.wav', thump(), -16.0)
     write('catch-scuffle.wav', scuffle(), -14.0)

@@ -1,6 +1,7 @@
 package id.branchworld.game.domain.session
 
 import id.branchworld.game.domain.IslandSessionKey
+import id.branchworld.game.platform.DevLog
 import id.branchworld.simulation.core.RangeRulesVersion
 import id.branchworld.simulation.ecology.EcologyState
 import id.branchworld.simulation.ecology.canonicalHash
@@ -14,13 +15,13 @@ import id.branchworld.simulation.save.WorldCode
 import id.branchworld.simulation.terrain.TerrainMap
 import id.branchworld.simulation.timeline.Timeline
 import id.branchworld.simulation.timeline.TimelineCheckpoint
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import kotlin.time.TimeSource
 
 /** An open world as the interface sees it: who it is, its clock, and what the view and panels show. */
 internal interface OpenWorld {
@@ -130,12 +131,12 @@ internal class WorldSessionCore(
             if (inspectEvent) {
                 feedback.value = feedback.value.copy(applied = replayed.engine.interventionResults)
             }
-            println("BranchWorldTimeline seek branch=$branch tick=$tick hash=${timeline.state.canonicalHash()} seekMs=${started.elapsedNow().inWholeMilliseconds}")
+            DevLog.info { "BranchWorldTimeline seek branch=$branch tick=$tick hash=${timeline.state.canonicalHash()} seekMs=${started.elapsedNow().inWholeMilliseconds}" }
         } catch (error: CancellationException) {
             timelineState.value = timelineStatus()
             throw error
         } catch (error: Exception) {
-            println("BranchWorldTimeline seek failed: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldTimeline seek failed", error)
             timelineState.value = timelineStatus(failed = true)
         }
     }

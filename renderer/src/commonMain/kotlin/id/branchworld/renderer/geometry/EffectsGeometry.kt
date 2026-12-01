@@ -481,22 +481,62 @@ internal fun TerrainMap.livingEcho(echo: LivingEchoProjection): SurfaceMesh {
             out.triangle(a, c, b)
             out.triangle(c, d, b)
         }
-        ghostBody(out, Point3(x, floor + size * 0.85f, z), size, size * 0.8f, tint.copy(a = 0.58f))
-        ghostBody(out, Point3(x + size * 0.55f, floor + size * 1.55f, z), size * 0.48f, size * 0.48f, tint.copy(a = 0.7f))
+        ghostFigure(out, other.species, Point3(x, floor, z), size, tint)
     }
     return out.build()
 }
 
-/** A faceted ellipsoid, [radius] wide and [height] tall, for the other history's animals. */
-private fun ghostBody(out: MeshArrays, center: Point3, radius: Float, height: Float, color: Rgba) {
+/**
+ * The other history's animal as a translucent silhouette of its kind, standing at [foot] and facing +x: a round rabbit
+ * with upright ears, a deer on long legs with its neck raised, a low wolf with snout and tail, a small fox with a brush.
+ */
+internal fun ghostFigure(out: MeshArrays, species: Species, foot: Point3, size: Float, tint: Rgba) {
+    val body = tint.copy(a = 0.58f)
+    val head = tint.copy(a = 0.7f)
+    fun part(dx: Float, dy: Float, dz: Float, rx: Float, ry: Float, rz: Float, color: Rgba) =
+        ghostBody(out, Point3(foot.x + dx * size, foot.y + dy * size, foot.z + dz * size), rx * size, ry * size, rz * size, color)
+    fun legs(reach: Float, spread: Float, height: Float) {
+        for (fore in listOf(-reach, reach)) for (side in listOf(-spread, spread)) part(fore, height / 2, side, 0.11f, height / 2, 0.11f, body)
+    }
+    when (species) {
+        Species.Rabbit -> {
+            part(0f, 0.85f, 0f, 1f, 0.8f, 1f, body)
+            part(0.55f, 1.5f, 0f, 0.48f, 0.45f, 0.45f, head)
+            for (side in listOf(-0.16f, 0.16f)) part(0.45f, 2.2f, side, 0.12f, 0.42f, 0.1f, head)
+        }
+        Species.Deer -> {
+            legs(0.62f, 0.28f, 1.1f)
+            part(0f, 1.45f, 0f, 1.05f, 0.5f, 0.5f, body)
+            part(0.85f, 2.0f, 0f, 0.2f, 0.55f, 0.2f, body)
+            part(1.05f, 2.5f, 0f, 0.36f, 0.24f, 0.24f, head)
+        }
+        Species.Wolf -> {
+            legs(0.65f, 0.26f, 0.8f)
+            part(0f, 1.1f, 0f, 1.15f, 0.48f, 0.5f, body)
+            part(1.1f, 1.4f, 0f, 0.4f, 0.34f, 0.34f, head)
+            part(1.5f, 1.3f, 0f, 0.28f, 0.13f, 0.14f, head)
+            part(-1.3f, 0.85f, 0f, 0.5f, 0.12f, 0.12f, body)
+        }
+        Species.Fox -> {
+            legs(0.55f, 0.22f, 0.6f)
+            part(0f, 0.85f, 0f, 1f, 0.4f, 0.42f, body)
+            part(0.95f, 1.1f, 0f, 0.36f, 0.3f, 0.3f, head)
+            for (side in listOf(-0.14f, 0.14f)) part(0.9f, 1.45f, side, 0.08f, 0.17f, 0.08f, head)
+            part(-1.25f, 0.8f, 0f, 0.65f, 0.26f, 0.26f, body)
+        }
+    }
+}
+
+/** A faceted ellipsoid with radii [rx], [ry] (half its height) and [rz], for the other history's animals. */
+private fun ghostBody(out: MeshArrays, center: Point3, rx: Float, ry: Float, rz: Float, color: Rgba) {
     val sides = 7
     val bands = 4
     fun point(band: Int, side: Int): Int {
         val polar = PI * band / bands
         val angle = PI * 2 * side / sides
         val ring = sin(polar).toFloat()
-        val p = Point3(center.x + cos(angle).toFloat() * ring * radius, center.y - cos(polar).toFloat() * height,
-            center.z + sin(angle).toFloat() * ring * radius)
+        val p = Point3(center.x + cos(angle).toFloat() * ring * rx, center.y - cos(polar).toFloat() * ry,
+            center.z + sin(angle).toFloat() * ring * rz)
         return out.vertex(p, Point3(0f, 1f, 0f), color)
     }
     for (band in 0 until bands) for (side in 0 until sides) {

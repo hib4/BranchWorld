@@ -299,7 +299,7 @@ class DesktopOnboardingUiTest {
             placed = source.poses.value.creatures.size
             // Leaving for the title keeps the world and the tour's place in it.
             tap("Menu")
-            tap("Return to title")
+            tap("Return to home")
             waitUntil(timeoutMillis = 5_000) { store.profile.contains("\"step\":\"meet\"") }
         }
         runDesktopComposeUiTest(width = 1280, height = 800) {

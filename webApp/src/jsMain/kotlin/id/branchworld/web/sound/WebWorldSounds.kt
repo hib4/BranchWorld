@@ -1,11 +1,13 @@
 package id.branchworld.web.sound
 
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.sound.AmbienceLayer
 import id.branchworld.game.platform.sound.MusicGlide
 import id.branchworld.game.platform.sound.MusicTrack
 import id.branchworld.game.platform.sound.WorldAmbience
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.platform.sound.WorldSoundPlayer
+import kotlin.js.Promise
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CompletableDeferred
@@ -15,7 +17,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import org.w3c.dom.events.Event
-import kotlin.js.Promise
 
 /**
  * WebAudio playback mirroring the desktop mix: one-shot cues and looping ambience layers that glide to
@@ -76,7 +77,7 @@ internal class WebWorldSounds : WorldSoundPlayer {
     override fun duckAmbience(level: Float) {
         if (context == null || duck == level) return
         duck = level
-        console.log("BranchWorldSound Ambience level $level")
+        devLog("BranchWorldSound Ambience level $level")
         for ((layer, loop) in loops) loop.gain.gain.setTargetAtTime(mix.volume(layer) * duck, context.currentTime, GlideSeconds)
     }
 
@@ -103,7 +104,7 @@ internal class WebWorldSounds : WorldSoundPlayer {
             element.onended = {
                 if (piece === next) {
                     piece = null
-                    console.log("BranchWorldSound Music ${track.name} ended")
+                    devLog("BranchWorldSound Music ${track.name} ended")
                     ended()
                 }
             }
@@ -127,7 +128,7 @@ internal class WebWorldSounds : WorldSoundPlayer {
         next.gain.gain.setValueAtTime(0, now)
         next.gain.gain.linearRampToValueAtTime(MusicGlide.Volume, now + MusicGlide.FadeInMillis / 1000.0)
         val playing = next.element.play()
-        (playing as? Promise<dynamic>)?.then({ _: dynamic -> console.log("BranchWorldSound Music ${next.track.name} started") },
+        (playing as? Promise<dynamic>)?.then({ _: dynamic -> devLog("BranchWorldSound Music ${next.track.name} started") },
             { _: dynamic -> waitingForPlayer = next }) // Autoplay waits for the first tap or key press.
     }
 
@@ -140,7 +141,7 @@ internal class WebWorldSounds : WorldSoundPlayer {
         window.setTimeout({
             gone.element.pause()
             gone.gain.disconnect()
-            console.log("BranchWorldSound Music ${gone.track.name} faded")
+            devLog("BranchWorldSound Music ${gone.track.name} faded")
         }, MusicGlide.FadeOutMillis.toInt())
     }
 
@@ -194,4 +195,9 @@ internal class WebWorldSounds : WorldSoundPlayer {
             }
         }
     }
+}
+
+/** Routine sound lines, only in a development session. */
+private fun devLog(message: String) {
+    if (DevLog.verbose) console.log(message)
 }

@@ -15,8 +15,9 @@ import branchworld.shared.generated.resources.day_morning
 import branchworld.shared.generated.resources.day_night
 import branchworld.shared.generated.resources.earlier_rules_title
 import branchworld.shared.generated.resources.history_first
-import id.branchworld.game.domain.IslandSessionKey
+import branchworld.shared.generated.resources.timeline_default_name
 import id.branchworld.game.data.PlayerProfile
+import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.ui.legacy.Story
 import id.branchworld.simulation.ecology.environment.DayLength
 import id.branchworld.simulation.timeline.BranchSummary
@@ -63,5 +64,17 @@ internal fun worldTitle(key: IslandSessionKey, profile: PlayerProfile?): String 
 
 /** A history's name as the player reads it: the world's first history is "The first history", not a stored label. */
 @Composable
-internal fun BranchSummary.title(): String =
-    if (parentId == null && name == RootBranchName) stringResource(Res.string.history_first) else name
+internal fun BranchSummary.title(): String = historyTitle(name, root = parentId == null)
+
+/**
+ * A stored history name as the player reads it. The simulation names histories in plain data ("Main", and "History N"
+ * for those rebuilt from a world code); the interface words them. Names the player chose are shown as written.
+ */
+@Composable
+internal fun historyTitle(name: String, root: Boolean = name == RootBranchName): String {
+    if (root && name == RootBranchName) return stringResource(Res.string.history_first)
+    val number = CodedHistory.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
+    return if (number != null) stringResource(Res.string.timeline_default_name, number) else name
+}
+
+private val CodedHistory = Regex("History (\\d+)")

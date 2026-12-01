@@ -15,15 +15,17 @@ import kotlin.time.TimeSource
 
 /**
  * Exploration only (E-L4/E-L5): runs when build/verification/bigger-island/probe.txt exists. On each large gallery
- * island it (1) leaves 6 rabbits and 3 wolves alone for the requested ticks, and (2) fills every species to its rules
- * v13 limit and times the step.
+ * island it (1) leaves 6 rabbits and 3 wolves alone for the requested ticks, and (2) fills every species to its limit
+ * under the requested rules ("ticks [rules]", rules v13 by default) and times the step.
  */
 class LargeLifeProbe {
     @Test
     fun probe() {
         val request = File("../build/verification/bigger-island/probe.txt")
         if (!request.exists()) return
-        val ticks = request.readText().trim().toIntOrNull() ?: 24_000
+        val words = request.readText().trim().split(" ")
+        val ticks = words[0].toIntOrNull() ?: 24_000
+        val rules = words.getOrNull(1)?.toIntOrNull() ?: LargeLifeRulesVersion
         val out = StringBuilder()
         for (seed in IslandSeeds) {
             val terrain = IslandGenerator.generate(TerrainKey(seed, LargeWatershedWorldgenVersion))
@@ -31,7 +33,7 @@ class LargeLifeProbe {
             val spawn = island.navigation.spawn
 
             // (1) The first essential experience, on four times the land.
-            val engine = EcologyEngine(terrain, rulesVersion = LargeLifeRulesVersion, island = island)
+            val engine = EcologyEngine(terrain, rulesVersion = rules, island = island)
             val meadow = island.roamCells(Species.Rabbit).sortedBy { octile(it, spawn) }
             val far = island.reachable.filter { octile(it, spawn) in 110..140 }.sortedBy { octile(it, spawn) * 100_000 + island.grid.cellId(it) }
             meadow.filterIndexed { i, _ -> i % 5 == 0 }.take(6).forEach { check(engine.place(Species.Rabbit, it)) }
@@ -56,8 +58,8 @@ class LargeLifeProbe {
             out.append("  deaths $causes\n  soak step p50=${soak[ticks / 2]}us p95=${soak[ticks * 95 / 100]}us max=${soak.last()}us\n")
 
             // (2) Every species at its limit, spread over the whole island.
-            val full = EcologyEngine(terrain, rulesVersion = LargeLifeRulesVersion, island = island)
-            val limits = LifeLimits.Large
+            val full = EcologyEngine(terrain, rulesVersion = rules, island = island)
+            val limits = LifeLimits.of(terrain.grid, rules)
             val spread = island.reachable.filterIndexed { i, _ -> i % 37 == 0 }
             var next = 0
             for (species in Species.entries) {
@@ -68,7 +70,16 @@ class LargeLifeProbe {
                 full.advance()
             }
             val crowd = full.state.creatures.size
-            repeat(600) { full.advance() }
+            // While the island is still full: the first 600 ticks after every limit is reached.
+            val fresh = LongArray(600)
+            for (i in fresh.indices) {
+                val mark = TimeSource.Monotonic.markNow()
+                full.advance()
+                fresh[i] = mark.elapsedNow().inWholeMicroseconds
+            }
+            fresh.sort()
+            out.append("  full ($crowd placed, ${full.state.creatures.size} after 600 ticks) step p50=${fresh[300]}us " +
+                "p95=${fresh[570]}us max=${fresh.last()}us\n")
             val samples = LongArray(3000)
             for (i in samples.indices) {
                 val mark = TimeSource.Monotonic.markNow()
@@ -80,6 +91,6 @@ class LargeLifeProbe {
                 "p95=${samples[2850]}us max=${samples.last()}us\n")
         }
         println(out)
-        File("../build/verification/bigger-island/E-L4-E-L5.txt").writeText(out.toString())
+        File("../build/verification/bigger-island/E-L4-E-L5-rules$rules.txt").writeText(out.toString())
     }
 }

@@ -3,6 +3,7 @@ package id.branchworld.game.data
 import id.branchworld.game.domain.IslandGallery
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.session.IslandLoad
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.simulation.core.canonicalHash
 import id.branchworld.simulation.ecology.canonicalHash
@@ -15,12 +16,12 @@ import id.branchworld.simulation.save.WorldCodeProblem
 import id.branchworld.simulation.terrain.IslandGenerator
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.timeline.Timeline
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import kotlin.time.TimeSource
 
 /**
  * Opens, caches and keeps the player's worlds. Each world lives in its own named slot of a [WorldSaveStore]; the
@@ -68,7 +69,7 @@ internal class WorldRepository {
                 val generationUs = started.elapsedNow().inWholeMicroseconds
                 val timeline = Timeline.start(terrain, rulesVersion = key.rules, chapter = key.chapter,
                     start = key.start ?: id.branchworld.simulation.ecology.life.WorldStart.Empty)
-                println("BranchWorldTerrain seed=${key.terrain.seed} version=${key.terrain.worldgenVersion} rules=${key.rules} hash=${terrain.digest.toString(16)} props=${terrain.propCount} generationUs=$generationUs readyUs=${started.elapsedNow().inWholeMicroseconds}")
+                DevLog.info { "BranchWorldTerrain seed=${key.terrain.seed} version=${key.terrain.worldgenVersion} rules=${key.rules} hash=${terrain.digest.toString(16)} props=${terrain.propCount} generationUs=$generationUs readyUs=${started.elapsedNow().inWholeMicroseconds}" }
                 IslandLoad.Ready(terrain, timeline, worldSlot = key.worldSlot)
             }
             if (load.value === loading) publish(ready)
@@ -76,7 +77,7 @@ internal class WorldRepository {
             if (load.value === loading) load.value = if (previous is IslandLoad.Loading) IslandLoad.Empty else previous
             throw error
         } catch (error: Exception) {
-            println("BranchWorldTerrain generationFailed key=$key ${error.stackTraceToString()}")
+            DevLog.warn("BranchWorldTerrain generationFailed key=$key", error)
             if (load.value === loading) load.value = IslandLoad.Failed(key)
         }
     }
@@ -88,7 +89,7 @@ internal class WorldRepository {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            println("BranchWorldSave slot unreadable ${key.slot}: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldSave slot unreadable ${key.slot}", error)
             unreadable.add(key.slot)
             storage.value = SaveStatus.Unreadable
             return null
@@ -98,12 +99,12 @@ internal class WorldRepository {
             val world = withContext(Dispatchers.Default) { TimelineSaveCodec.restore(bytes) }
             val island = IslandLoad.Ready(world.terrain, world.timeline, world.sharedOrigin, key.worldSlot)
             check(island.key == key) { "Slot ${key.slot} holds ${island.key}" }
-            println("BranchWorldSave opened slot=${key.slot} branch=${world.timeline.branchId} tick=${island.clock.state.tick} hash=${island.clock.state.canonicalHash()} restoreMs=${started.elapsedNow().inWholeMilliseconds}")
+            DevLog.info { "BranchWorldSave opened slot=${key.slot} branch=${world.timeline.branchId} tick=${island.clock.state.tick} hash=${island.clock.state.canonicalHash()} restoreMs=${started.elapsedNow().inWholeMilliseconds}" }
             island
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            println("BranchWorldSave slot rejected ${key.slot}: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldSave slot rejected ${key.slot}", error)
             unreadable.add(key.slot)
             storage.value = if (error is IncompatibleSave) SaveStatus.Incompatible else SaveStatus.Corrupt
             null
@@ -124,13 +125,13 @@ internal class WorldRepository {
             val started = TimeSource.Monotonic.markNow()
             val bytes = withContext(Dispatchers.Default) { TimelineSaveCodec.encode(checkpoint, island.sharedOrigin) }
             if (!store.writeFile(key.slot, bytes)) return null
-            println("BranchWorldSave autosaved slot=${key.slot} branch=${active.id} tick=${active.head.tick} branches=${checkpoint.branches.size} bytes=${bytes.size} saveMs=${started.elapsedNow().inWholeMilliseconds}")
+            DevLog.info { "BranchWorldSave autosaved slot=${key.slot} branch=${active.id} tick=${active.head.tick} branches=${checkpoint.branches.size} bytes=${bytes.size} saveMs=${started.elapsedNow().inWholeMilliseconds}" }
             autosaved.value = active.head.tick
             key.atlasEntry(active.head.tick, checkpoint.branches.size, active.name)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            println("BranchWorldSave autosave failed: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldSave autosave failed", error)
             storage.value = SaveStatus.Unwritable
             null
         }
@@ -192,13 +193,13 @@ internal class WorldRepository {
             if (store.readFile(key.slot, TimelineSaveCodec.MaxBytes) == null) {
                 // Earlier schemas are re-encoded only by their own codec path; keep the original bytes exactly.
                 if (!store.writeFile(key.slot, bytes)) return null
-                println("BranchWorldSave imported legacy slot=${key.slot} tick=${active.head.tick} bytes=${bytes.size}")
+                DevLog.info { "BranchWorldSave imported legacy slot=${key.slot} tick=${active.head.tick} bytes=${bytes.size}" }
             }
             key.atlasEntry(active.head.tick, checkpoint.branches.size, active.name)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            println("BranchWorldSave legacy import skipped: ${error::class.simpleName}")
+            DevLog.warn("BranchWorldSave legacy import skipped", error)
             null
         }
     }

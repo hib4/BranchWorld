@@ -2,10 +2,11 @@ package id.branchworld.game.data
 
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.onboarding.FirstWorldTour
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.simulation.core.LargeLifeRulesVersion
-import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.core.LargeWatershedWorldgenVersion
+import id.branchworld.simulation.core.LivingLandRulesVersion
 import id.branchworld.simulation.ecology.life.WorldStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +75,7 @@ internal class ProfileRepository(private val store: WorldSaveStore?, private val
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                println("BranchWorldProfile write failed: ${error::class.simpleName}")
+                DevLog.warn("BranchWorldProfile write failed", error)
             }
         }
     }

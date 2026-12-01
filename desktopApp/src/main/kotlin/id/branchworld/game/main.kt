@@ -11,11 +11,14 @@ import id.branchworld.desktop.photo.DesktopPhotos
 import id.branchworld.desktop.sound.DesktopWorldSounds
 import id.branchworld.desktop.storage.DesktopWorldSaveStore
 import id.branchworld.game.platform.AppServices
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.HostShell
 import id.branchworld.game.ui.app.App
 import id.branchworld.renderer.DesktopDiorama
 
 fun main() {
+    // A development launch (-Dbranchworld.dev=true) prints the routine timing and sound lines.
+    DevLog.forced = System.getProperty("branchworld.dev") == "true"
     application {
         val renderer = remember { DesktopDiorama() }
         val sounds = remember { DesktopWorldSounds() }

@@ -42,6 +42,7 @@ import id.branchworld.game.domain.onboarding.TourProgress
 import id.branchworld.game.domain.places
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.platform.AppServices
+import id.branchworld.game.platform.DevLog
 import id.branchworld.game.ui.app.navigation.HomeScreen
 import id.branchworld.game.ui.app.navigation.ShellRoute
 import id.branchworld.game.ui.app.navigation.ShellState
@@ -96,6 +97,7 @@ fun App(services: AppServices = AppServices(), foreground: Boolean = true) {
     val operations = retained?.viewModelScope ?: fallbackScope
     val profile by profiles.profile.collectAsState()
     val settings = profile?.settings ?: GameSettings()
+    SideEffect { DevLog.developer = settings.developer }
     val storage by islands.saveStatus.collectAsStateWithLifecycle()
     val autosavedAt by islands.lastAutosave.collectAsStateWithLifecycle()
     val load by islands.state.collectAsStateWithLifecycle()
@@ -150,7 +152,7 @@ fun App(services: AppServices = AppServices(), foreground: Boolean = true) {
     } else null
     val selected = ui.selectedId?.takeIf { id -> pose?.creatures?.any { it.id == id } == true }
     val cameraRequest = WorldCamera(ui.focus, settings.reducedMotion, opening = !isWorld, focusRequest = ui.focusRequest,
-        targetSites = ui.shapeSites, placement = placement, selected = selected)
+        targetSites = ui.shapeSites, placement = placement, selected = selected, signs = settings.behaviourSigns)
     SideEffect { viewport?.present(cameraRequest) }
 
     fun showWorld(key: IslandSessionKey, start: Boolean) {

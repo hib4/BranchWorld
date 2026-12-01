@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** Hand-drawn line icons for the Keeper's Atlas interface. Tinted by the Icon that draws them. */
+/** Hand-drawn line icons for BranchWorld's interface. Tinted by the Icon that draws them. */
 internal object GameIcons {
     private fun icon(name: String, filled: Boolean = false, draw: PathBuilder.() -> Unit) =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
@@ -66,6 +66,13 @@ internal object GameIcons {
         moveTo(3.5f, 12f); lineTo(6f, 12f); moveTo(18f, 12f); lineTo(20.5f, 12f)
         moveTo(6f, 6f); lineTo(7.8f, 7.8f); moveTo(16.2f, 16.2f); lineTo(18f, 18f)
         moveTo(18f, 6f); lineTo(16.2f, 7.8f); moveTo(7.8f, 16.2f); lineTo(6f, 18f)
+    }
+    val Binoculars = icon("watch") {
+        moveTo(10f, 15f); arcTo(3.5f, 3.5f, 0f, true, true, 3f, 15f); arcTo(3.5f, 3.5f, 0f, true, true, 10f, 15f)
+        moveTo(21f, 15f); arcTo(3.5f, 3.5f, 0f, true, true, 14f, 15f); arcTo(3.5f, 3.5f, 0f, true, true, 21f, 15f)
+        moveTo(10f, 14f); lineTo(14f, 14f)
+        moveTo(4.5f, 12f); lineTo(7f, 6f); lineTo(9.5f, 6f)
+        moveTo(19.5f, 12f); lineTo(17f, 6f); lineTo(14.5f, 6f)
     }
     val Back = icon("back") { moveTo(14.5f, 5.5f); lineTo(8f, 12f); lineTo(14.5f, 18.5f) }
     val Close = icon("close") { moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f); moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f) }

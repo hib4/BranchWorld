@@ -168,10 +168,13 @@ internal fun Species.lifeLimit() = LifeLimits.Classic.of(this)
 
 /** What each predator hunts in rules v12. */
 internal fun Species.prey(): Set<Species> = when (this) {
-    Species.Fox -> setOf(Species.Rabbit)
-    Species.Wolf -> setOf(Species.Rabbit, Species.Deer)
+    Species.Fox -> FoxPrey
+    Species.Wolf -> WolfPrey
     else -> emptySet()
 }
+
+private val FoxPrey = setOf(Species.Rabbit)
+private val WolfPrey = setOf(Species.Rabbit, Species.Deer)
 
 internal val Species.predator get() = this == Species.Fox || this == Species.Wolf
 

@@ -21,10 +21,7 @@ internal class PreyBehaviour(private val ground: LifeGround) {
             else -> FoxSight
         }
         val scanning = animal.action != CreatureAction.Eating || (tick + animal.id) % 4L == 0L
-        val danger = step.animals.filter { other ->
-            other.species.predator && (animal.species in other.species.prey() ||
-                animal.species == Species.Fox && other.species == Species.Wolf)
-        }
+        val danger = step.dangerTo.getValue(animal.species)
         var seen: Creature? = null
         var best = Int.MAX_VALUE
         for (predator in danger) {

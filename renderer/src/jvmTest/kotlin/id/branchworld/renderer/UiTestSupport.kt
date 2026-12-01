@@ -27,9 +27,18 @@ internal fun ComposeUiTest.developerMode() {
     waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
     if (onAllNodesWithText("Stories").fetchSemanticsNodes().isNotEmpty()) return
     tap("Settings")
+    unlockDeveloperOptions()
     tap("Show earlier content")
     tap("Close")
     waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Stories").fetchSemanticsNodes().isNotEmpty() }
+}
+
+/** In Settings: seven taps on the footnote show the developer options, as a developer would. */
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.unlockDeveloperOptions() {
+    if (onAllNodesWithText("Show earlier content").fetchSemanticsNodes().isNotEmpty()) return
+    repeat(7) { tap("Settings are kept on this device.") }
+    waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Show earlier content").fetchSemanticsNodes().isNotEmpty() }
 }
 
 /** From the title screen in developer mode: Stories, then Begin on the first chapter. */
@@ -44,7 +53,7 @@ internal fun ComposeUiTest.beginFadingGrove() {
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeUiTest.returnToTitle() {
     tap("Menu")
-    tap("Return to title")
+    tap("Return to home")
 }
 
 /** The earlier stories run on the classic island (world generator 2); the title now shows a large living world. */
