@@ -94,6 +94,17 @@ class LivingClimateRulesTest {
         assertEquals(LIVING_CLIMATE_RULES_VERSION, decoded.world.timeline.state.rulesVersion)
     }
 
+    @Test
+    fun aGentleClimateWorldSavedBeforeItsFirstShowerReopens() = runSimulationTest {
+        val timeline = Timeline.start(terrain, LIVING_CLIMATE_RULES_VERSION, start = WorldStart.Wild)
+        // The opening dry spell lasts until tick 300; a player who leaves within it must find the same world.
+        for (tick in listOf(46L, 299L)) {
+            while (timeline.state.tick < tick) timeline.advance()
+            val restored = TimelineSaveCodec.restore(TimelineSaveCodec.encode(timeline.checkpoint())).timeline
+            assertEquals(timeline.state.canonicalHash(), restored.state.canonicalHash(), "saved at tick $tick")
+        }
+    }
+
     private companion object {
         const val LIVING_CLIMATE_HASH = "7d2c2e0c73fb22b9"
     }

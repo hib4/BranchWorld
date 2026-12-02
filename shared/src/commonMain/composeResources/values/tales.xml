@@ -1,0 +1,30 @@
+<resources>
+    <!-- Tales: short stories found across a world's events and its animals' lives. Each kind has two wordings. -->
+    <string name="tales_title">Tales</string>
+    <string name="tale_escape_again_a">%1$s slipped away from %2$s again</string>
+    <string name="tale_escape_again_b">%2$s missed %1$s a second time</string>
+    <string name="tale_escape_many_a">%1$s has escaped %2$s %3$d times now</string>
+    <string name="tale_escape_many_b">%2$s still can’t catch %1$s: %3$d escapes</string>
+    <string name="tale_survivor_a">%1$s escaped %2$s and lived to raise young</string>
+    <string name="tale_survivor_b">Once chased by %2$s, %1$s now has a family</string>
+    <string name="tale_hunter_a">%1$s has made %2$d catches</string>
+    <string name="tale_hunter_b">%1$s is a seasoned hunter: %2$d catches</string>
+    <string name="tale_last_a">%1$s is the last %2$s on the island</string>
+    <string name="tale_last_b">Only %1$s is left of the %3$s</string>
+    <string name="tale_pack_broken_a">The pack that formed on day %1$d has broken apart</string>
+    <string name="tale_pack_broken_b">The wolves that banded together on day %1$d have gone their own ways</string>
+    <string name="tale_pack_grown_a">%1$s’s pack has grown to %2$d</string>
+    <string name="tale_pack_grown_b">%1$s runs with a full pack of %2$d</string>
+    <string name="tale_comeback_a">%1$s came back: from %2$d to %3$d</string>
+    <string name="tale_comeback_b">Down to %2$d, the %1$s have recovered to %3$d</string>
+    <string name="tale_founder_a">%1$s, one you set down, has raised %2$d litters</string>
+    <string name="tale_founder_b">From %1$s, set down by you, %2$d litters so far</string>
+    <string name="tale_long_life_a">%1$s lived out a long life</string>
+    <string name="tale_long_life_b">%1$s grew old and died in peace</string>
+
+    <!-- Watching until something happens -->
+    <string name="skip_ahead">Watch until something happens</string>
+    <string name="skip_ahead_stop">Stop skipping ahead</string>
+    <string name="skip_ahead_running">Skipping ahead to the next moment…</string>
+    <string name="skip_ahead_quiet">Two quiet days passed</string>
+</resources>

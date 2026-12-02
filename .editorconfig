@@ -21,6 +21,7 @@ ktlint_function_naming_ignore_when_annotated_with = Composable
 # Two DSL packages are imported on demand: Compose Resources generates one accessor per string, drawable and font,
 # and Kool's KSL shader language is hundreds of operator extensions written as shader code.
 ij_kotlin_packages_to_use_import_on_demand = branchworld.shared.generated.resources.*,de.fabmax.kool.modules.ksl.lang.*
-# Theme tokens (LocalUi, LocalSpacing) and the tour's anchor registry are tree-wide UI concerns, which the Compose
-# guidance accepts as CompositionLocals.
-compose_allowed_composition_locals = LocalUi,LocalSpacing,LocalTourAnchors
+# Theme tokens (LocalUi, LocalSpacing), the tour's anchor registry and the open world's animal names
+# (LocalCreatureNames, read by the HUD, inspector, history and tales alike) are tree-wide UI concerns, which the
+# Compose guidance accepts as CompositionLocals.
+compose_allowed_composition_locals = LocalUi,LocalSpacing,LocalTourAnchors,LocalCreatureNames

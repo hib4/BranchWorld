@@ -88,10 +88,14 @@ import branchworld.shared.generated.resources.history_your_hand
 import branchworld.shared.generated.resources.plant_meadow
 import branchworld.shared.generated.resources.plant_tree
 import branchworld.shared.generated.resources.population_title
+import branchworld.shared.generated.resources.tales_title
 import branchworld.shared.generated.resources.timeline_mark_go
 import id.branchworld.game.data.Bookmark
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.domain.session.TimelineView
+import id.branchworld.game.domain.tales.Tale
+import id.branchworld.game.domain.tales.TaleSifter
+import id.branchworld.game.domain.tales.TaleSource
 import id.branchworld.game.ui.components.Block
 import id.branchworld.game.ui.components.BlockSize
 import id.branchworld.game.ui.components.Board
@@ -127,6 +131,7 @@ import id.branchworld.simulation.projection.project
 import id.branchworld.simulation.terrain.TerrainMap
 import id.branchworld.simulation.timeline.HistoryBrowser
 import id.branchworld.simulation.timeline.HistoryCategory
+import id.branchworld.simulation.timeline.HistoryCause
 import id.branchworld.simulation.timeline.HistoryEntry
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -141,6 +146,9 @@ private enum class HistoryFilter(val category: HistoryCategory?) {
 }
 
 private const val HISTORY_PAGE_SIZE = 12
+
+/** Tales shown above the history: the few most telling. */
+private const val TALES_SHOWN = 3
 
 @Composable
 internal fun ColumnScope.HistoryBoard(
@@ -181,6 +189,10 @@ internal fun ColumnScope.HistoryBoard(
         }
     }
 
+    if (island.key.living && filter == HistoryFilter.All) {
+        TalesSection(island, view, browser, terrain, ::go)
+    }
+
     val rows = remember(browser, filter) {
         browser.entries.filter {
             filter.category == null ||
@@ -219,7 +231,7 @@ internal fun ColumnScope.HistoryBoard(
                 }
             }
             if (row is HistoryEntry.World && expanded == row) {
-                CausesBoard(browser, row, terrain, enabled = !view.seeking, go = ::go)
+                CausesBoard(browser.causesOf(row.event), terrain, enabled = !view.seeking, go = ::go)
             }
         }
     }
@@ -227,6 +239,60 @@ internal fun ColumnScope.HistoryBoard(
         Block(stringResource(Res.string.history_more), { visible += HISTORY_PAGE_SIZE }, size = BlockSize.Small)
     }
 }
+
+/** The most telling tales the history in view holds now, each with where to see it and why it came about. */
+@Composable
+private fun ColumnScope.TalesSection(
+    island: IslandLoad.Ready,
+    view: TimelineView,
+    browser: HistoryBrowser,
+    terrain: TerrainMap,
+    go: (Int, Long, GroundPoint?) -> Unit,
+) {
+    val tales = remember(browser, view.tick) {
+        TaleSifter.sift(TaleSource.of(island.clock.state)).take(TALES_SHOWN)
+    }
+    if (tales.isEmpty()) return
+    var expanded by remember(browser) { mutableStateOf<String?>(null) }
+    Text(
+        stringResource(Res.string.tales_title),
+        Modifier.semantics {
+            heading()
+        },
+        style = MaterialTheme.typography.titleMedium,
+    )
+    for (tale in tales) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(dayLabel(tale.tick, null), style = MaterialTheme.typography.labelMedium, color = Wood.WALNUT_SOFT)
+            Text(taleText(tale), style = MaterialTheme.typography.bodyMedium, color = Wood.WALNUT)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Block(
+                    stringResource(Res.string.history_show),
+                    { go(view.branchId, tale.tick, tale.cell.project(terrain)) },
+                    size = BlockSize.Compact,
+                    enabled = !view.seeking,
+                )
+                if (tale.causes.isNotEmpty()) {
+                    Block(
+                        stringResource(Res.string.history_why),
+                        { expanded = if (expanded == tale.key) null else tale.key },
+                        size = BlockSize.Compact,
+                        selected = expanded == tale.key,
+                        paint = Wood.WOAD,
+                    )
+                }
+            }
+            if (expanded == tale.key) {
+                CausesBoard(browser.causesOf(tale), terrain, enabled = !view.seeking, go = go)
+            }
+        }
+    }
+}
+
+/** The causes behind a tale: the events it was found in, then what led to them. */
+private fun HistoryBrowser.causesOf(tale: Tale): List<HistoryCause> = causesOf(
+    WorldEvent(Int.MAX_VALUE, tale.tick, tale.causes.last().kind, tale.cell, causes = tale.causes),
+)
 
 @Composable
 private fun ColumnScope.PopulationSection(island: IslandLoad.Ready, view: TimelineView) {
@@ -279,14 +345,13 @@ private fun HistoryFilters(filter: HistoryFilter, living: Boolean, onFilter: (Hi
 /** Why an event happened: the chain of earlier events that caused it, each one a place to go and see. */
 @Composable
 private fun CausesBoard(
-    browser: HistoryBrowser,
-    row: HistoryEntry.World,
+    causes: List<HistoryCause>,
     terrain: TerrainMap,
     enabled: Boolean,
     go: (Int, Long, GroundPoint?) -> Unit,
 ) {
     Board(Modifier.fillMaxWidth(), padding = 8.dp) {
-        for (cause in browser.causesOf(row.event)) {
+        for (cause in causes) {
             Column(Modifier.padding(start = (cause.depth.coerceAtMost(4) * 6).dp)) {
                 Text(
                     worldEventLabel(cause.ref.kind, cause.event),

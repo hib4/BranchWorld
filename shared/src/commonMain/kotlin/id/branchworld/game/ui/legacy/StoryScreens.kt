@@ -54,7 +54,7 @@ import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.theme.chapterPaint
 import id.branchworld.game.ui.world.dayOf
 import id.branchworld.game.ui.world.historyTitle
-import id.branchworld.game.ui.world.islandTitle
+import id.branchworld.game.ui.world.islandName
 import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.terrain.TerrainKey
@@ -169,7 +169,7 @@ internal fun SandboxScreen(
                 IslandChoice(
                     TerrainKey(seed, WATERSHED_WORLDGEN_VERSION),
                     selected == seed && typed == null,
-                    stringResource(islandTitle(TerrainKey(seed, WATERSHED_WORLDGEN_VERSION))),
+                    islandName(TerrainKey(seed, WATERSHED_WORLDGEN_VERSION)),
                 ) {
                     selected = seed
                     seedText = ""

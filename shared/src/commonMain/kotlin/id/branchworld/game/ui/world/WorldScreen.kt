@@ -95,7 +95,7 @@ internal fun BoxScope.WorldScreen(
         )
     } else if (session != null) {
         val title =
-            Story.of(islandKey)?.let { stringResource(it.title) } ?: stringResource(islandTitle(islandKey.terrain))
+            Story.of(islandKey)?.let { stringResource(it.title) } ?: islandName(islandKey.terrain)
         ChapterWorldHud(
             session, title, story, pose, comparison, timelineView, ui, layout, profile, diagnostics,
             comparisonDetailsOpen, hud, actions::updateProfile,

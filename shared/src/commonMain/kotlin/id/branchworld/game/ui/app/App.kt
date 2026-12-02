@@ -38,6 +38,7 @@ import id.branchworld.game.data.key
 import id.branchworld.game.domain.AUTOSAVE_QUIET_MILLIS
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.autosaveMoments
+import id.branchworld.game.domain.names.CreatureNames
 import id.branchworld.game.domain.onboarding.TourProgress
 import id.branchworld.game.domain.places
 import id.branchworld.game.domain.session.IslandLoad
@@ -60,6 +61,7 @@ import id.branchworld.game.ui.world.WorldScreen
 import id.branchworld.game.ui.world.WorldScreenState
 import id.branchworld.game.ui.world.WorldSoundState
 import id.branchworld.game.ui.world.hud.HandMessages
+import id.branchworld.game.ui.world.inspector.LocalCreatureNames
 import id.branchworld.game.ui.world.onboarding.LocalTourAnchors
 import id.branchworld.game.ui.world.onboarding.TourAnchors
 import id.branchworld.simulation.ecology.life.PlacementCheck
@@ -176,9 +178,12 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
         ) {
             val layout = ShellLayout.of(this)
             val tourAnchors = remember { TourAnchors() }
+            val names =
+                remember(islandKey) { CreatureNames(CreatureNames.seedOf(islandKey.terrain.seed, islandKey.slot)) }
             CompositionLocalProvider(
                 LocalSpacing provides Spacing(compact = layout.compact),
                 LocalTourAnchors provides tourAnchors,
+                LocalCreatureNames provides names,
             ) {
                 if (viewport == null && session != null) {
                     PlaceholderIsland(Modifier.matchParentSize())

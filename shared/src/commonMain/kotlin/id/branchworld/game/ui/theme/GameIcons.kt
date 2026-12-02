@@ -331,6 +331,23 @@ internal object GameIcons {
         close()
     }
 
+    val SKIP = icon("skip-ahead", filled = true) {
+        // Two arrows running on to a bar: on to the next moment.
+        moveTo(3.5f, 6f)
+        lineTo(10.5f, 12f)
+        lineTo(3.5f, 18f)
+        close()
+        moveTo(10.5f, 6f)
+        lineTo(17.5f, 12f)
+        lineTo(10.5f, 18f)
+        close()
+        moveTo(18f, 6f)
+        lineTo(20.5f, 6f)
+        lineTo(20.5f, 18f)
+        lineTo(18f, 18f)
+        close()
+    }
+
     val DICE = icon("roll") {
         moveTo(5f, 5f)
         lineTo(19f, 5f)

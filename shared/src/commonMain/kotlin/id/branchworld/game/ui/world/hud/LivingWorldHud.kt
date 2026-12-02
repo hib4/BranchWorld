@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -24,6 +25,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import branchworld.shared.generated.resources.Res
 import branchworld.shared.generated.resources.moments_title
 import branchworld.shared.generated.resources.open_timeline
+import branchworld.shared.generated.resources.skip_ahead
+import branchworld.shared.generated.resources.skip_ahead_quiet
+import branchworld.shared.generated.resources.skip_ahead_running
+import branchworld.shared.generated.resources.skip_ahead_stop
 import branchworld.shared.generated.resources.watch_note
 import branchworld.shared.generated.resources.watch_start
 import branchworld.shared.generated.resources.watch_stop
@@ -35,6 +40,10 @@ import id.branchworld.game.domain.session.ComparisonView
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.domain.session.PlaceOutcome
 import id.branchworld.game.domain.session.TimelineView
+import id.branchworld.game.domain.tales.SkipAhead
+import id.branchworld.game.domain.tales.Tale
+import id.branchworld.game.domain.tales.TaleSifter
+import id.branchworld.game.domain.tales.TaleSource
 import id.branchworld.game.domain.watch.WatchDirector
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.ui.app.ShellLayout
@@ -55,8 +64,12 @@ import id.branchworld.simulation.projection.PlaceTool
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldPick
 import id.branchworld.simulation.projection.WorldRenderProjection
+import id.branchworld.simulation.projection.project
+import id.branchworld.simulation.runtime.WorldSpeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -86,10 +99,12 @@ internal fun BoxScope.LivingWorldHud(
     val wide = layout.wide
     // While the first-world tour runs, its notes alone say what to try next.
     val guided = profile?.onboarding?.active == true
+    val tales = rememberTales(session, pose, timelineView)
     if (comparison == null && ui.overlay == null) LivingTop(session, pose, ui, layout, profile, guided, hud)
     if (comparison == null && ui.overlay == null && !guided && timelineView != null) {
-        LivingMoments(session, timelineView, ui, wide)
+        LivingMoments(session, timelineView, ui, pose, tales, wide)
     }
+    SkipAheadEffect(session, pose, timelineView, tales, ui, active = comparison == null && ui.overlay == null)
     WatchCamera(session, pose, ui, active = comparison == null && ui.overlay == null)
     if (timelineView != null) JournalKeeper(session, pose, timelineView, updateProfile)
     val selected = ui.selectedId?.takeIf { id -> pose?.creatures?.any { it.id == id } == true }
@@ -105,6 +120,7 @@ internal fun BoxScope.LivingWorldHud(
             ui.pastPick?.let { PastEdit(it, session, ui, pose, timelineView, sound, messages, operations) }
             if (card != null) SelectedCreature(card, checkNotNull(pose), session, ui, timelineView)
             if (ui.watching) HandNote(stringResource(Res.string.watch_note))
+            if (ui.skipping) HandNote(stringResource(Res.string.skip_ahead_running))
             val note =
                 ui.handNote
                     ?: if (!guided && pose?.life?.census?.values?.sum() == 0 && profile?.seen("living-hand") != true) {
@@ -191,6 +207,74 @@ private fun JournalKeeper(
             val journal = FieldJournal.record(profile.journal, found, slot, view.branchId)
             if (journal === profile.journal) profile else profile.copy(journal = journal)
         }
+    }
+}
+
+/** How many ticks pass between two readings of a world's tales: a quarter of a second at normal speed. */
+private const val TALE_READING_TICKS = 5L
+
+/**
+ * The tales the world in view tells now, most telling first ([TaleSifter]). Read again every few ticks rather than
+ * every frame; the same moment always tells the same tales.
+ */
+@Composable
+private fun rememberTales(
+    session: IslandLoad.Ready,
+    pose: WorldRenderProjection?,
+    timelineView: TimelineView?,
+): List<Tale> {
+    val reading = (pose?.tick ?: 0L) / TALE_READING_TICKS
+    return remember(session, timelineView?.branchId, reading, session.clock.state.chronicle?.nextId) {
+        TaleSifter.sift(TaleSource.of(session.clock.state))
+    }
+}
+
+/**
+ * "Watch until something happens" ([SkipAhead]): runs the world at its fastest until it tells a new tale or turns,
+ * then returns to normal speed and shows the moment. Any change of speed, pausing, looking into the past or comparing
+ * histories ends it. Presentation only: the world runs exactly as it would at that speed by hand.
+ */
+@Composable
+private fun SkipAheadEffect(
+    session: IslandLoad.Ready,
+    pose: WorldRenderProjection?,
+    timelineView: TimelineView?,
+    tales: List<Tale>,
+    ui: WorldScreenState,
+    active: Boolean,
+) {
+    val playback by session.clock.playback.collectAsStateWithLifecycle()
+    val live = timelineView != null && timelineView.tick == timelineView.active.head && !timelineView.seeking
+    val latestPose by rememberUpdatedState(pose)
+    val latestTales by rememberUpdatedState(tales)
+    val quiet = stringResource(Res.string.skip_ahead_quiet)
+    val skipping = ui.skipping && active && live
+    LaunchedEffect(skipping) {
+        if (!skipping) {
+            ui.skipping = false
+            return@LaunchedEffect
+        }
+        val clock = session.clock
+        val skip = SkipAhead.from(clock.state.tick, clock.state.chronicle?.events.orEmpty(), latestTales)
+        ui.watching = false
+        clock.setSpeed(WorldSpeed.Octuple)
+        if (!clock.playback.value.playing) clock.togglePlaying()
+        val stop = snapshotFlow {
+            latestPose?.tick
+            skip.check(clock.state.tick, clock.state.chronicle?.events.orEmpty(), latestTales)
+        }.filterNotNull().first()
+        clock.setSpeed(WorldSpeed.Normal)
+        ui.skipping = false
+        val living = latestPose?.creatures.orEmpty().mapTo(HashSet()) { it.id }
+        when (stop) {
+            is SkipAhead.Stop.Told -> ui.requestFocus(taleFocus(stop.tale, living, session.world.terrain))
+            is SkipAhead.Stop.Turned -> ui.requestFocus(eventFocus(stop.event, living, session.world.terrain))
+            SkipAhead.Stop.Quiet -> ui.note(quiet)
+        }
+    }
+    // The player taking time back into their own hands ends skipping.
+    LaunchedEffect(playback.speed, playback.playing) {
+        if (ui.skipping && (playback.speed != WorldSpeed.Octuple || !playback.playing)) ui.skipping = false
     }
 }
 
@@ -304,6 +388,11 @@ private fun CornerPegs(session: IslandLoad.Ready, ui: WorldScreenState) {
             },
         )
         PegButton(
+            GameIcons.SKIP,
+            stringResource(if (ui.skipping) Res.string.skip_ahead_stop else Res.string.skip_ahead),
+            { ui.skipping = !ui.skipping },
+        )
+        PegButton(
             GameIcons.BOOK,
             stringResource(Res.string.moments_title),
             {
@@ -332,11 +421,16 @@ private fun BoxScope.LivingMoments(
     session: IslandLoad.Ready,
     timelineView: TimelineView,
     ui: WorldScreenState,
+    pose: WorldRenderProjection?,
+    tales: List<Tale>,
     wide: Boolean,
 ) {
     val clock by session.clock.playback.collectAsStateWithLifecycle()
     MomentCard(
         session.clock.state.chronicle?.events.orEmpty(),
+        tales,
+        pose?.creatures.orEmpty().mapTo(HashSet()) { it.id },
+        pose?.tick ?: 0L,
         timelineView.branchId,
         live = timelineView.tick == timelineView.active.head && !timelineView.seeking,
         fast = clock.speed.multiplier >= 4,

@@ -58,7 +58,7 @@ import id.branchworld.game.ui.theme.LocalSpacing
 import id.branchworld.game.ui.theme.LocalUi
 import id.branchworld.game.ui.theme.Wood
 import id.branchworld.game.ui.world.dayOf
-import id.branchworld.game.ui.world.islandTitle
+import id.branchworld.game.ui.world.islandName
 import id.branchworld.game.ui.world.onboarding.tourGlow
 import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
@@ -197,7 +197,7 @@ internal fun LivingTitleMenu(
 
 @Composable
 internal fun worldName(entry: AtlasEntry): String =
-    entry.name.ifBlank { stringResource(islandTitle(TerrainKey(entry.seed, entry.worldgen))) }
+    entry.name.ifBlank { islandName(TerrainKey(entry.seed, entry.worldgen)) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -213,7 +213,7 @@ internal fun NewWorldScreen(
     val typed = seedText.trim().toLongOrNull()
     val seed = typed ?: selected
     val start = WorldStart.valueOf(startName)
-    val island = stringResource(islandTitle(TerrainKey(seed, LARGE_WATERSHED_WORLDGEN_VERSION)))
+    val island = islandName(TerrainKey(seed, LARGE_WATERSHED_WORLDGEN_VERSION))
     MenuPage(stringResource(Res.string.new_world_title), onBack, modifier) {
         Text(
             stringResource(Res.string.new_world_island),
@@ -227,7 +227,7 @@ internal fun NewWorldScreen(
         ) {
             for (choice in ISLAND_SEEDS) {
                 val key = TerrainKey(choice, LARGE_WATERSHED_WORLDGEN_VERSION)
-                WorldIslandChoice(key, selected == choice && typed == null, stringResource(islandTitle(key))) {
+                WorldIslandChoice(key, selected == choice && typed == null, islandName(key)) {
                     selected = choice
                     seedText = ""
                 }

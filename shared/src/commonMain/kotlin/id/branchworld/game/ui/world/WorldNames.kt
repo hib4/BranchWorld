@@ -29,7 +29,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun sessionTitle(key: IslandSessionKey): String {
     Story.of(key)?.let { return stringResource(it.title) }
-    val island = stringResource(islandTitle(key.terrain))
+    val island = islandName(key.terrain)
     return if (key.sandbox || key.story == null) island else stringResource(Res.string.earlier_rules_title, island)
 }
 
@@ -60,7 +60,7 @@ internal fun dayLabel(tick: Long, dayPhase: Float?): String {
 @Composable
 internal fun worldTitle(key: IslandSessionKey, profile: PlayerProfile?): String =
     profile?.atlas?.firstOrNull { it.slot == key.slot }?.name?.takeIf { it.isNotBlank() }
-        ?: stringResource(islandTitle(key.terrain))
+        ?: islandName(key.terrain)
 
 /** A history's name as the player reads it: the world's first history is "The first history", not a stored label. */
 @Composable

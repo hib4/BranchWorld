@@ -453,17 +453,17 @@ class EcologyEngine(
         val environment = requireNotNull(state.environment)
         state.shaping?.validate(state.tick, chapter, grid.regionCount)
         if (state.tick < openingRain) {
-            val opening = Environment.start(
-                state.terrain.key.seed,
-                terrain.watershed != null,
-                openingRain,
-                openingRecharge,
-            )
-            val recharge = opening.recharge?.let { (it - 2 * (state.tick / 10).toInt()).coerceAtLeast(0) }
-            require(environment == opening.copy(recharge = recharge))
+            require(environment == openingEnvironment(terrain.watershed != null))
         } else {
             require(environment.nextChange - state.tick in 0..longestSpell(state.rulesVersion))
         }
+    }
+
+    private fun openingEnvironment(watershed: Boolean): Environment {
+        val opening = Environment.start(state.terrain.key.seed, watershed, openingRain, openingRecharge)
+        val drain = if (state.rulesVersion >= LIVING_CLIMATE_RULES_VERSION) 1 else 2
+        val recharge = opening.recharge?.let { (it - drain * (state.tick / 10).toInt()).coerceAtLeast(0) }
+        return opening.copy(recharge = recharge)
     }
 
     private fun validateHabitat(habitat: HabitatState) {
@@ -540,9 +540,7 @@ class EcologyEngine(
         val environment = requireNotNull(state.environment)
         checkNotNull(state.shaping).validate(state.tick, false, grid.regionCount)
         if (state.tick < openingRain) {
-            val opening = Environment.start(state.terrain.key.seed, true, openingRain, openingRecharge)
-            val recharge = opening.recharge?.let { (it - 2 * (state.tick / 10).toInt()).coerceAtLeast(0) }
-            require(environment == opening.copy(recharge = recharge))
+            require(environment == openingEnvironment(watershed = true))
         } else {
             require(environment.nextChange - state.tick in 0..longestSpell(state.rulesVersion))
         }

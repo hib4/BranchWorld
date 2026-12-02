@@ -508,7 +508,7 @@ private fun Meter(label: String, value: Int) {
 /** What a creature is doing, in a sentence that names the other animal when there is one. */
 @Composable
 internal fun thoughtLine(thought: CreatureThought): String {
-    val other = thought.subjectId?.let(::wildlifeName)
+    val other = thought.subjectId?.let { wildlifeName(it) }
     return when (thought.kind) {
         ThoughtKind.Arriving -> stringResource(Res.string.thought_arriving)
 

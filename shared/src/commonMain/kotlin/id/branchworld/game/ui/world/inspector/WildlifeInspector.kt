@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 import branchworld.shared.generated.resources.Res
 import branchworld.shared.generated.resources.animal_drinking
@@ -67,6 +68,7 @@ import branchworld.shared.generated.resources.wildlife_shelter
 import branchworld.shared.generated.resources.wildlife_sleep
 import branchworld.shared.generated.resources.wildlife_stalk
 import branchworld.shared.generated.resources.wildlife_water
+import id.branchworld.game.domain.names.CreatureNames
 import id.branchworld.simulation.ecology.CreatureAction
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.ecology.environment.DAY_LENGTH
@@ -255,14 +257,10 @@ private fun CreaturePose.activity(): String = stringResource(
 )
 
 private val LOSSES = setOf(WildlifeMilestone.Caught, WildlifeMilestone.Scarcity, WildlifeMilestone.OldAge)
-private val FOUNDERS = listOf("Clover", "Bramble", "Pippin", "Thistle", "Alder", "Wren", "Fern", "Russet", "Ember")
-private val STEMS = listOf(
-    "Ash", "Beech", "Birch", "Briar", "Brook", "Fawn", "Frost", "Hazel",
-    "Lark", "Meadow", "Mist", "Moss", "Rain", "Reed", "Rowan", "Willow",
-)
-private val ENDINGS = listOf("bud", "foot", "leaf", "light", "root", "spring", "step", "tail")
-internal fun wildlifeName(id: Long): String {
-    if (id in 1L..FOUNDERS.size.toLong()) return FOUNDERS[id.toInt() - 1]
-    val index = (id - FOUNDERS.size - 1).coerceAtLeast(0)
-    return STEMS[(index % STEMS.size).toInt()] + ENDINGS[(index / STEMS.size % ENDINGS.size).toInt()]
-}
+
+/** The names of the world in view; a screen that shows a world provides its own. */
+internal val LocalCreatureNames = staticCompositionLocalOf { CreatureNames(0L) }
+
+/** An animal's name in the world in view. */
+@Composable
+internal fun wildlifeName(id: Long): String = LocalCreatureNames.current.of(id)

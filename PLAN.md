@@ -288,6 +288,8 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 ### Current State
 
+**Engagement slice 1: Tales, skip-ahead and seeded names (2026-12-02, owner request, complete, branch `feature/tales`, not committed):** after an engagement research pass (diagnosis: every world ends the same way, animals are interchangeable, the chronicle reads as counters, and players wait through empty stretches), the owner chose this presentation-only first slice. **Tales** sift the live chronicle and animal milestones into short stories (nine kinds, two wordings each), shown first on moment cards and in a Tales section of What happened with Show me and Why?. **Watch until something happens** (⏭ peg) runs at 8× until a new tale or a world-changing event, then drops to 1× and frames the animal involved, or stops after two quiet days. Each world gets its own seeded cast of animal names and seeded islands get generated names. No rule, save or replay hash changed. Verified on Desktop and the phone-size harness; Android builds; iOS and web compile but were NOT CAPTURED. See Latest Handoff → Engagement slice 1.
+
 **Gentler climate, rules v15 (2026-12-02, owner request, complete, branch `cozy-art`, not committed):** new worlds rain about 16% of the time (about one shower a day) instead of 50%; showers soak in harder and the dry season drains the land half as fast, so rivers and meadows stay nearly as full. Existing worlds keep rules v12–v14 and their weather, bytes and replay hashes. Save schema 13; share codes accept rules 15. See Latest Handoff → Gentler climate.
 
 **Cosy miniature art pass (2026-12-02, owner request, complete for living worlds, branch `cozy-art`, not committed):** every animal, tree, plant, stone, burrow, the ground, the water and the light were redrawn in one original handmade-miniature style (DESIGN.md → World Art). Animals are shared Kotlin rigs of rounded parts with shared animation (breathing, blinking, ear and tail flicks, trot or hop, gallop, lying, curled sleep, sitting up, howling, digging, courting); trees are rounded conifers and puffy crowns; one matte clay light shades everything on Kool and Metal alike. No rule, save or replay hash changed. Verified on Desktop (captures, frame timing) and the Pixel 9 AVD; the iOS app and Metal shaders build but iOS was NOT CAPTURED; the web build compiles but was NOT CAPTURED. Legacy story villages and villagers (developer-only) keep their KayKit models and PBR light. See Latest Handoff → Cosy miniature art pass.
@@ -339,7 +341,7 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | 10 | COMPLETE | Living sandbox: create, place rabbits and wolves by touch or click, watch hunts, packs, warrens and litters; captured on Desktop and Pixel 9 | `LifeRulesTest`, `GroundPickingTest`, `DesktopLivingSandboxUiTest`, `LivingSandboxDeviceTest`, `build/verification/living-sandbox-10` | PENDING |
 | 11 | IN PROGRESS (studio pass) | Rules v14: food-set litters, worn ground, fox–rabbit cycles, no species at its limit in E-L6 | `LivingLandRulesTest`, E-L6, `studio-art/wear-1` | — |
 | 12 | NOT STARTED | — | — | — |
-| 13 | NOT STARTED | — | — | — |
+| 13 | GROUNDWORK (engagement slice 1) | Tales, skip-ahead and seeded names; comparison not yet extended | `TaleSifterTest`, `SkipAheadTest`, E-T1, E-T2, `studio-art/tales-*` | — |
 | 14 | NOT VERIFIED | — | Independent gate review pending | PENDING |
 
 ### Decision Log
@@ -435,6 +437,9 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | **One matte clay light on every backend, no shadow maps** (owner choice) | ACES greyed pastels and needed per-coat "lifts"; Kool and Metal kept separate lighting maths in sync by hand. `ClayLight` (wrap sun, sky-to-ground ambient, fill, rim, soft shoulder) is evaluated identically by Kool `ClayShader` and Metal `clay()`; shade is baked into vertex colours (`occluded`) and soft blob shadows stay | `MetalClayParityTest` pins the shared constants; the creature-coat shader hack and `CreatureCoat` are gone |
 | **Runtime model files: legacy village pieces only** | Living worlds need no model files now. The four Cube Pets, their colour map and the three Kenney pines left `diorama/`; the bunny, fox and dog stay as glTF-reader test fixtures | iOS no longer loads glTF (`StageModels` removed); docs/ASSETS.md updated |
 | **Rules v15: one shower a day (owner request, 2026-12-02)** | The owner found it rained too often: v4–v14 alternate rain and dry spells of 160–360 ticks, so it rains ~50% of the time. v15 (new worlds only, owner's choice) rains 120–300 ticks then stays dry 600–900 (wet season) or 1,100–1,600 (dry season); rain soaks +22 / +16 per 10 ticks (was +9 / +5) and the dry season drains −1 (was −2), so the watershed stays near v14's level | `Environment.at(tick, rules)` takes the version from its single caller, so `Environment` keeps its format. `longestSpell(rules)` widens the save validator to 1,600 ticks for v15. Save schema 13, WorldCode accepts 13–15 on worldgen 3, new worlds and the title island use v15. `LivingClimateRulesTest` pins 7d2c2e0c73fb22b9 on JVM, JS, Android host and iOS; every v3–v14 pin unchanged |
+| **Engagement roadmap (owner choice, 2026-12-02)** | Research found the simulation deep but its variety and stories hidden. The owner chose, in order: (1) Tales + Watch until something happens + seeded names; then varied endings (outcome diversity), heritable traits and family lines, a real year with land and weather tools, and spatial divergence between histories. Rejected as bloat or off-concept: achievements, quests, currencies, unlocks, and any director that injects events | Slice 1 done (this branch). Field-notebook silhouettes of unseen behaviours with condition hints are allowed as optional curiosity, never required or rewarded |
+| **Tales are a read-only projection, not state** | The chronicle is inside the canonical hash and the save checksum. `TaleSifter` (shared `domain/tales`) only reads the chronicle and per-animal milestones, deterministically, and adds no field, command or rules version | Saves, world codes and every replay pin unchanged. Tales see only the chronicle's last 96 events and each world's last 32 milestones |
+| **Animal and island names come from the world seed, not from saves** | The id-indexed names gave every world the same first animals (Clover, Bramble, Pippin). `CreatureNames` deals a 544-name cast per seed; `IslandNames` names typed or rolled seeds | Names are not stored, so animals in existing worlds get new names once. `LocalCreatureNames` is a CompositionLocal (allowed in `.editorconfig` with its reason) instead of a parameter threaded through about ten composables |
 
 ### Experiment Ledger
 
@@ -484,8 +489,62 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | ART-2 Rounded animals | Same world, portraits after `tapanimal` (`steps-portraits.txt` → `cozy-2a, 2b, 4p`) | Rabbits, foxes, wolves and deer read as distinct, cute species at close and survey zoom. Folded legs poked out of lying animals (cozy-2b), so they now tuck at 70% scale. Wolves read blue, so the coat moved to neutral charcoal | KEEP. Per-individual colour variation NOT DONE (it would need a material per animal on iOS) |
 | ART-3 Frame cost | Wild world + 3 wolves at 2×, hero camera, 1440×900 offscreen Vulkan on the Apple M4, 60 fps cap (`steps-perf.txt`), the same run on HEAD `7ae1774` in a worktree | Before: p50 13.6 ms, p95 15.9 ms, 187–207 draws, 13.4 MB textures. After: p50 13.2 ms, p95 16.0 ms, 96–112 draws, 7.5 MB textures (single runs each) | KEEP. Pixel 9, iOS and web frame times NOT MEASURED |
 | E-C1 Gentler climate (rules v15) | `LivingLandSurvey` 39 worlds × 4 set-downs, 24,000 ticks, Apple M4 JVM, now also tallying rain ticks, recharge every 100 ticks and fires (`studio-art/E-C1-*.txt`) | **v14:** rain 49.7% of ticks, mean recharge 231, ~85–98 fires; all kinds together at day 20: alone 66%, near 25%, far 17%, mixed 12%. **Run 1** (spells as shipped, soak +14/+10): rain 16.2%, recharge 158; alone d20 all 41%, near 5%, far 5%. **Run 2** (soak +22/+16): recharge 166; alone d20 33%. **Run 3** (also the dry season drains −1, not −2): recharge 202; d10 all alone 97% / near 53% / far 61% / mixed 61% (v14 92 / 58 / 58 / 61); d20 all 66 / 20 / 15 / 5 (v14 66 / 25 / 17 / 12); wolves alive at d20 near 46% (v14 35%); fires 94 | KEEP run 3. Mixed set-downs at day 20 sit 7 points under v14; single surveys are noisy |
+| E-T1 Tale variety (40 days) | A temporary JVM probe (since removed): 6 Wild islands (seeds 104729, 271828, 424242, 1000, 8919, 16838) + 3 wolves, 48,000 ticks, rules v15, sifting after every new event (`build/verification/tales/variety-probe-40d.txt`) | First run: "lived a long life" and "seasoned hunter" flooded the list (up to 30 and 37 per world). After tightening both: 8–55 tales per world using 4–8 of the 9 kinds; skip-ahead stopped 30–48 times per world (about once an in-world day), 3–14 of them quiet stops; sifting costs about 3 µs. 4 of 6 worlds lost every species by day 40 | KEEP. The collapse rate confirms varied endings as the next slice |
+| E-T2 Tales on screen | Desktop 1440×900 and phone 412×915 captures (`studio-art/tales-desktop`, `tales-phone`, `tales-long-2`) | First captures showed duplicate comeback tales, "comebacks" from 33 to 34, cards announcing moments days late, and the camera landing on empty ground. Fixed: one comeback per crash and only once numbers at least double, stale cards dropped, the camera follows only events about a living animal; re-captured | KEEP. Independent playtest NOT RUN |
 
 ### Latest Handoff
+
+**Early-save fix: new worlds left in their first minutes reopen (2026-12-02)**
+
+```text
+ACTIVE PHASE / STATUS: 10 awaiting acceptance. Fix COMPLETE, not committed (branch feature/tales).
+PLAYER-VISIBLE CHANGE: a new world saved before its first shower (tick < 300) reopens as it was. Before, its save failed the
+  load check, the slot was set aside as unreadable and Continue opened a fresh, empty island.
+VISUAL EVIDENCE: NOT CAPTURED (load-check fix; covered by the Desktop UI test).
+CODE CHANGED: simulation engine/EcologyEngine: one openingEnvironment() for both opening-spell checks, draining 1 per ten
+  ticks under rules v15 (2 before), as Environment.at does since the gentler climate. New test
+  LivingClimateRulesTest.aGentleClimateWorldSavedBeforeItsFirstShowerReopens (ticks 46 and 299).
+BUILDS & TESTS: ./gradlew --offline lintKotlin :simulation:jvmTest :shared:jvmTest :renderer:jvmTest
+  --tests id.branchworld.renderer.DesktopOnboardingUiTest --continue: PASS (simulation 106, shared 79, onboarding 7 of 7,
+  including the resume test that failed since rules v15). Simulation tests on Android, iOS and JS NOT RUN.
+SIMULATION / SAVE / BRANCH: only the save check changed; no rule, encoding or replay hash. v3–v15 pins unchanged.
+PERFORMANCE: NOT MEASURED (no runtime path changed).
+PLAYTEST: NOT TESTED.
+DECISIONS / EXPERIMENTS: root cause found by decoding the test's saved slot, which TimelineSaveCodec.restore rejected at
+  validateLivingState's opening-weather check.
+KNOWN GAPS: none known for this fix.
+NEXT ACTION: as in Engagement slice 1 below.
+PHASE APPROVAL: AWAITING
+```
+
+**Engagement slice 1: Tales, skip-ahead and seeded names (2026-12-02)**
+
+```text
+ACTIVE PHASE / STATUS: 10 awaiting acceptance (Phase 13 groundwork). Engagement slice 1 COMPLETE, not committed (branch feature/tales).
+PLAYER-VISIBLE CHANGE: Tales such as "Finch still can't catch Kestrel: 3 escapes", "Fern is the last fox on the island" and
+  "Down to 18, the rabbits have recovered to 44" lead the moment cards (also at 8×) and the top three sit in a Tales section of
+  What happened with Show me and Why?. A ⏭ peg watches at 8× until something happens, then drops to 1× on the animal involved, or
+  stops with "Two quiet days passed"; changing speed or pausing cancels it. Each world has its own cast of names; seeded islands
+  get generated names (e.g. "Reedholm") instead of "An untold island".
+VISUAL EVIDENCE: build/verification/studio-art/{tales-desktop,tales-long-2} (Desktop GPU harness 1440×900),
+  studio-art/tales-phone (412×915). Pixel 9 AVD, iOS and web NOT CAPTURED.
+CODE CHANGED: new shared domain/tales (Tale, TaleSifter, SkipAhead), domain/names (CreatureNames, IslandNames),
+  ui/world/history/TaleText and values/tales.xml; edits to MomentCards, LivingWorldHud, LivingHud, HistoryUi, WildlifeInspector,
+  WorldNames, WorldScreen(State), IslandGuide, HomeScreens, StoryScreens, GameIcons, App, strings.xml and .editorconfig
+  (LocalCreatureNames allowed). simulation/ unchanged. Tests: TaleSifterTest, SkipAheadTest, CreatureNamesTest (18 new).
+BUILDS & TESTS: ./gradlew lintKotlin PASS; :shared:jvmTest PASS (79); :simulation:jvmTest PASS (105, golden hashes unchanged);
+  :androidApp:assembleDebug, :shared:compileKotlinIosSimulatorArm64, :shared:compileKotlinJs PASS. The capture script reports a
+  one-minute timeout after the last screenshot; every screenshot was written and is valid.
+SIMULATION / SAVE / BRANCH: no rules, save schema or world-code change; tales and skip-ahead only read the chronicle.
+PERFORMANCE: sifting about 3 µs per call on the Apple M4 JVM (E-T1). Frame cost NOT MEASURED.
+PLAYTEST: scripted Desktop and phone-size walkthroughs only. Independent playtest NOT RUN.
+DECISIONS / EXPERIMENTS: Engagement roadmap, Tales as projection, seeded names (Decision Log); E-T1, E-T2 (Experiment Ledger).
+KNOWN GAPS: existing worlds' animals are renamed once (names were never stored). Tales see only the last 96 chronicle events and
+  32 milestones per world, so older stories drop out. Tales do not yet appear when comparing histories. English only.
+NEXT ACTION: commit feature/tales after the owner reviews it, then start the varied-endings slice: run LivingLandSurvey for
+  outcome classes at day 20 and 40 across the fixed seed set as the baseline before any rules v16 change.
+PHASE APPROVAL: AWAITING
+```
 
 **Manual tour progress (2026-12-02)**
 
@@ -501,7 +560,8 @@ SIMULATION / SAVE / BRANCH: profile progress round-trip PASS. Manual UI walkthro
 PERFORMANCE: NOT MEASURED.
 PLAYTEST: scripted Desktop walkthroughs at 1280×800 and 412×915. Independent playtest NOT RUN.
 DECISIONS / EXPERIMENTS: Next advances a note even if its activity is incomplete. An automatic advance cancels a press on the previous note.
-KNOWN GAPS: the existing Desktop resume assertion still fails. Android, iOS and web runtime checks for this change were NOT RUN.
+KNOWN GAPS: the Desktop resume assertion failed here; fixed 2026-12-02 (see Early-save fix). Android, iOS and web runtime
+  checks for this change were NOT RUN.
 NEXT ACTION: run the first-world tour on the Pixel 9 AVD and verify Next and Skip tour in portrait with Timeline open.
 PHASE APPROVAL: AWAITING
 ```

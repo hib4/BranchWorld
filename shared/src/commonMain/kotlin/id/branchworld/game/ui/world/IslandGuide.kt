@@ -23,7 +23,6 @@ import branchworld.shared.generated.resources.fen_outlet
 import branchworld.shared.generated.resources.heron_marsh
 import branchworld.shared.generated.resources.heron_reach
 import branchworld.shared.generated.resources.hollow_bend
-import branchworld.shared.generated.resources.other_island
 import branchworld.shared.generated.resources.pine_headwaters
 import branchworld.shared.generated.resources.reed_estuary
 import branchworld.shared.generated.resources.salt_headwaters
@@ -31,6 +30,7 @@ import branchworld.shared.generated.resources.stone_headwaters
 import branchworld.shared.generated.resources.stone_lake
 import branchworld.shared.generated.resources.tarn_outlet
 import branchworld.shared.generated.resources.wet_season
+import id.branchworld.game.domain.names.IslandNames
 import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.ecology.chapters.ISLAND_SEEDS
 import id.branchworld.simulation.ecology.environment.Season
@@ -40,9 +40,10 @@ import id.branchworld.simulation.terrain.IslandLandscape
 import id.branchworld.simulation.terrain.LandmarkKind
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.terrain.Watershed
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-internal fun islandTitle(key: TerrainKey) = when {
+private fun galleryTitle(key: TerrainKey): StringResource? = when {
     // The gallery islands keep their names whether drawn at the classic size (v2) or the large one (v3).
     key.worldgenVersion >= WATERSHED_WORLDGEN_VERSION && key.seed == ISLAND_SEEDS[1] -> Res.string.cairnwater
 
@@ -50,8 +51,13 @@ internal fun islandTitle(key: TerrainKey) = when {
 
     key.seed == ISLAND_SEEDS.first() -> Res.string.fading_grove
 
-    else -> Res.string.other_island
+    else -> null
 }
+
+/** An island's name: the gallery's own, or one drawn from the seed for every other island. */
+@Composable
+internal fun islandName(key: TerrainKey): String =
+    galleryTitle(key)?.let { stringResource(it) } ?: IslandNames.of(key.seed)
 
 @Composable
 internal fun ColumnScope.LandscapeGuide(watershed: Watershed, pose: WatershedPose, onFocus: (LandmarkKind) -> Unit) {

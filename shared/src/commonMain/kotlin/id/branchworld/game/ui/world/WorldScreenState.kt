@@ -47,6 +47,9 @@ internal class WorldScreenState(
 
     /** Watch mode: the camera follows whatever is most worth seeing until the player moves it. */
     var watching by mutableStateOf(false)
+
+    /** "Watch until something happens": the world runs at its fastest until it has something to show. */
+    var skipping by mutableStateOf(false)
     var focusRequest by mutableIntStateOf(0)
         private set
     var shapeSites by mutableStateOf<List<GroundPoint>>(emptyList())
