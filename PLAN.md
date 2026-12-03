@@ -288,6 +288,8 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 ### Current State
 
+**Flat island on an endless, curving sea (2026-12-02, owner request, complete, branch `planet`, not committed):** the world no longer ends in a square of flat sea. A first pass bent the whole scene onto a small globe with a zoom-out planet view; the owner found it "too globe", so the island and the water near it now stay exactly flat, like a diorama, and only the open sea past 13 units from the centre curves gently (radius 150) down to a soft horizon. A shared sky and air (zenith, sun glow, dusk, rain, night) meet the far sea in a soft line; the sea is a round disc past every horizon, with a far ring of ten scenery islands; coastal sea cells are drawn finer over a smooth floor, so foam traces curves. Zoom limits are as before (no planet view). The air was then thinned at the owner's request ("reduce the fog", E-G8): the island and far islands keep their colours, and only the sea melts into the sky at the horizon. Title and gameplay both use it, on Kool (Desktop, Android, web) and Metal (iOS). Picking is unchanged and flat. Simulation, saves and replay hashes are untouched. See Latest Handoff → Flat island, curving sea.
+
 **Engagement slice 1: Tales, skip-ahead and seeded names (2026-12-02, owner request, complete, branch `feature/tales`, not committed):** after an engagement research pass (diagnosis: every world ends the same way, animals are interchangeable, the chronicle reads as counters, and players wait through empty stretches), the owner chose this presentation-only first slice. **Tales** sift the live chronicle and animal milestones into short stories (nine kinds, two wordings each), shown first on moment cards and in a Tales section of What happened with Show me and Why?. **Watch until something happens** (⏭ peg) runs at 8× until a new tale or a world-changing event, then drops to 1× and frames the animal involved, or stops after two quiet days. Each world gets its own seeded cast of animal names and seeded islands get generated names. No rule, save or replay hash changed. Verified on Desktop and the phone-size harness; Android builds; iOS and web compile but were NOT CAPTURED. See Latest Handoff → Engagement slice 1.
 
 **Gentler climate, rules v15 (2026-12-02, owner request, complete, branch `cozy-art`, not committed):** new worlds rain about 16% of the time (about one shower a day) instead of 50%; showers soak in harder and the dry season drains the land half as fast, so rivers and meadows stay nearly as full. Existing worlds keep rules v12–v14 and their weather, bytes and replay hashes. Save schema 13; share codes accept rules 15. See Latest Handoff → Gentler climate.
@@ -440,6 +442,11 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | **Engagement roadmap (owner choice, 2026-12-02)** | Research found the simulation deep but its variety and stories hidden. The owner chose, in order: (1) Tales + Watch until something happens + seeded names; then varied endings (outcome diversity), heritable traits and family lines, a real year with land and weather tools, and spatial divergence between histories. Rejected as bloat or off-concept: achievements, quests, currencies, unlocks, and any director that injects events | Slice 1 done (this branch). Field-notebook silhouettes of unseen behaviours with condition hints are allowed as optional curiosity, never required or rewarded |
 | **Tales are a read-only projection, not state** | The chronicle is inside the canonical hash and the save checksum. `TaleSifter` (shared `domain/tales`) only reads the chronicle and per-animal milestones, deterministically, and adds no field, command or rules version | Saves, world codes and every replay pin unchanged. Tales see only the chronicle's last 96 events and each world's last 32 milestones |
 | **Animal and island names come from the world seed, not from saves** | The id-indexed names gave every world the same first animals (Clover, Bramble, Pippin). `CreatureNames` deals a 544-name cast per seed; `IslandNames` names typed or rolled seeds | Names are not stored, so animals in existing worlds get new names once. `LocalCreatureNames` is a CompositionLocal (allowed in `.editorconfig` with its reason) instead of a parameter threaded through about ten composables |
+| **The world is drawn as a small planet by a render-time globe bend (owner choice, 2026-12-02)** | A spherical simulation would break every save, rule and replay; the owner chose a bend centred under the camera's focus. `Globe.kt` holds the formula, its inverse (picking) and normals; Kool (`GlobeBend.kool.kt`) and Metal (`globeBend`) evaluate the same formula, finding the focus from the camera alone, so no uniform or per-frame data is needed. Kool frustum culling was off, because the bent scene no longer matched its flat bounds | Superseded the same day: the owner found it "too globe" (next row) |
+| **Less fog: land never melts into the sky (owner: "reduce the fog", 2026-12-02)** | Aerial haze is now only the air along the view (starts at 18 units, half as thick on clear days); the horizon melt that hides the sea's edge applies to the open sea alone, near its horizon line. Islands stay saturated to the horizon and the sea is blue until the last few degrees. Replaces E-G7's grazing haze | In force |
+| **Flat island, curving far sea; no planet view (owner choice, 2026-12-02)** | The globe made the island look domed and the world read as a ball. The bend now leaves everything within 13 units of the island's centre flat and rolls only the open sea beyond over a radius-150 rim (`HorizonBend.kt`), centred on the island rather than the camera, so it needs no camera maths; picking is flat again; zoom stops at the island's own limits. Culling is off only for the sea, its backstop and the islets, which reach the curved rim | In force |
+| **Coastlines are improved in the renderer only (owner choice, 2026-12-02)** | World generator 3 and its terrain stay unchanged so saved worlds look and play the same; the sea is drawn finer over a Catmull-Rom floor along the foam band, and far islands are scenery | In force |
+| **One shared air for the sky and the haze (2026-12-02)** | The old capped distance haze left a colour step against a flat clear colour; `Atmosphere.kt` gives the sky and the aerial perspective the same horizon colour per direction, so the sea melts into the sky. `ClayLight.haze` was removed; the haze is now the air's | In force |
 
 ### Experiment Ledger
 
@@ -491,8 +498,92 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | E-C1 Gentler climate (rules v15) | `LivingLandSurvey` 39 worlds × 4 set-downs, 24,000 ticks, Apple M4 JVM, now also tallying rain ticks, recharge every 100 ticks and fires (`studio-art/E-C1-*.txt`) | **v14:** rain 49.7% of ticks, mean recharge 231, ~85–98 fires; all kinds together at day 20: alone 66%, near 25%, far 17%, mixed 12%. **Run 1** (spells as shipped, soak +14/+10): rain 16.2%, recharge 158; alone d20 all 41%, near 5%, far 5%. **Run 2** (soak +22/+16): recharge 166; alone d20 33%. **Run 3** (also the dry season drains −1, not −2): recharge 202; d10 all alone 97% / near 53% / far 61% / mixed 61% (v14 92 / 58 / 58 / 61); d20 all 66 / 20 / 15 / 5 (v14 66 / 25 / 17 / 12); wolves alive at d20 near 46% (v14 35%); fires 94 | KEEP run 3. Mixed set-downs at day 20 sit 7 points under v14; single surveys are noisy |
 | E-T1 Tale variety (40 days) | A temporary JVM probe (since removed): 6 Wild islands (seeds 104729, 271828, 424242, 1000, 8919, 16838) + 3 wolves, 48,000 ticks, rules v15, sifting after every new event (`build/verification/tales/variety-probe-40d.txt`) | First run: "lived a long life" and "seasoned hunter" flooded the list (up to 30 and 37 per world). After tightening both: 8–55 tales per world using 4–8 of the 9 kinds; skip-ahead stopped 30–48 times per world (about once an in-world day), 3–14 of them quiet stops; sifting costs about 3 µs. 4 of 6 worlds lost every species by day 40 | KEEP. The collapse rate confirms varied endings as the next slice |
 | E-T2 Tales on screen | Desktop 1440×900 and phone 412×915 captures (`studio-art/tales-desktop`, `tales-phone`, `tales-long-2`) | First captures showed duplicate comeback tales, "comebacks" from 33 to 34, cards announcing moments days late, and the camera landing on empty ground. Fixed: one comeback per crash and only once numbers at least double, stale cards dropped, the camera follows only events about a living animal; re-captured | KEEP. Independent playtest NOT RUN |
+| E-G1 Globe radius | Cairnwater (Wild, large) title, hero, low pitch, max zoom and planet views at 1440×900 (`steps-planet.txt`), R = 40 against R = 55 | R = 40 bulged the island like a fisheye at hero and title zoom; R = 55 keeps gameplay views level and readable while the horizon and planet view are still clearly a globe | KEEP 55 |
+| E-G2 Seam where sea meets sky | Same title frame; colour profile down an open-sea column at x = 330 | Before (fixed haze, no sky): flat haze void. Aerial v1: step 130 → 105 (red) at the limb. Graze gated over 16 units and facing floor 0.005: 131 → 116. Graze power 8 → 4: 131 → 123 then a smooth ramp; far land and islets stay readable at max zoom, near land (under 9 units) unchanged | KEEP power 4, reach 16 |
+| E-G3 Coastal subdivision | Close coast (`03-low-turned`) and title coast crops, planet-3 against planet-4/7; sea mesh sizes from a temporary JVM probe | Cell-diagonal zigzag foam became smooth curves with sea cells split 3×3 along the foam band. A first test (any corner above −10) split nearly every sea cell (234k sea vertices); narrowing it to the foam band, sharing tiled-sea corners on one lattice and splitting only tiles an islet's shelf really reaches gave 67k vertices and 121k triangles (HEAD: 79k and 64k). The river mouth's cut-away edge on the sand still steps along cells; coastal land cells were not subdivided | KEEP sea split; land split NOT TRIED |
+| E-G4 Frame cost of the planet | `steps-perf.txt` (Wild + 3 wolves at 2×, hero camera, 1440×900 offscreen Vulkan, Apple M4, 60 fps cap), HEAD `152c778` in a worktree against this branch, single runs, iOS simulator app stopped | HEAD: p50 13.8 ms, p95 15.8 ms, 96–112 draws, 45 MB buffers. Planet: p50 13.9 ms, p95 15.9 ms, 124–140 draws, 61 MB buffers (88 MB before the sea lattice) | KEEP. Android, iOS and web frame times NOT MEASURED |
+| E-G5 Rim radius with a flat core | Same fixture, title, max zoom and max zoom low (`steps-horizon.txt`), R = 80, 110, 150 with the 13-unit flat core | R = 80 bowed the max-zoom horizon like a globe again; 110 was moderate; 150 gives a subtle but clearly curved horizon with the far islands sitting naturally, and nothing near the island tilts. The farthest camera's horizon then lies about 111 units out, so the open sea was widened from 112 to 130 | KEEP 150 |
+| E-G7 Haze at low, far views | Max zoom, low pitch, main island about 32 units away; title sea column; R = 110 | Thickness 40 and graze power 4 washed the main island out (centre pixel 129,182,186). Thickness 55 and power 6: island 114,169,165, reads clearly; the horizon step grows from 5 to 9 levels, a soft line rather than a seam (unit test: under 0.04 one pixel either side) | KEEP thickness 55, power 6 |
+| E-G8 Less fog (owner: "reduce the fog") | `steps-horizon.txt` 1440×900, phone 412×915, 2× day set; formulas also checked in a Python port of `airAmount` | Constants alone could not do it: from the hero camera a far island grazes the sea almost as flatly as the horizon itself, so any grazing haze strong enough to hide the sea-sky seam also fogged the islands (A: clear 18, thickness 110, graze power 10 left a far islet at 31% haze and opened the seam to 0.07). A band measured from the horizon line applied to land too drew a pale stripe across islands on the horizon. Final: haze is the air path only (clear 18 units, thickness 110 / rain 30 / storm 22), and only the open sea melts into the sky over 0.035 rad below its horizon. Max zoom low: main island centre 114,169,164 → 65,131,100; mid-distance sea 109,162,201 → 77,134,185; seam gap one pixel either side under 0.04; a far islet from the farthest camera under 0.3 haze (was 0.54) | KEEP; Metal mirrors it (AirHorizonBand, thickness scale 64 → 128) |
+| E-G6 Frame cost after selective culling | `steps-perf.txt` as E-G4, two runs | p50 14.6 and 14.1 ms, p95 16.0 and 16.0 ms (HEAD 13.8 / 15.8, globe 13.9 / 15.9); draws 114–130 (HEAD 96–112, globe 124–140); buffers 60 MB (HEAD 45) | KEEP; p50 is about 0.5 ms above HEAD, still within the 60 fps budget. Android, iOS, web NOT MEASURED |
 
 ### Latest Handoff
+
+**Haze back on by default (2026-12-03, owner: "make the default is on")**: `AIR_HAZE = true` (Metal `AirHaze = 1.0`);
+the E-G8 air is restored and its seam test runs again. The switch stays so the haze can be turned off in one place
+(Atmosphere.kt and WorldShaders.metal together; MetalClayParityTest checks they agree).
+
+**Less fog (2026-12-02, owner: "reduce the fog")**
+
+```text
+ACTIVE PHASE / STATUS: 10 awaiting acceptance; this art pass is COMPLETE, not committed (branch planet).
+PLAYER-VISIBLE CHANGE: the island and the far islands keep their own greens and the sea stays blue far out; only the
+  open sea, in the last few degrees under its horizon, melts into the sky. Rain and storm still thicken the air.
+VISUAL EVIDENCE: build/verification/fog/: before-after-*.png (title, hero, low horizon, max zoom, max zoom low),
+  before-after-horizon-detail.png, before-after-day-cycle.png (rows 1-2 before, 3-4 after), after-desktop-1440x900,
+  after-phone-412x915, after-desktop-day-cycle-2x, after-ios-simulator/title.png. Android and web NOT CAPTURED.
+CODE CHANGED: lighting/Atmosphere.kt (airAmount is the air path only; horizonMelt and Atmosphere.hazeAt; aerial(sea);
+  AIR_CLEAR 18, AIR_THICKNESS 110/30/22, AIR_HORIZON_BAND 0.035 replaces AIR_GRAZE_POWER); HorizonBend.kool.kt aerial(sea),
+  CoastalWater passes sea = true; WorldShaders.metal aerial(..., sea) used by seaSurface, AirHorizonBand,
+  AirThicknessScale 128; StageData.ios.kt AIR_THICKNESS_SCALE 128; AtmosphereTest (far islet test, far shore clear),
+  MetalClayParityTest; DESIGN.md Sky and air.
+BUILDS & TESTS: lintKotlin, :renderer:jsNodeTest, :renderer:testAndroidHostTest, :shared:jvmTest, :simulation:jvmTest,
+  :desktopApp:test, :androidApp:assembleDebug, :webApp:jsBrowserDistribution, :iosKit:linkDebugFrameworkIosSimulatorArm64
+  PASS; xcodebuild iosApp PASS; :renderer:jvmTest 97 tests, 96 PASS, 1 FAIL (pre-existing
+  DesktopEcologyUiTest.compactInspectorDisclosesSettlementDetailsOnDemand, fails identically on HEAD 152c778).
+SIMULATION / SAVE / BRANCH: nothing under simulation/ changed.
+PERFORMANCE: desktop p50 13.1 / 14.3 ms, p95 15.9 / 15.7 ms over two runs; draws 114-130; buffers 60 MB (unchanged).
+PLAYTEST: NOT TESTED with players.
+KNOWN GAPS: as below (river mouth and coastal land cells; Android and web captures).
+NEXT ACTION: owner review of build/verification/fog/before-after-*.png.
+PHASE APPROVAL: AWAITING
+```
+
+**Flat island, curving sea: sky, horizon and an endless sea (2026-12-02)**
+
+```text
+ACTIVE PHASE / STATUS: 10 awaiting acceptance; this art pass is COMPLETE, not committed (branch planet).
+PLAYER-VISIBLE CHANGE: the world no longer reads as a square map in water. The island sits flat like a diorama; the
+  open sea beyond curves gently down to a soft horizon under a sky (zenith, sun glow, dusk lilac, grey rain, night),
+  and the far sea fades into that sky; a far ring of islands sits on it; foam follows curved coasts. Zoom stops at the
+  island's own limits. The title shows the curved horizon and sky behind the island. The first version of this pass (a
+  small globe with planet view) was rejected by the owner as "too globe" and replaced.
+VISUAL EVIDENCE: build/verification/horizon/: before-desktop (baseline), planet-version-desktop (rejected globe),
+  after-desktop-1440x900 (title, hero, low horizon, turned, max zoom, max zoom low, back in), three-way
+  before-planet-after-*.png, after-phone-412x915, after-desktop-day-cycle-2x (dawn, midday, dusk, rain, night),
+  after-ios-simulator/title.png (iPhone 18 Pro simulator, title only). Android and web NOT CAPTURED.
+CODE CHANGED: renderer commonMain: geometry/HorizonBend.kt (flat core 13, rim radius 150, bend/unbend/normals,
+  surfaceNormal, horizonDip, skySphere), lighting/Atmosphere.kt (sky, aerial, CoastalLight.atmosphere), WorldPalette
+  SKY_ZENITH* roles, ClayLight (haze removed), camera/PreviewCamera (clipRangeFor, title pitch 0.64; otherwise as
+  HEAD), TerrainGeometry (smooth coastal sea along the foam band, shared tile lattice, open-sea rings to 130,
+  seaBackstop), Archipelago (far ring of ten islands after the near ring). GroundPicking and PreviewController are
+  back to HEAD. koolMain: HorizonBend.kool.kt, SkyDome, ClayShader, CoastalWater, InlandWater, IslandMesh (UnlitTint,
+  backstop, culling off only for sea and islets), IslandScene (look), DioramaSession, FireDetails, ShapingDetails,
+  ThoughtSignMeshes, LocalDetails. iOS: WorldShaders.metal (horizonBend/seaBend/scarBend and every sway, flame, smoke
+  and river modifier bend; aerial; skySurface), RealityWorldStage.swift (clip planes, sky material),
+  WorldStage.setCamera(near, far), StageData texels 13–14 carry the air, StageSession adds the sky ball and backstop.
+  DESIGN.md World Art: diorama on an endless sea; sky and air.
+BUILDS & TESTS: lintKotlin, :renderer:jsNodeTest, :renderer:testAndroidHostTest, :shared:jvmTest,
+  :simulation:jvmTest, :desktopApp:test, :androidApp:assembleDebug, :webApp:jsBrowserDistribution,
+  :iosKit:linkDebugFrameworkIosSimulatorArm64 PASS (exit 0); xcodebuild iosApp (simulator, Metal compiled) PASS;
+  :renderer:jvmTest 96 tests, 95 PASS, 1 FAIL, DesktopEcologyUiTest.compactInspectorDisclosesSettlementDetailsOnDemand, which
+  fails identically on HEAD 152c778 (pre-existing). New tests: HorizonBendTest, AtmosphereTest,
+  TerrainGeometryTest.theSeaIsRoundAndReachesPastTheHorizon, a low far camera in GroundPickingTest, MetalClayParityTest
+  horizon and air constants.
+SIMULATION / SAVE / BRANCH: nothing under simulation/ changed; :simulation:jvmTest replay pins unchanged.
+PERFORMANCE: E-G6: desktop p50 14.1–14.6 ms / p95 16.0 ms against HEAD 13.8 / 15.8 (60 fps cap); draws 96–112 →
+  114–130; buffers 45 → 60 MB. Android, iOS, web NOT MEASURED.
+PLAYTEST: NOT TESTED with players; agent walkthroughs only (desktop and phone capture scripts).
+DECISIONS / EXPERIMENTS: flat island with curving far sea replaces the globe (Decision Log); E-G5 radius 150, E-G7
+  haze 55/6, E-G3 coastal sea split, E-G6 frame cost.
+KNOWN GAPS: the developer-only KayKit village models (VillageModels, PBR) are not bent (they stay on the flat island,
+  so this is harmless); the river mouth's cut-away edge and coastal land still step along cells; Android and web NOT
+  CAPTURED; frame cost about 0.5 ms above HEAD; dusk glow shows only when the camera faces the sun; the capture harness
+  cannot shoot at 8× (the Compose test never idles), so day sets use 2×.
+NEXT ACTION: owner review of build/verification/horizon/before-planet-after-*.png; then capture on the Pixel 9 AVD and
+  in Chrome, and decide whether to smooth the river mouth and coastal land cells.
+PHASE APPROVAL: AWAITING
+```
 
 **Early-save fix: new worlds left in their first minutes reopen (2026-12-02)**
 

@@ -11,8 +11,11 @@ import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.util.Color
 import id.branchworld.game.platform.DevLog
+import id.branchworld.renderer.camera.PreviewCamera
 import id.branchworld.renderer.camera.VIEW_FOV_Y_DEGREES
+import id.branchworld.renderer.camera.clipRangeFor
 import id.branchworld.renderer.lighting.CoastalLight
+import id.branchworld.renderer.lighting.atmosphere
 import id.branchworld.renderer.lighting.clay
 import id.branchworld.renderer.lighting.coastalLight
 import id.branchworld.simulation.terrain.TerrainMap
@@ -39,12 +42,15 @@ internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
 
     val scene = Scene("Island ${terrain.key.seed}").apply {
         mainRenderPass.clearColor = ClearColorFill(Color(0.18f, 0.41f, 0.47f))
-        camera.setClipRange(0.1f, 90f)
+        camera.setClipRange(0.1f, clipRangeFor(PreviewCamera().distance).far)
         (camera as? PerspectiveCamera)?.fovY = VIEW_FOV_Y_DEGREES.deg
         lighting.singleDirectionalLight { setup(Vec3f(-0.55f, -1.4f, -0.9f)) }
         lighting.addDirectionalLight { setup(Vec3f(0.6f, -0.72f, 1f)) }
         onRelease { DevLog.info { "BranchWorldRenderer sceneReleased" } }
     }
+
+    /** The sky, drawn first so everything else lies in front of it. */
+    val sky = SkyDome(scene)
 
     init {
         show(light)
@@ -57,23 +63,34 @@ internal class IslandScene(terrain: TerrainMap, private val compact: Boolean) {
         rain = scene.addRain()
     }
 
-    /** Lights the island for [next]: sun and fill, water and meadow tint, and the haze over the land. */
+    /** Lights the island for [next]: sun and fill, water and meadow tint, the sky and the air over land and sea. */
     fun show(next: CoastalLight) {
         light = next
         (scene.lighting.lights[0] as Light.Directional).setup(
             next.direction.kool(),
         ).setColor(next.lightColor.kool(), next.strength)
         scene.lighting.lights[1].setColor(next.fillColor.kool(), next.fill)
+        val air = next.atmosphere
         water.apply {
-            haze = next.haze.kool()
+            this.air.show(air)
             atmosphere = Vec4f(next.sun, next.twilight, if (next.rain) 1f else 0f, 0f)
         }
         inland?.apply {
-            haze = next.haze.kool()
+            this.air.show(air)
             atmosphere = Vec4f(next.sun, next.twilight, if (next.rain) 1f else 0f, 0f)
         }
-        clay.show(next.clay)
+        sky.shader.show(air)
+        clay.show(next.clay, air)
         scene.mainRenderPass.clearColor = ClearColorFill(next.haze.kool())
+    }
+
+    /** Places the camera at [eye] looking at [target] [distance] units away, with the sky and clip planes to match. */
+    fun look(eye: Vec3f, target: Vec3f, distance: Float) {
+        val range = clipRangeFor(distance)
+        scene.camera.setClipRange(range.near, range.far)
+        scene.camera.lookAt.set(target)
+        scene.camera.position.set(eye)
+        sky.follow(eye, range.sky)
     }
 
     private fun Scene.addRain() = addColorMesh("Light rain") {

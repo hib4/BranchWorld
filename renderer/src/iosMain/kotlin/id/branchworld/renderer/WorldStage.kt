@@ -40,6 +40,7 @@ interface WorldStage {
      */
     fun setTransforms(records: NSData)
 
+    /** Places the camera at the eye looking at the target, with its field of view and [near] and [far] clip planes. */
     fun setCamera(
         eyeX: Float,
         eyeY: Float,
@@ -48,6 +49,8 @@ interface WorldStage {
         targetY: Float,
         targetZ: Float,
         fovDegrees: Float,
+        near: Float,
+        far: Float,
     )
 
     /** The sixteen lighting texels every shader reads (RGBA bytes, see `lightingTexels`) and the clear colour behind the world. */

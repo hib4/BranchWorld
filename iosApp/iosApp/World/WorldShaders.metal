@@ -29,11 +29,18 @@ struct Light {
     float3 claySun;
     float rimStrength;
     float3 claySky;
-    float hazeAmount;
     float3 clayGround;
     float3 clayFill;
     float3 clayRim;
+    // The air (renderer/lighting Atmosphere.kt); its horizon colour is the haze above.
+    float3 zenith;
+    float airThickness;
+    float3 glow;
+    float glowStrength;
 };
+
+// The air's thickness is packed as a fraction of this many units (StageData AIR_THICKNESS_SCALE).
+constant float AirThicknessScale = 128.0;
 
 float4 texel(texture2d<half> lighting, uint index) {
     return float4(lighting.read(uint2(index, 0)));
@@ -66,11 +73,103 @@ Light readLight(texture2d<half> lighting) {
     light.rimStrength = h.w;
     float4 i = texel(lighting, 9);
     light.claySky = i.xyz;
-    light.hazeAmount = i.w;
     light.clayGround = texel(lighting, 10).xyz;
     light.clayFill = texel(lighting, 11).xyz;
     light.clayRim = texel(lighting, 12).xyz;
+    float4 m = texel(lighting, 13);
+    light.zenith = m.xyz;
+    light.airThickness = max(m.w * AirThicknessScale, 1.0);
+    float4 n = texel(lighting, 14);
+    light.glow = n.xyz;
+    light.glowStrength = n.w;
     return light;
+}
+
+// The curved far sea (renderer/geometry HorizonBend.kt): the island and the water near it lie flat; past the flat core
+// the open sea rolls over the rim of a sphere down to a soft horizon. A JVM test checks these constants against
+// HorizonBend.kt and Atmosphere.kt; change them together.
+constant float HorizonRadius = 150.0;
+constant float HorizonFlatCore = 13.0;
+constant float AirClear = 18.0;
+constant float AirShell = 12.0;
+constant float AirHorizonBand = 0.035;
+// 1 while far land and sea take haze, 0 while it is off (Atmosphere.kt AIR_HAZE).
+constant float AirHaze = 1.0;
+constant float AirMinFacing = 0.005;
+constant float AirGrazeReach = 16.0;
+constant float SkySpan = 1.15;
+constant float SunHalo = 6.0;
+constant float SunCore = 48.0;
+
+/// Where the camera is, from the world-to-view matrix.
+float3 eyeOf(float4x4 worldToView) {
+    float3 t = worldToView[3].xyz;
+    return -float3(dot(worldToView[0].xyz, t), dot(worldToView[1].xyz, t), dot(worldToView[2].xyz, t));
+}
+
+/// Where the flat point p is drawn (HorizonBend.bend). Within the flat core the angle is zero and the reach one.
+float3 horizonPoint(float3 p) {
+    float d = max(length(p.xz), 0.00001);
+    float theta = max(d - HorizonFlatCore, 0.0) / HorizonRadius;
+    float reach = (min(d, HorizonFlatCore) + (HorizonRadius + p.y) * sin(theta)) / d;
+    float halfTurn = sin(theta * 0.5);
+    float drop = 2.0 * HorizonRadius * halfTurn * halfTurn;
+    return float3(p.x * reach, p.y * cos(theta) - drop, p.z * reach);
+}
+
+/// The unit normal n at the flat point p, turned as the ground there turns (HorizonBend.bendNormal).
+float3 horizonNormal(float3 p, float3 n) {
+    float d = max(length(p.xz), 0.00001);
+    float2 way = p.xz / d;
+    float theta = max(d - HorizonFlatCore, 0.0) / HorizonRadius;
+    float s = sin(theta);
+    float c = cos(theta);
+    float along = dot(n.xz, way);
+    float shift = along * c + n.y * s - along;
+    return float3(n.x + way.x * shift, n.y * c - along * s, n.z + way.y * shift);
+}
+
+/// The ground's outward unit normal under the drawn point q (HorizonBend.surfaceNormal).
+float3 horizonUp(float3 q) {
+    float d = max(length(q.xz), 0.00001);
+    if (d <= HorizonFlatCore) return float3(0.0, 1.0, 0.0);
+    float3 rim = float3(q.x / d * HorizonFlatCore, -HorizonRadius, q.z / d * HorizonFlatCore);
+    return normalize(q - rim);
+}
+
+/// How far below the eye's horizontal the sea horizon lies looking along dir (HorizonBend.horizonDip).
+float horizonDip(float3 eye, float3 dir) {
+    float2 way = normalize(dir.xz + float2(0.00001, 0.0));
+    float ahead = HorizonFlatCore - dot(eye.xz, way);
+    float drop = HorizonRadius + eye.y;
+    float toCenter = sqrt(ahead * ahead + drop * drop);
+    return max(atan2(drop, ahead) - asin(clamp(HorizonRadius / toCenter, -1.0, 1.0)), 0.0);
+}
+
+/// The air's colour along dir at the horizon (Atmosphere.horizonColor).
+float3 horizonColor(float3 dir, Light light) {
+    float toward = max(dot(dir, -light.sunDirection), 0.0);
+    float scatter = 0.6 * pow(toward, SunHalo) + 0.4 * pow(toward, SunCore);
+    return light.haze + light.glow * (scatter * light.glowStrength);
+}
+
+/// A drawn point's colour veiled by the air between it and the eye (Atmosphere.aerial); the open sea also melts into
+/// the sky near its horizon (Atmosphere.horizonMelt), land never does.
+float3 aerial(float3 color, float3 world, float3 eye, Light light, bool sea = false) {
+    if (AirHaze < 0.5) return color;
+    float3 toPoint = world - eye;
+    float distance = max(length(toPoint), 0.0001);
+    float3 dir = toPoint / distance;
+    float facing = clamp(-dot(dir, horizonUp(world)), AirMinFacing, 1.0);
+    float path = min(distance, AirShell / facing);
+    float haze = 1.0 - exp(-max(path - AirClear, 0.0) / light.airThickness);
+    if (sea) {
+        float below = -asin(clamp(dir.y, -1.0, 1.0)) - horizonDip(eye, dir);
+        float melt = (1.0 - smoothstep(0.0, AirHorizonBand, abs(below)))
+            * smoothstep(AirClear, AirClear + AirGrazeReach, distance);
+        haze = 1.0 - (1.0 - haze) * (1.0 - melt);
+    }
+    return mix(color, horizonColor(dir, light), haze);
 }
 
 // The matte clay light every solid surface takes (Kool ClayShader, renderer/lighting ClayLight.kt): a sun that wraps
@@ -90,9 +189,9 @@ float3 clay(float3 base, float3 normal, float3 toEye, Light light) {
     return base * lit + light.clayRim * rim * (base * 0.5 + 0.5);
 }
 
-// The far land fades toward the sky, then bright values roll off softly instead of clipping (ClayLight.shoulder).
-float3 clayFinish(float3 color, float distance, Light light, bool haze) {
-    if (haze) color = mix(color, light.haze, smoothstep(9.0, 26.0, distance) * light.hazeAmount);
+// The far land fades into the air, then bright values roll off softly instead of clipping (ClayLight.shoulder).
+float3 clayFinish(float3 color, float3 world, float3 eye, Light light, bool haze) {
+    if (haze) color = aerial(color, world, eye, light);
     float3 knee = max(color - ClayShoulder, 0.0);
     return color - knee + (1.0 - ClayShoulder) * (1.0 - exp(-knee / (1.0 - ClayShoulder)));
 }
@@ -119,14 +218,50 @@ float3 linearFromDisplay(float3 c) {
     return pow(max(c, 0.0), 2.2);
 }
 
+/// Draws a vertex whose flat world position is `flat` where the curved sea puts it, with its normal turned to match.
+void bendOverHorizon(realitykit::geometry_parameters params, float3 flat) {
+    params.geometry().set_world_position_offset(horizonPoint(flat) - params.geometry().world_position());
+    float3 normal = normalize((params.uniforms().model_to_world() * float4(params.geometry().normal(), 0.0)).xyz);
+    float3 turned = horizonNormal(flat, normal);
+    params.geometry().set_normal(normalize((params.uniforms().world_to_model() * float4(turned, 0.0)).xyz));
+}
+
+/// A model-space offset as a world-space one, for modifiers that move vertices within their model.
+float3 worldOffset(realitykit::geometry_parameters params, float3 offset) {
+    return (params.uniforms().model_to_world() * float4(offset, 0.0)).xyz;
+}
+
 } // namespace
+
+/// Every solid thing: flat over the island, curving down with the far sea beyond it.
+[[visible]]
+void horizonBend(realitykit::geometry_parameters params) {
+    bendOverHorizon(params, params.geometry().world_position());
+}
+
+/// The sea curving to the horizon; its flat position rides along for the waves and rain rings.
+[[visible]]
+void seaBend(realitykit::geometry_parameters params) {
+    float3 flat = params.geometry().world_position();
+    bendOverHorizon(params, flat);
+    params.geometry().set_custom_attribute(float4(flat, 0.0));
+}
+
+/// Fire scars, bent like everything else; their flat position rides along for the tile edges.
+[[visible]]
+void scarBend(realitykit::geometry_parameters params) {
+    float3 flat = params.geometry().world_position();
+    bendOverHorizon(params, flat);
+    params.geometry().set_custom_attribute(float4(flat, 0.0));
+}
 
 /// Clay-lit vertex colours with the land haze: terrain, animals, trees, stones and everything solid far from the eye.
 float3 claySurface(realitykit::surface_parameters params, float3 base, bool haze) {
     Light light = readLight(params.textures().custom());
     float3 normal = normalize(params.geometry().normal());
     float3 lit = clay(base, normal, normalize(params.geometry().view_direction()), light);
-    return linearFromDisplay(clayFinish(lit, viewDistance(params), light, haze));
+    float3 eye = eyeOf(params.uniforms().world_to_view());
+    return linearFromDisplay(clayFinish(lit, params.geometry().world_position(), eye, light, haze));
 }
 
 /// Terrain and other solid shapes: clay-lit vertex colours with the land haze.
@@ -167,7 +302,7 @@ void foliageSway(realitykit::geometry_parameters params) {
     float crown = params.geometry().color().a;
     float time = params.uniforms().time() * light.motion;
     float shift = sin(world.x * 0.92 + world.z * 0.75 + time * 1.53) * crown * light.canopyWind;
-    params.geometry().set_world_position_offset(float3(shift, 0.0, shift * 0.38));
+    bendOverHorizon(params, world + float3(shift, 0.0, shift * 0.38));
 }
 
 /// The sea (Kool CoastalWater): shallows to deep water, swell, ripples, foam at the shore, the dusk sun path, rain rings
@@ -175,7 +310,9 @@ void foliageSway(realitykit::geometry_parameters params) {
 [[visible]]
 void seaSurface(realitykit::surface_parameters params) {
     Light light = readLight(params.textures().custom());
-    float3 p = params.geometry().world_position();
+    float3 p = params.geometry().custom_attribute().xyz;
+    float3 drawn = params.geometry().world_position();
+    float3 viewer = eyeOf(params.uniforms().world_to_view());
     float4 ground = params.geometry().color();
     float shore = ground.a;
     float sun = light.water.x;
@@ -202,12 +339,12 @@ void seaSurface(realitykit::surface_parameters params) {
     float sparkle = smoothstep(0.86, 0.97, line) * smoothstep(0.3, 0.95, crossWave) * detail;
     color += float3(1.0) * sparkle * 0.2 * sun * nearShore;
     color = mix(color, float3(0.97, 0.99, 1.0), rim * lace * (0.6 + 0.4 * sun));
-    // Grazing views catch a soft reflection of the sky.
-    float3 toWater = -normalize(params.geometry().view_direction());
-    float graze = 1.0 - abs(toWater.y);
-    color = mix(color, float3(0.82, 0.93, 0.98) * (0.55 + 0.45 * sun), graze * graze * graze * 0.3);
-    float horizon = smoothstep(8.0, 28.0, distance);
-    float3 eye = -normalize(params.geometry().view_direction());
+    // Grazing views catch a soft reflection of the sky at the horizon.
+    float3 eye = normalize(drawn - viewer);
+    float3 up = horizonUp(drawn);
+    float facing = dot(eye, up);
+    float graze = 1.0 - abs(facing);
+    color = mix(color, horizonColor(eye - up * (facing * 2.0), light) * (0.75 + 0.25 * sun), graze * graze * graze * 0.3);
     float sunPath = smoothstep(0.51, 0.91, dot(eye, float3(-0.64, -0.24, -0.71)));
     float duskReflection = (0.030 + ripple * 0.086) * dusk * sunPath * detail * (1.0 - overcast);
     color += float3(0.97, 0.50, 0.28) * duskReflection;
@@ -218,8 +355,7 @@ void seaSurface(realitykit::surface_parameters params) {
     float ring = abs(length(fract(rainGrid) - float2(0.5 + drift, 0.5 - drift)) - phase * 0.39);
     float splash = (1.0 - smoothstep(0.009, 0.032, ring)) * (1.0 - phase);
     color += float3(0.55, 0.74, 0.78) * (splash * overcast * detail * 0.13);
-    color = mix(color, light.haze, horizon * (0.42 + 0.24 * overcast));
-    emit(params, linearFromDisplay(color), 1.0);
+    emit(params, linearFromDisplay(aerial(color, drawn, viewer, light, true)), 1.0);
 }
 
 /// Soft shade under pines and stones: unlit vertex colour with alpha (Kool translucentSurface).
@@ -236,7 +372,7 @@ void meadowSway(realitykit::geometry_parameters params) {
     float3 p = params.geometry().world_position();
     float time = params.uniforms().time() * light.motion;
     float bend = params.geometry().color().a * light.meadowWind * sin(p.x * 2.96 + p.z * 3.81 + time * 1.5);
-    params.geometry().set_world_position_offset(float3(bend, 0.0, bend * 0.54));
+    bendOverHorizon(params, p + float3(bend, 0.0, bend * 0.54));
 }
 
 /// Grass blades and reeds, clay-lit with the haze (Kool's blade material).
@@ -251,7 +387,9 @@ void riverLevel(realitykit::geometry_parameters params) {
     Light light = readLight(params.textures().custom());
     float y = params.geometry().model_position().y;
     float rise = (light.recharge - 0.40) * 0.12 * smoothstep(0.025, 0.19, y);
-    params.geometry().set_model_position_offset(float3(0.0, rise, 0.0));
+    float3 flat = params.geometry().world_position() + worldOffset(params, float3(0.0, rise, 0.0));
+    bendOverHorizon(params, flat);
+    params.geometry().set_custom_attribute(float4(flat, 0.0));
 }
 
 /// Rivers, lakes and marshes (Kool InlandWater): shallows to deep water by kind, current and glints along the flow, wet
@@ -260,7 +398,7 @@ void riverLevel(realitykit::geometry_parameters params) {
 [[visible]]
 void riverSurface(realitykit::surface_parameters params) {
     Light light = readLight(params.textures().custom());
-    float3 p = params.geometry().world_position();
+    float3 p = params.geometry().custom_attribute().xyz;
     float4 info = params.geometry().color();
     float bed = info.a * 2.5 - 1.0;
     float depth = p.y - bed;
@@ -301,10 +439,9 @@ void riverSurface(realitykit::surface_parameters params) {
     float coastRipple = smoothstep(0.53, 0.96, shoreWave) * smoothstep(-0.16, 0.88, seaCross);
     tidal += float3(0.85, 0.97, 1.0) * ((shoreWave + seaCross) * 0.008 + coastRipple * 0.05);
     float inland = smoothstep(0.018, 0.17, p.y);
-    float horizon = smoothstep(8.0, 28.0, viewDistance(params));
     float3 color = mix(tidal, water, inland);
-    color = mix(color, light.haze, horizon * (0.42 + 0.24 * air.z));
-    emit(params, linearFromDisplay(color), 1.0);
+    float3 viewer = eyeOf(params.uniforms().world_to_view());
+    emit(params, linearFromDisplay(aerial(color, params.geometry().world_position(), viewer, light)), 1.0);
 }
 
 // The wind's direction in eighths from east toward +z, as fire records it.
@@ -326,7 +463,7 @@ float fireClock(float time, Light light, float still) {
 [[visible]]
 void scarSurface(realitykit::surface_parameters params) {
     Light light = readLight(params.textures().custom());
-    float2 p = params.geometry().world_position().xz;
+    float2 p = params.geometry().custom_attribute().xz;
     float4 tint = params.geometry().color();
     float drift = sin(p.x * 19.0 + p.y * 17.0) * 2.3;
     float daub = sin(p.x * 66.0 + p.y * 19.0 + drift) * cos(p.y * 51.0 - p.x * 17.0);
@@ -357,7 +494,8 @@ void flameLick(realitykit::geometry_parameters params) {
     float spark = 1.0 - data.a;
     float travel = age * spark;
     float fade = data.a + spark * (1.0 - age) * smoothstep(0.0, 0.14, age);
-    params.geometry().set_model_position_offset(float3(lick + travel * wind.x, tip * flare + travel * 0.57, sway + travel * wind.y));
+    float3 tongue = float3(lick + travel * wind.x, tip * flare + travel * 0.57, sway + travel * wind.y);
+    bendOverHorizon(params, params.geometry().world_position() + worldOffset(params, tongue));
     params.geometry().set_custom_attribute(float4(tip, data.b, fade, 0.0));
 }
 
@@ -381,11 +519,25 @@ void smokeRise(realitykit::geometry_parameters params) {
     float4 data = params.geometry().color();
     float2 drift = windDrift(params.uniforms().custom_parameter());
     float age = fract(time * 0.22 + data.r);
-    params.geometry().set_model_position_offset(float3(drift.x * age, age * 1.9, drift.y * age));
+    float3 puff = float3(drift.x * age, age * 1.9, drift.y * age);
+    bendOverHorizon(params, params.geometry().world_position() + worldOffset(params, puff));
     params.geometry().set_custom_attribute(float4((1.0 - age) * smoothstep(0.0, 0.12, age) * data.g, 0.0, 0.0, 0.0));
 }
 
 [[visible]]
 void smokeSurface(realitykit::surface_parameters params) {
     emit(params, linearFromDisplay(float3(0.24, 0.22, 0.21)), params.geometry().custom_attribute().x * 0.55);
+}
+
+/// The sky over the island (Kool SkyDome, Atmosphere.sky): the horizon's glow at the sea's true horizon in every
+/// direction, up to the zenith.
+[[visible]]
+void skySurface(realitykit::surface_parameters params) {
+    Light light = readLight(params.textures().custom());
+    float3 eye = eyeOf(params.uniforms().world_to_view());
+    float3 dir = normalize(params.geometry().world_position() - eye);
+    float above = asin(clamp(dir.y, -1.0, 1.0)) + horizonDip(eye, dir);
+    float t = clamp(above / SkySpan, 0.0, 1.0);
+    float3 color = mix(horizonColor(dir, light), light.zenith, t * (2.0 - t));
+    emit(params, linearFromDisplay(color), 1.0);
 }

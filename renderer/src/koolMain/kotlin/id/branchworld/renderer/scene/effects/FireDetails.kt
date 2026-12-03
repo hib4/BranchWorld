@@ -24,6 +24,7 @@ import id.branchworld.renderer.geometry.smokePuffs
 import id.branchworld.renderer.geometry.stormClouds
 import id.branchworld.renderer.scene.ClayShaders
 import id.branchworld.renderer.scene.addSurface
+import id.branchworld.renderer.scene.bendToHorizon
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.scene.translucentSurface
 import id.branchworld.simulation.ecology.fire.Succession
@@ -184,7 +185,8 @@ private class ScarShader :
                     ground.input set p.xz
                     tint.input set vertexAttrib(VertexLayouts.Color.color)
                     mask.input set vertexAttrib(VertexLayouts.Normal.normal).xy
-                    outPosition set cameraData().viewProjMat * float4Value(p, 1f.const)
+                    val camera = cameraData()
+                    outPosition set camera.viewProjMat * float4Value(bendToHorizon(p).position, 1f.const)
                 }
             }
             fragmentStage {
@@ -244,12 +246,8 @@ private class FlameShader :
                     val height = p.y + tip * flare + travel * 0.57f.const
                     val fade = data.a + spark * (1f.const - age) * smoothStep(0f.const, 0.14f.const, age)
                     heat.input set float3Value(tip, data.b, fade)
-                    outPosition set camera.viewProjMat * float4Value(
-                        p.x + lick + travel * wind.x,
-                        height,
-                        p.z + sway + travel * wind.y,
-                        1f.const,
-                    )
+                    val tongue = float3Value(p.x + lick + travel * wind.x, height, p.z + sway + travel * wind.y)
+                    outPosition set camera.viewProjMat * float4Value(bendToHorizon(tongue).position, 1f.const)
                 }
             }
             fragmentStage {
@@ -299,9 +297,8 @@ private class SmokeShader :
                     val age = float1Var(fract(time * 0.22f.const + data.r), "puffAge")
                     val climb = age * 1.9f.const
                     fade.input set (1f.const - age) * smoothStep(0f.const, 0.12f.const, age) * data.g
-                    outPosition set
-                        camera.viewProjMat *
-                        float4Value(p.x + drift.x * age, p.y + climb, p.z + drift.y * age, 1f.const)
+                    val puff = float3Value(p.x + drift.x * age, p.y + climb, p.z + drift.y * age)
+                    outPosition set camera.viewProjMat * float4Value(bendToHorizon(puff).position, 1f.const)
                 }
             }
             fragmentStage { main { colorOutput(float3Value(0.24f, 0.22f, 0.21f), fade.output * 0.55f.const) } }

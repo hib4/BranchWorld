@@ -6,6 +6,7 @@ import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.Rgba
 import id.branchworld.renderer.lighting.CoastalLight
 import id.branchworld.renderer.lighting.FILL_DIRECTION
+import id.branchworld.renderer.lighting.atmosphere
 import id.branchworld.renderer.lighting.clay
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -50,14 +51,18 @@ internal object StageShading {
 
     /** Smoke rising downwind; the variant is the wind's direction. */
     const val SMOKE = 10
+
+    /** The sky ball around the eye: the horizon's glow up to the zenith. */
+    const val SKY = 11
 }
 
 /**
  * The sixteen RGBA texels every shader reads its lighting from, so one small texture update relights the whole island.
  * Layout: sun direction and strength; sun colour and fill strength; fill colour and watershed recharge; land mist and
  * its strength; fill direction and meadow wind; water light (sun, twilight, rain) and canopy wind; sea haze and
- * motion; meadow tint; then the clay light ([ClayLight]): half the sun and the rim's strength; sky and the land haze's
- * amount; ground bounce; fill; rim colour; and three spare texels.
+ * motion; meadow tint; then the clay light ([ClayLight]): half the sun and the rim's strength; sky (alpha spare);
+ * ground bounce; fill; rim colour; then the air ([Atmosphere]): the zenith and the air's thickness over
+ * [AIR_THICKNESS_SCALE]; the glow round the sun and its strength; and one spare texel.
  */
 internal fun lightingTexels(light: CoastalLight, reducedMotion: Boolean, recharge: Float): ByteArray {
     fun unit(v: Float) = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
@@ -118,7 +123,7 @@ internal fun lightingTexels(light: CoastalLight, reducedMotion: Boolean, recharg
         add(clay.sky.r)
         add(clay.sky.g)
         add(clay.sky.b)
-        add(clay.haze.a)
+        add(0f)
         add(clay.ground.r)
         add(clay.ground.g)
         add(clay.ground.b)
@@ -130,10 +135,23 @@ internal fun lightingTexels(light: CoastalLight, reducedMotion: Boolean, recharg
         add(clay.rim.r)
         add(clay.rim.g)
         add(clay.rim.b)
-        repeat(13) { add(0f) }
+        add(0f)
+        val air = light.atmosphere
+        add(air.zenith.r)
+        add(air.zenith.g)
+        add(air.zenith.b)
+        add(air.thickness / AIR_THICKNESS_SCALE)
+        add(air.glow.r)
+        add(air.glow.g)
+        add(air.glow.b)
+        add(air.glow.a)
+        repeat(4) { add(0f) }
     }
     return ByteArray(values.size) { unit(values[it]) }
 }
+
+/** The air's thickness is packed as a fraction of this many units. */
+internal const val AIR_THICKNESS_SCALE = 128f
 
 internal fun FloatArray.data(): NSData = if (isEmpty()) {
     NSData()

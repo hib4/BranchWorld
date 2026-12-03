@@ -12,7 +12,7 @@ import id.branchworld.renderer.geometry.Rgba
  * ```
  * light = mix(ground, sky, n.y / 2 + 1/2) + sun · wrap(n · toSun) + fill · max(n · toFill, 0)
  * color = base · light + rim · (1 − n · toEye)^RIM_POWER · (1/2 + base / 2)
- * color = shoulder(mix(color, haze, smoothstep(9, 26, distance) · haze.a))
+ * color = shoulder(Atmosphere.aerial(color))
  * ```
  */
 internal data class ClayLight(
@@ -24,8 +24,6 @@ internal data class ClayLight(
     val ground: Rgba,
     /** Rim colour; alpha is its strength. */
     val rim: Rgba,
-    /** Land haze toward the sky's colour; alpha is how much of it the far land takes. */
-    val haze: Rgba,
 ) {
     /** The colour a [base] surface with unit [normal] takes, seen from [toEye], before haze: the shared formula. */
     fun shade(base: Rgba, normal: Point3, toEye: Point3): Rgba {
@@ -81,7 +79,6 @@ internal val CoastalLight.clay: ClayLight get() {
     val sunScale = strength * CLAY_SUN_SCALE
     val fillScale = fill * CLAY_FILL_SCALE
     val rimStrength = (0.10f + 0.12f * day + 0.18f * twilight) * if (rain) 0.5f else 1f
-    val hazeAmount = if (rain || storm) 0.62f else 0.42f
     return ClayLight(
         sun = Rgba(lightColor.r * sunScale, lightColor.g * sunScale, lightColor.b * sunScale),
         sunDirection = direction,
@@ -90,7 +87,6 @@ internal val CoastalLight.clay: ClayLight get() {
         sky = sky,
         ground = ground,
         rim = lightColor.mix(Rgba(1f, 0.9f, 0.78f), 0.5f).copy(a = rimStrength),
-        haze = haze.copy(a = hazeAmount),
     )
 }
 

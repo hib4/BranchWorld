@@ -44,6 +44,8 @@ class GroundPickingTest {
             heroCamera(width / height, opening = false, terrain),
             PreviewCamera(yaw = 2.1f, pitch = 0.55f, distance = 6f),
             PreviewCamera(yaw = -1.2f, pitch = 1.1f, distance = 9f, targetX = 1f, targetZ = -1f),
+            // Low and far out, where the sea beyond the island curves away: the island itself is still flat.
+            PreviewCamera(yaw = 0.7f, pitch = 0.42f, distance = 16f),
         )
         for (camera in cameras) {
             var matched = 0

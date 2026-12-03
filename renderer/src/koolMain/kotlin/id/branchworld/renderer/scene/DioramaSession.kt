@@ -1,6 +1,7 @@
 package id.branchworld.renderer.scene
 
 import de.fabmax.kool.KoolContext
+import de.fabmax.kool.math.Vec3f
 import de.fabmax.kool.math.Vec4f
 import de.fabmax.kool.pipeline.backend.stats.BackendStats
 import de.fabmax.kool.scene.Node
@@ -105,8 +106,7 @@ internal class DioramaSession(
         if (controller.tracking) followFocus(world, request, snapshot)
         val pose = controller.camera.value
         val eye = pose.eye()
-        current.camera.lookAt.set(pose.targetX, pose.targetY, pose.targetZ)
-        current.camera.position.set(eye.x, eye.y, eye.z)
+        parts.look(Vec3f(eye.x, eye.y, eye.z), Vec3f(pose.targetX, pose.targetY, pose.targetZ), pose.distance)
 
         val wildlife = creatures
         val time = if (request.reducedMotion) 0f else Time.gameTime.toFloat()

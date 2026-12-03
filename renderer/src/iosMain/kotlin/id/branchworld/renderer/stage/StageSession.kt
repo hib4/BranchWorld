@@ -7,6 +7,7 @@ import id.branchworld.renderer.camera.FocusFraming
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.VIEW_FOV_Y_DEGREES
 import id.branchworld.renderer.camera.ViewportStatus
+import id.branchworld.renderer.camera.clipRangeFor
 import id.branchworld.renderer.camera.eye
 import id.branchworld.renderer.creature.critterDesign
 import id.branchworld.renderer.creature.pose
@@ -39,9 +40,11 @@ import id.branchworld.renderer.geometry.placementPeg
 import id.branchworld.renderer.geometry.quaternionProduct
 import id.branchworld.renderer.geometry.reedBanks
 import id.branchworld.renderer.geometry.sapling
+import id.branchworld.renderer.geometry.seaBackstop
 import id.branchworld.renderer.geometry.seaSurface
 import id.branchworld.renderer.geometry.selectionRing
 import id.branchworld.renderer.geometry.showsTufts
+import id.branchworld.renderer.geometry.skySphere
 import id.branchworld.renderer.geometry.terrainChunks
 import id.branchworld.renderer.geometry.thoughtSign
 import id.branchworld.renderer.geometry.warrensAndDens
@@ -145,7 +148,19 @@ internal class StageSession(private val stage: WorldStage, private val controlle
         }
         val pose = controller.camera.value
         val eye = pose.eye()
-        stage.setCamera(eye.x, eye.y, eye.z, pose.targetX, pose.targetY, pose.targetZ, VIEW_FOV_Y_DEGREES)
+        val range = clipRangeFor(pose.distance)
+        stage.setCamera(
+            eye.x,
+            eye.y,
+            eye.z,
+            pose.targetX,
+            pose.targetY,
+            pose.targetZ,
+            VIEW_FOV_Y_DEGREES,
+            range.near,
+            range.far,
+        )
+        island.sky(Point3(eye.x, eye.y, eye.z), range.sky, batch)
         island.light(snapshot, request)
         island.show(snapshot, request, pose.distance, Point3(eye.x, eye.y, eye.z), dt, seconds, nanos, batch)
         if (!batch.isEmpty) stage.setTransforms(batch.drain())
@@ -175,6 +190,7 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
     private var lightMotion = false
     private var recharge = -1f
     private val fineGrass: Int
+    private val skyBall: Int
 
     init {
         val land = ids.take().also { stage.defineMaterial(it, StageShading.LAND, -1, 1f, 1f, 1f, 1f, 0) }
@@ -187,6 +203,11 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
         val sea = ids.take().also { stage.defineMaterial(it, StageShading.SEA, -1, 1f, 1f, 1f, 1f, 0) }
         val seaMesh = ids.take().also { stage.define(it, terrain.seaSurface()) }
         stage.addEntity(ids.take(), -1, seaMesh, sea)
+        val backstop = ids.take().also { stage.define(it, seaBackstop()) }
+        stage.addEntity(ids.take(), -1, backstop, sea)
+        val skyMaterial = ids.take().also { stage.defineMaterial(it, StageShading.SKY, -1, 1f, 1f, 1f, 1f, 0) }
+        val skyMesh = ids.take().also { stage.define(it, skySphere()) }
+        skyBall = ids.take().also { stage.addEntity(it, -1, skyMesh, skyMaterial) }
         val plain = ids.take().also { stage.defineMaterial(it, StageShading.PLAIN, -1, 1f, 1f, 1f, 1f, 0) }
         val shade = ids.take().also { stage.defineMaterial(it, StageShading.TRANSLUCENT, -1, 1f, 1f, 1f, 1f, 0) }
         val wind = ids.take().also { stage.defineMaterial(it, StageShading.WIND, -1, 1f, 1f, 1f, 1f, 0) }
@@ -209,6 +230,11 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
             // Phones draw the compact reed banks, as the Kool renderer does on phones and the web.
             add(terrain.reedBanks(compact = true), wind)
         }
+    }
+
+    /** Centres the sky ball on the [eye], [radius] units out. */
+    fun sky(eye: Point3, radius: Float, batch: TransformBatch) {
+        batch.put(skyBall, eye.x, eye.y, eye.z, IDENTITY_TURN, radius, radius, radius, visible = true)
     }
 
     fun light(snapshot: WorldRenderProjection, request: WorldCamera) {
@@ -562,3 +588,6 @@ private class StageCreatures(
         }
     }
 }
+
+/** No turn at all. */
+private val IDENTITY_TURN = floatArrayOf(0f, 0f, 0f, 1f)

@@ -5,7 +5,9 @@ import id.branchworld.simulation.terrain.IslandGenerator
 import id.branchworld.simulation.terrain.TerrainKey
 import id.branchworld.simulation.terrain.TerrainMap
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -169,9 +171,35 @@ class TerrainGeometryTest {
             }
             assertTrue(shallow, "no shallows round the islet at ${islet.x},${islet.z}")
         }
-        // The open sea beyond is deep.
-        val far = (0..<sea.vertexCount).filter { abs(sea.positions[it * 3]) >= 48f }
+        // The open sea beyond, away from the islets, is deep.
+        val far = (0..<sea.vertexCount).filter { index ->
+            val x = sea.positions[index * 3]
+            val z = sea.positions[index * 3 + 2]
+            abs(x) >= 48f &&
+                islands.islets.none { (x - it.x) * (x - it.x) + (z - it.z) * (z - it.z) < 4f * it.reach * it.reach }
+        }
         assertTrue(far.isNotEmpty() && far.all { sea.colors[it * 4 + 3] == 0f })
+    }
+
+    @Test
+    fun theSeaIsRoundAndReachesPastTheHorizon() {
+        val terrain = IslandGenerator.generate(TerrainKey(271828L, 3))
+        val sea = terrain.seaSurface(archipelagoFor(terrain.key, terrain.grid.size))
+        val reach = (0..<sea.vertexCount).map { hypot(sea.positions[it * 3], sea.positions[it * 3 + 2]) }
+        val farthest = reach.max()
+        // From the farthest camera (about 32 units up) the horizon lies on the rim about sqrt(2Rh) past the flat core.
+        val horizon = HORIZON_FLAT_CORE + sqrt(2f * HORIZON_RADIUS * 32f)
+        assertTrue(farthest > horizon + 10f, "the sea ends at $farthest, the horizon is at $horizon")
+        // Its edge is a circle, not a square: every vertex on the outermost ring lies at the same distance.
+        val rim = reach.filter { it > farthest - 0.5f }
+        assertTrue(rim.size >= 64 && rim.all { abs(it - farthest) < 0.05f }, "rim ${rim.size}")
+        // Deep water lies just below the open sea everywhere, so no seam between its rings can show the void.
+        val backstop = seaBackstop()
+        val backstopReach = (0..<backstop.vertexCount).maxOf {
+            hypot(backstop.positions[it * 3], backstop.positions[it * 3 + 2])
+        }
+        assertTrue(backstopReach >= farthest - 0.5f)
+        assertTrue((0..<backstop.vertexCount).all { backstop.positions[it * 3 + 1] < SEA_LEVEL })
     }
 
     /** Every chunk draws a corner at the same height, the display relief's, within its eased reach of the rules. */

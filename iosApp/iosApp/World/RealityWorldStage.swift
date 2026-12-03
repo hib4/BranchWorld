@@ -35,8 +35,9 @@ final class RealityWorldStage: NSObject, @preconcurrency WorldStage {
         arView.environment.background = .color(UIColor(red: 0.64, green: 0.82, blue: 0.9, alpha: 1))
         arView.isMultipleTouchEnabled = false
         arView.isUserInteractionEnabled = false
+        // Kotlin sets the clip planes every frame from the camera's distance (clipRangeFor).
         camera.camera.near = 0.1
-        camera.camera.far = 90
+        camera.camera.far = 140
         camera.camera.fieldOfViewInDegrees = 47
         if #available(iOS 27.0, *) {
             // The shaders already produce display-ready colours, as Kool's do; RealityKit's filmic curve would darken
@@ -89,18 +90,20 @@ final class RealityWorldStage: NSObject, @preconcurrency WorldStage {
 
     func defineMaterial(material: Int32, shading: Int32, texture: Int32, r: Float, g: Float, b: Float, a: Float, variant: Int32) {
         guard let library else { return }
+        // Every material but the sky curves the far sea down to the horizon in its geometry modifier.
         let (surfaceName, modifierName): (String, String?) = switch shading {
-        case 0: ("landSurface", nil)
-        case 1: ("seaSurface", nil)
-        case 2: ("modelSurface", nil)
+        case 0: ("landSurface", "horizonBend")
+        case 1: ("seaSurface", "seaBend")
+        case 2: ("modelSurface", "horizonBend")
         case 3: ("foliageSurface", "foliageSway")
-        case 5: ("shadeSurface", nil)
+        case 5: ("shadeSurface", "horizonBend")
         case 6: ("meadowSurface", "meadowSway")
         case 7: ("riverSurface", "riverLevel")
-        case 8: ("scarSurface", nil)
+        case 8: ("scarSurface", "scarBend")
         case 9: ("flameSurface", "flameLick")
         case 10: ("smokeSurface", "smokeRise")
-        default: ("plainSurface", nil)
+        case 11: ("skySurface", nil)
+        default: ("plainSurface", "horizonBend")
         }
         let surface = CustomMaterial.SurfaceShader(named: surfaceName, in: library)
         let created: CustomMaterial?
@@ -126,6 +129,9 @@ final class RealityWorldStage: NSObject, @preconcurrency WorldStage {
             made.opacityThreshold = 0.5
         case 8, 9, 10:
             made.blending = .transparent(opacity: .init(floatLiteral: 1))
+            made.faceCulling = .none
+        case 11:
+            // Seen from inside, just within the far plane, so the whole world draws in front of it.
             made.faceCulling = .none
         default: break
         }
@@ -174,8 +180,11 @@ final class RealityWorldStage: NSObject, @preconcurrency WorldStage {
         }
     }
 
-    func setCamera(eyeX: Float, eyeY: Float, eyeZ: Float, targetX: Float, targetY: Float, targetZ: Float, fovDegrees: Float) {
+    func setCamera(eyeX: Float, eyeY: Float, eyeZ: Float, targetX: Float, targetY: Float, targetZ: Float, fovDegrees: Float,
+                   near: Float, far: Float) {
         camera.camera.fieldOfViewInDegrees = fovDegrees
+        camera.camera.near = near
+        camera.camera.far = far
         camera.look(at: SIMD3(targetX, targetY, targetZ), from: SIMD3(eyeX, eyeY, eyeZ), relativeTo: nil)
     }
 

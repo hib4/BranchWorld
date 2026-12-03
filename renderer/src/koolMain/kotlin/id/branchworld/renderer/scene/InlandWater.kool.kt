@@ -8,7 +8,6 @@ import de.fabmax.kool.scene.Scene
 import de.fabmax.kool.scene.VertexLayouts
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.scene.vertexAttrib
-import de.fabmax.kool.util.Color
 import id.branchworld.renderer.geometry.inlandWaterSurface
 import id.branchworld.renderer.geometry.reedBanks
 import id.branchworld.simulation.terrain.TerrainMap
@@ -33,7 +32,7 @@ internal class InlandWater : KslShader("Inland water") {
     var localShower by uniform4f("uRiverShower", Vec4f.ZERO)
     var recharge by uniform1f("uRiverRecharge", 0.25f)
     var atmosphere by uniform4f("uRiverAtmosphere", Vec4f(0.96f, 0f, 0f, 0f))
-    var haze by uniformColor("uRiverHaze", Color(0.31f, 0.53f, 0.58f))
+    val air = AirBinding(this)
 
     init {
         program.apply {
@@ -44,7 +43,8 @@ internal class InlandWater : KslShader("Inland water") {
             val clock = uniformFloat1("uRiverTime")
             val level = uniformFloat1("uRiverRecharge")
             val air = uniformFloat4("uRiverAtmosphere")
-            val mist = uniformFloat4("uRiverHaze")
+            val sky = AirUniforms(this)
+            val drawn = interStageFloat3("riverDrawn")
             val shower = uniformFloat4("uRiverShower")
             vertexStage {
                 main {
@@ -54,9 +54,12 @@ internal class InlandWater : KslShader("Inland water") {
                             smoothStep(0.025f.const, 0.19f.const, position.y),
                         "surfaceLevel",
                     )
-                    world.input set float3Value(position.x, height, position.z)
+                    val flat = float3Var(float3Value(position.x, height, position.z), "riverFlat")
+                    val bent = bendToHorizon(flat)
+                    world.input set flat
+                    drawn.input set bent.position
                     data.input set vertexAttrib(VertexLayouts.Color.color)
-                    outPosition set camera.viewProjMat * float4Value(position.x, height, position.z, 1f.const)
+                    outPosition set camera.viewProjMat * float4Value(bent.position, 1f.const)
                 }
             }
             fragmentStage {
@@ -177,10 +180,8 @@ internal class InlandWater : KslShader("Inland water") {
                         float3Value(0.85f, 0.97f, 1f) *
                         ((shoreWave + seaCross) * 0.008f.const + coastRipple * 0.05f.const)
                     val inland = float1Var(smoothStep(0.018f.const, 0.17f.const, p.y), "inlandMix")
-                    val horizon =
-                        float1Var(smoothStep(8f.const, 28f.const, distance(camera.position, p)), "inlandHorizon")
                     val color = float3Var(mix(tidal, water, inland), "estuaryColor")
-                    colorOutput(mix(color, mist.rgb, horizon * (0.42f.const + 0.24f.const * air.z)), 1f.const)
+                    colorOutput(aerial(color, drawn.output, camera, sky), 1f.const)
                 }
             }
         }

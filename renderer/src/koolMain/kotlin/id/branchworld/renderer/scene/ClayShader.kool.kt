@@ -13,6 +13,7 @@ import de.fabmax.kool.scene.InstanceLayouts
 import de.fabmax.kool.scene.VertexLayouts
 import de.fabmax.kool.scene.vertexAttrib
 import id.branchworld.renderer.geometry.Point3
+import id.branchworld.renderer.lighting.Atmosphere
 import id.branchworld.renderer.lighting.CLAY_RIM_POWER
 import id.branchworld.renderer.lighting.CLAY_SHOULDER
 import id.branchworld.renderer.lighting.CLAY_WRAP
@@ -21,8 +22,8 @@ import id.branchworld.renderer.lighting.ClayLight
 /**
  * The matte clay material every solid thing in the world uses on Kool: vertex colours under the shared [ClayLight]
  * (see its formula), written straight to the display like the water shaders. [instances] reads per-instance model
- * matrices (and colours), [sway] bends crowns or blades in the wind by the vertex alpha, and [haze] fades far land toward
- * the sky.
+ * matrices (and colours), [sway] bends crowns or blades in the wind by the vertex alpha, and [haze] veils far land with
+ * the air ([Atmosphere.aerial]). The open sea's far rim curves down to the horizon ([bendToHorizon]).
  */
 internal class ClayShader(
     instances: Instances = Instances.None,
@@ -43,7 +44,7 @@ internal class ClayShader(
     private var sky by uniform3f("uClaySky")
     private var ground by uniform3f("uClayGround")
     private var rim by uniform4f("uClayRim")
-    private var mist by uniform4f("uClayHaze")
+    private val air = if (haze) AirBinding(this) else null
 
     /** Time and amplitude of the wind for [Sway]. */
     var wind by uniform2f("uClayWind", Vec2f.ZERO)
@@ -65,7 +66,7 @@ internal class ClayShader(
             val skylight = uniformFloat3("uClaySky")
             val bounce = uniformFloat3("uClayGround")
             val rimlight = uniformFloat4("uClayRim")
-            val air = uniformFloat4("uClayHaze")
+            val air = if (haze) AirUniforms(this) else null
             vertexStage {
                 main {
                     val local = vertexAttrib(VertexLayouts.Position.position)
@@ -97,11 +98,13 @@ internal class ClayShader(
                             float3Var(placed + float3Value(bend, 0f.const, bend * 0.54f.const))
                         }
                     }
-                    world.input set position
-                    normal.input set
+                    val flatNormal =
                         normalize((matrix * float4Value(vertexAttrib(VertexLayouts.Normal.normal), 0f.const)).xyz)
+                    val bent = bendToHorizon(position, flatNormal)
+                    world.input set bent.position
+                    normal.input set checkNotNull(bent.normal)
                     paint.input set if (sway == Sway.None) color else float4Value(color.rgb, 1f.const)
-                    outPosition set camera.viewProjMat * float4Value(position, 1f.const)
+                    outPosition set camera.viewProjMat * float4Value(bent.position, 1f.const)
                 }
             }
             fragmentStage {
@@ -121,12 +124,7 @@ internal class ClayShader(
                     val rimAmount = pow(edge, CLAY_RIM_POWER.const) * rimlight.a
                     val base = paint.output.rgb
                     val surface = float3Var(base * lit + rimlight.rgb * rimAmount * (base * 0.5f.const + 0.5f.const))
-                    val shaded = if (haze) {
-                        val far = smoothStep(9f.const, 26f.const, distance(camera.position, world.output))
-                        float3Var(mix(surface, air.rgb, far * air.a))
-                    } else {
-                        surface
-                    }
+                    val shaded = if (air != null) float3Var(aerial(surface, world.output, camera, air)) else surface
                     // The soft shoulder: values above CLAY_SHOULDER ease toward 1 (ClayLight.shoulder).
                     val room = 1f - CLAY_SHOULDER
                     val knee = float3Var(
@@ -143,8 +141,8 @@ internal class ClayShader(
         }
     }
 
-    /** Lights this material for [light]. */
-    fun show(light: ClayLight) {
+    /** Lights this material for [light], under the [atmosphere]. */
+    fun show(light: ClayLight, atmosphere: Atmosphere) {
         toSun = light.sunDirection.toward()
         toFill = light.fillDirection.toward()
         sun = Vec3f(light.sun.r, light.sun.g, light.sun.b)
@@ -152,7 +150,7 @@ internal class ClayShader(
         sky = Vec3f(light.sky.r, light.sky.g, light.sky.b)
         ground = Vec3f(light.ground.r, light.ground.g, light.ground.b)
         rim = Vec4f(light.rim.r, light.rim.g, light.rim.b, light.rim.a)
-        mist = Vec4f(light.haze.r, light.haze.g, light.haze.b, light.haze.a)
+        air?.show(atmosphere)
     }
 }
 
@@ -164,7 +162,7 @@ private fun Point3.toward() = (this * -1f).norm().let { Vec3f(it.x, it.y, it.z) 
  */
 internal class ClayShaders {
     private val all = mutableListOf<ClayShader>()
-    private var light: ClayLight? = null
+    private var light: Pair<ClayLight, Atmosphere>? = null
     private var crownWind = Vec2f.ZERO
     private var bladeWind = Vec2f.ZERO
     private val crowns = mutableListOf<ClayShader>()
@@ -178,7 +176,7 @@ internal class ClayShaders {
         twoSided: Boolean = false,
     ): ClayShader = ClayShader(instances, sway, haze, translucent, twoSided).also { shader ->
         all += shader
-        light?.let(shader::show)
+        light?.let { (clay, air) -> shader.show(clay, air) }
         when (sway) {
             ClayShader.Sway.Crown -> crowns += shader.also { it.wind = crownWind }
             ClayShader.Sway.Blade -> blades += shader.also { it.wind = bladeWind }
@@ -186,9 +184,9 @@ internal class ClayShaders {
         }
     }
 
-    fun show(next: ClayLight) {
-        light = next
-        for (shader in all) shader.show(next)
+    fun show(next: ClayLight, atmosphere: Atmosphere) {
+        light = next to atmosphere
+        for (shader in all) shader.show(next, atmosphere)
     }
 
     /** The wind at [time]: [crown] amplitude for tree crowns, [blade] for grass and reeds. */

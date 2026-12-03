@@ -19,6 +19,7 @@ import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.CHUNK_SIZE
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.scene.ClayShaders
+import id.branchworld.renderer.scene.bendToHorizon
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.renderer.scene.facets
 import id.branchworld.renderer.scene.translucentSurface
@@ -221,8 +222,8 @@ private class WetSoilShader :
             val wet = uniformFloat1("uWetness")
             vertexStage {
                 main {
-                    outPosition set
-                        camera.viewProjMat * float4Value(vertexAttrib(VertexLayouts.Position.position), 1f.const)
+                    val bent = bendToHorizon(vertexAttrib(VertexLayouts.Position.position))
+                    outPosition set camera.viewProjMat * float4Value(bent.position, 1f.const)
                     tint.input set vertexAttrib(VertexLayouts.Color.color)
                 }
             }
@@ -259,12 +260,8 @@ private class ShowerDropShader :
                         (1f.const - smoothStep(0.75f.const, 1f.const, fall)) *
                             (1f.const - smoothStep(1.10f.const, 1.62f.const, edge)) * data.g * shower.w
                         )
-                    outPosition set camera.viewProjMat * float4Value(
-                        p.x * shower.w + shower.x,
-                        height - 0.03f.const,
-                        p.z * shower.w + shower.y,
-                        1f.const,
-                    )
+                    val streak = float3Value(p.x * shower.w + shower.x, height - 0.03f.const, p.z * shower.w + shower.y)
+                    outPosition set camera.viewProjMat * float4Value(bendToHorizon(streak).position, 1f.const)
                 }
             }
             fragmentStage { main { colorOutput(float3Value(0.73f, 0.89f, 0.96f), opacity.output * 0.75f.const) } }

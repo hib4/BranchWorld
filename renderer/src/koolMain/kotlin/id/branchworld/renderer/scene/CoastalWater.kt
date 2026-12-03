@@ -7,14 +7,12 @@ import de.fabmax.kool.modules.ksl.lang.*
 import de.fabmax.kool.pipeline.CullMethod
 import de.fabmax.kool.scene.VertexLayouts
 import de.fabmax.kool.scene.vertexAttrib
-import de.fabmax.kool.util.Color
-import id.branchworld.renderer.camera.eye
 
 /** Packs shore depth into the vertex alpha. The water itself is an opaque surface. */
 internal class CoastalWater : KslShader("Coastal water") {
     var time by uniform1f("uCoastTime")
     var atmosphere by uniform4f("uCoastAtmosphere", Vec4f(0.96f, 0f, 0f, 0f))
-    var haze by uniformColor("uCoastHaze", Color(0.31f, 0.53f, 0.58f))
+    val air = AirBinding(this)
 
     init {
         program.apply {
@@ -26,13 +24,16 @@ internal class CoastalWater : KslShader("Coastal water") {
             val ground = interStageFloat4("coastGround")
             val weather = uniformFloat4("uCoastAtmosphere")
             val clock = uniformFloat1("uCoastTime")
-            val air = uniformFloat4("uCoastHaze")
+            val sky = AirUniforms(this)
+            val drawn = interStageFloat3("coastDrawn")
             vertexStage {
                 main {
                     val position = vertexAttrib(VertexLayouts.Position.position)
+                    val bent = bendToHorizon(position)
                     world.input set position
+                    drawn.input set bent.position
                     ground.input set vertexAttrib(VertexLayouts.Color.color)
-                    outPosition set camera.viewProjMat * float4Value(position, 1f)
+                    outPosition set camera.viewProjMat * float4Value(bent.position, 1f.const)
                 }
             }
             fragmentStage {
@@ -42,7 +43,7 @@ internal class CoastalWater : KslShader("Coastal water") {
                     val overcast = weather.z
                     val light = weather.x
                     val dusk = weather.y
-                    val distance = float1Var(distance(camera.position, p), "coastDistance")
+                    val distance = float1Var(distance(camera.position, drawn.output), "coastDistance")
                     val line = float1Var(
                         sin(
                             p.z * 18f.const + p.x * 8.3f.const + clock * 1.55f.const +
@@ -77,13 +78,14 @@ internal class CoastalWater : KslShader("Coastal water") {
                         smoothStep(0.3f.const, 0.95f.const, crossWave) * detail
                     color += float3Value(1f, 1f, 1f) * sparkle * 0.2f.const * light * nearShore
                     color set mix(color, float3Value(0.97f, 0.99f, 1f), rim * lace * (0.6f.const + 0.4f.const * light))
-                    // Grazing views catch a soft reflection of the sky.
-                    val toWater = normalize(p - camera.position)
-                    val graze = float1Var(1f.const - abs(toWater.y), "graze")
+                    // Grazing views catch a soft reflection of the sky at the horizon.
+                    val eye = float3Var(normalize(drawn.output - camera.position), "coastEye")
+                    val up = horizonUp(drawn.output)
+                    val facing = float1Var(dot(eye, up), "coastFacing")
+                    val graze = float1Var(1f.const - abs(facing), "graze")
                     val sheen = graze * graze * graze * 0.3f.const
-                    color set mix(color, float3Value(0.82f, 0.93f, 0.98f) * (0.55f.const + 0.45f.const * light), sheen)
-                    val horizon = float1Var(smoothStep(8f.const, 28f.const, distance), "horizon")
-                    val eye = normalize(p - camera.position)
+                    val mirrored = float3Var(eye - up * (facing * 2f.const), "coastMirror")
+                    color set mix(color, horizonColor(mirrored, sky) * (0.75f.const + 0.25f.const * light), sheen)
                     val sunPath = smoothStep(0.51f.const, 0.91f.const, dot(eye, float3Value(-0.64f, -0.24f, -0.71f)))
                     val duskReflection =
                         (0.030f.const + ripple * 0.086f.const) * dusk * sunPath * detail * (1f.const - overcast)
@@ -101,7 +103,7 @@ internal class CoastalWater : KslShader("Coastal water") {
                     )
                     val splash = (1f.const - smoothStep(0.009f.const, 0.032f.const, ring)) * (1f.const - phase)
                     color += float3Value(0.55f, 0.74f, 0.78f) * (splash * overcast * detail * 0.13f.const)
-                    colorOutput(mix(color, air.rgb, horizon * (0.42f.const + 0.24f.const * overcast)), 1f.const)
+                    colorOutput(aerial(color, drawn.output, camera, sky, sea = true), 1f.const)
                 }
             }
         }

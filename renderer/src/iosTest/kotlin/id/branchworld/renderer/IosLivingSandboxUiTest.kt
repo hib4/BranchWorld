@@ -78,6 +78,8 @@ class IosLivingSandboxUiTest {
             targetY: Float,
             targetZ: Float,
             fovDegrees: Float,
+            near: Float,
+            far: Float,
         ) = Unit
         override fun setLighting(texels: NSData, backgroundR: Float, backgroundG: Float, backgroundB: Float) = Unit
         override fun snapshot(done: (NSData?) -> Unit) = done(null)

@@ -1,6 +1,7 @@
 package id.branchworld.renderer.camera
 
 import id.branchworld.renderer.geometry.CELL_SIZE
+import id.branchworld.renderer.geometry.OPEN_SEA_RADIUS
 import id.branchworld.renderer.geometry.cellPosition
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.simulation.core.CreatureHeading
@@ -96,8 +97,10 @@ internal fun heroCamera(aspect: Float, opening: Boolean, terrain: TerrainMap? = 
     val distance = camera.distance + if (narrow) ((0.83f - aspect) * 8f).coerceAtMost(3f) * reach else 0f
     if (!opening) return camera.copy(distance = distance)
     return if (aspect > 1.3f) {
-        // Leave a little water under the tray while keeping the shore inside the opening frame.
+        // Leave a little water under the tray while keeping the shore inside the opening frame, and look a little
+        // lower so the sea's curved horizon and the sky show along the top.
         camera.copy(
+            pitch = OPENING_PITCH,
             distance = distance + reach * if (aspect >= 2.0f) {
                 3.4f
             } else if (aspect >= 1.9f) {
@@ -124,6 +127,24 @@ internal const val NEAREST_VIEW = 3f
 /** Radians the camera turns for a drag across the whole view: sideways, then up and down. */
 internal const val ORBIT_YAW = 4f
 internal const val ORBIT_PITCH = 3f
+
+/** The title's pitch on wide screens: low enough to show the curved horizon and the sky above the island. */
+private const val OPENING_PITCH = 0.64f
+
+/** The camera's near and far planes, and how far out the sky is drawn between them. */
+internal data class ClipRange(val near: Float, val far: Float) {
+    val sky: Float get() = far * 0.92f
+}
+
+/**
+ * Clip planes for a camera [distance] units from its target: far enough to reach the open sea's horizon, and a near
+ * plane that keeps depth precise at every zoom. Every backend uses these.
+ */
+internal fun clipRangeFor(distance: Float) =
+    ClipRange(near = maxOf(0.1f, distance * 0.01f), far = distance + OPEN_SEA_RADIUS + CLIP_MARGIN)
+
+/** Room past the open sea's edge, so its far rim never touches the far plane. */
+private const val CLIP_MARGIN = 20f
 
 /** How much farther back a large island is framed than a classic one. */
 private const val LARGE_ISLAND_REACH = 1.3f

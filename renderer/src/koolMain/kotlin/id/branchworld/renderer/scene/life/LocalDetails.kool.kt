@@ -2,8 +2,8 @@ package id.branchworld.renderer.scene.life
 
 import de.fabmax.kool.math.MutableMat4f
 import de.fabmax.kool.math.Vec3f
-import de.fabmax.kool.modules.ksl.KslUnlitShader
 import de.fabmax.kool.pipeline.CullMethod
+import de.fabmax.kool.pipeline.PipelineConfig
 import de.fabmax.kool.scene.InstanceLayouts
 import de.fabmax.kool.scene.Mesh
 import de.fabmax.kool.scene.MeshInstanceList
@@ -13,6 +13,7 @@ import de.fabmax.kool.util.Color
 import id.branchworld.renderer.geometry.heightAt
 import id.branchworld.renderer.lighting.CoastalLight
 import id.branchworld.renderer.motion.WILDLIFE_BODY_SCALE
+import id.branchworld.renderer.scene.UnlitTint
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.ecology.Species
 import id.branchworld.simulation.projection.GroundPoint
@@ -152,12 +153,8 @@ private fun Scene.detailMesh(
     isVisible = false
     isFrustumChecked = false
     generate(generator = shape)
-    shader = KslUnlitShader {
-        vertices { instancedModelMatrix() }
-        color { vertexColor() }
-        pipeline {
-            isWriteDepth = false
-            cullMethod = CullMethod.NO_CULLING
-        }
-    }
+    shader = UnlitTint(
+        instanced = true,
+        PipelineConfig(cullMethod = CullMethod.NO_CULLING, isWriteDepth = false),
+    )
 }

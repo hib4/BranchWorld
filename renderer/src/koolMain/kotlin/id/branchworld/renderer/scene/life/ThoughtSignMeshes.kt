@@ -3,7 +3,6 @@ package id.branchworld.renderer.scene.life
 import de.fabmax.kool.math.AngleF
 import de.fabmax.kool.math.MutableMat4f
 import de.fabmax.kool.math.Vec3f
-import de.fabmax.kool.modules.ksl.KslUnlitShader
 import de.fabmax.kool.scene.InstanceLayouts
 import de.fabmax.kool.scene.MeshInstanceList
 import de.fabmax.kool.scene.Scene
@@ -11,6 +10,7 @@ import de.fabmax.kool.scene.addColorMesh
 import id.branchworld.renderer.geometry.PlacedSign
 import id.branchworld.renderer.geometry.SignKind
 import id.branchworld.renderer.geometry.thoughtSign
+import id.branchworld.renderer.scene.UnlitTint
 import id.branchworld.renderer.scene.addSurface
 
 /**
@@ -21,10 +21,7 @@ internal class ThoughtSignMeshes(scene: Scene) {
     private val meshes = SignKind.entries.associateWith { kind ->
         scene.addColorMesh("$kind sign", instances = MeshInstanceList(InstanceLayouts.ModelMat)) {
             generate { addSurface(thoughtSign(kind)) }
-            shader = KslUnlitShader {
-                vertices { instancedModelMatrix() }
-                color { vertexColor() }
-            }
+            shader = UnlitTint(instanced = true)
             isFrustumChecked = false
             isVisible = false
         }

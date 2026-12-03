@@ -267,8 +267,63 @@ internal fun archipelagoFor(key: TerrainKey, gridSize: Int): Archipelago {
             }
         }
     }
+    placeFarIslands(random, edge, islets)
     return Archipelago(islets.toList())
 }
+
+/**
+ * A far ring toward the horizon, laid out after the near ring so the near islets never move: larger islands, some
+ * with high wooded peaks, that sit on the far sea as it curves toward the horizon.
+ */
+private fun placeFarIslands(random: SceneryRandom, edge: Float, islets: MutableList<Islet>) {
+    val kinds = listOf(
+        IsletKind.Wooded, IsletKind.Wooded, IsletKind.Rocky, IsletKind.Wooded, IsletKind.Sandbar,
+        IsletKind.Wooded, IsletKind.Wooded, IsletKind.Rocky, IsletKind.Wooded, IsletKind.Wooded,
+    )
+    val start = random.between(0f, 2f * PI.toFloat())
+    for ((index, kind) in kinds.withIndex()) {
+        for (attempt in 0..<8) {
+            val bearing = start + index * 2f * PI.toFloat() / kinds.size + random.between(-0.3f, 0.3f)
+            val (radius, peak) = when (kind) {
+                IsletKind.Wooded -> random.between(2.4f, 5.6f) to random.between(22f, 62f)
+                IsletKind.Rocky -> random.between(0.9f, 2f) to random.between(34f, 58f)
+                IsletKind.Sandbar -> random.between(1.6f, 3.2f) to random.between(3.2f, 5.2f)
+            }
+            val stretch = when (kind) {
+                IsletKind.Sandbar -> random.between(0.32f, 0.55f)
+                else -> random.between(0.55f, 0.95f)
+            }
+            val phase = FloatArray(7) { random.between(0f, 2f * PI.toFloat()) }
+            val distance = edge + random.between(FAR_ISLANDS_FROM, FAR_ISLANDS_TO)
+            val candidate = Islet(
+                kind,
+                cos(bearing) * distance,
+                sin(bearing) * distance,
+                radius,
+                radius * stretch,
+                random.between(0f, PI.toFloat()),
+                peak,
+                phase,
+            )
+            // Off the island's grid, inside the tiled sea so its shallows are painted, and clear of every other islet.
+            val clear = maxOf(abs(candidate.x), abs(candidate.z)) - candidate.reach > edge + 0.6f
+            val inSea = maxOf(abs(candidate.x), abs(candidate.z)) + candidate.reach < TILED_SEA_REACH - 1f
+            val apart = islets.all { other ->
+                val dx = other.x - candidate.x
+                val dz = other.z - candidate.z
+                sqrt(dx * dx + dz * dz) > (other.reach + candidate.reach) * 0.9f
+            }
+            if (clear && inSea && apart) {
+                islets.add(candidate)
+                break
+            }
+        }
+    }
+}
+
+/** The far ring lies this far beyond the island's own grid. */
+private const val FAR_ISLANDS_FROM = 14f
+private const val FAR_ISLANDS_TO = 38f
 
 private class LaidOut(val key: TerrainKey, val archipelago: Archipelago)
 

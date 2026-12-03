@@ -2,11 +2,18 @@ package id.branchworld.renderer.scene
 
 import de.fabmax.kool.math.MutableVec3f
 import de.fabmax.kool.math.Vec3f
-import de.fabmax.kool.modules.ksl.KslUnlitShader
+import de.fabmax.kool.modules.ksl.KslShader
+import de.fabmax.kool.modules.ksl.blocks.cameraData
+import de.fabmax.kool.modules.ksl.blocks.modelMatrix
+import de.fabmax.kool.modules.ksl.lang.*
 import de.fabmax.kool.pipeline.CullMethod
+import de.fabmax.kool.pipeline.PipelineConfig
+import de.fabmax.kool.scene.InstanceLayouts
 import de.fabmax.kool.scene.Scene
+import de.fabmax.kool.scene.VertexLayouts
 import de.fabmax.kool.scene.addColorMesh
 import de.fabmax.kool.scene.geometry.MeshBuilder
+import de.fabmax.kool.scene.vertexAttrib
 import de.fabmax.kool.util.Color
 import id.branchworld.renderer.geometry.CELL_SIZE
 import id.branchworld.renderer.geometry.CHUNK_SIZE
@@ -15,6 +22,7 @@ import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.SEA_LEVEL
 import id.branchworld.renderer.geometry.SurfaceMesh
 import id.branchworld.renderer.geometry.archipelago
+import id.branchworld.renderer.geometry.seaBackstop
 import id.branchworld.renderer.geometry.seaSurface
 import id.branchworld.renderer.geometry.terrainChunks
 import id.branchworld.simulation.terrain.Biome
@@ -46,15 +54,24 @@ internal fun Scene.addIsland(terrain: TerrainMap, water: CoastalWater, groundSha
             shader = groundShader
         }
     }
+    // The islets and the sea reach the curved rim, where they are drawn lower and nearer than their flat bounds, so
+    // Kool's culling (which reads those bounds) is off for them; the flat island keeps it.
     for ((index, islet) in terrain.archipelago().land.withIndex()) {
         addColorMesh("Islet $index") {
             generate { addSurface(islet) }
             shader = groundShader
+            isFrustumChecked = false
         }
     }
     addColorMesh("Coastal water") {
         generate { addSurface(terrain.seaSurface()) }
         shader = water
+        isFrustumChecked = false
+    }
+    addColorMesh("Deep water below the sea") {
+        generate { addSurface(seaBackstop()) }
+        shader = water
+        isFrustumChecked = false
     }
 }
 
@@ -130,10 +147,39 @@ internal fun Scene.addRegionHighlight(
     shader = translucentSurface()
 }
 
-internal fun translucentSurface() = KslUnlitShader {
-    color { vertexColor() }
-    pipeline {
-        isWriteDepth = false
-        cullMethod = CullMethod.NO_CULLING
+/** Two-sided vertex colours that leave the depth buffer alone: rain, rings and marks over the land. */
+internal fun translucentSurface() =
+    UnlitTint(instanced = false, PipelineConfig(cullMethod = CullMethod.NO_CULLING, isWriteDepth = false))
+
+/**
+ * Vertex colours without light, so they read in any weather, bent over the far horizon like everything else.
+ * [instanced] meshes read a model matrix per instance.
+ */
+internal class UnlitTint(instanced: Boolean, pipeline: PipelineConfig = PipelineConfig()) :
+    KslShader(KslProgram("Unlit tint"), pipeline) {
+    init {
+        program.apply {
+            val camera = cameraData()
+            val model = modelMatrix()
+            val tint = interStageFloat4("unlitTint")
+            vertexStage {
+                main {
+                    val matrix = if (instanced) {
+                        mat4Var(model.matrix * instanceAttribMat4(InstanceLayouts.ModelMat.modelMat.name))
+                    } else {
+                        mat4Var(model.matrix)
+                    }
+                    val placed = float3Var(
+                        (
+                            matrix *
+                                float4Value(vertexAttrib(VertexLayouts.Position.position), 1f.const)
+                            ).xyz,
+                    )
+                    tint.input set vertexAttrib(VertexLayouts.Color.color)
+                    outPosition set camera.viewProjMat * float4Value(bendToHorizon(placed).position, 1f.const)
+                }
+            }
+            fragmentStage { main { colorOutput(tint.output.rgb, tint.output.a) } }
+        }
     }
 }

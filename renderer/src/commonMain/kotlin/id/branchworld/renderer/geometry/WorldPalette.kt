@@ -37,6 +37,12 @@ internal object WorldPalette {
     val DEEP_SEA = Rgba(0.19f, 0.43f, 0.67f)
     val FOAM = Rgba(0.97f, 0.99f, 1f)
 
+    // The sky overhead (the horizon itself is the weather's haze, CoastalLight.haze)
+    val SKY_ZENITH = Rgba(0.38f, 0.63f, 0.88f)
+    val SKY_ZENITH_DUSK = Rgba(0.42f, 0.45f, 0.72f)
+    val SKY_ZENITH_NIGHT = Rgba(0.08f, 0.11f, 0.24f)
+    val SKY_ZENITH_RAIN = Rgba(0.45f, 0.53f, 0.61f)
+
     // Trees
     val CONIFER = Rgba(0.27f, 0.58f, 0.43f)
     val CONIFER_LIGHT = Rgba(0.40f, 0.71f, 0.47f)
