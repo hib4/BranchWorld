@@ -48,6 +48,12 @@ typography:
     fontWeight: 600
     lineHeight: "34px"
     letterSpacing: "0em"
+  headline-medium:
+    fontFamily: "Fredoka, sans-serif"
+    fontSize: "26px"
+    fontWeight: 600
+    lineHeight: "30px"
+    letterSpacing: "0em"
   headline-small:
     fontFamily: "Fredoka, sans-serif"
     fontSize: "23px"
@@ -252,7 +258,7 @@ All sizes ship in sp and follow the system font scale and the in-game text-size 
 
 ### Hierarchy
 - **Display** (700, 52/42/34, line 54/46/38): the title sign uses the outlined BranchWorld lockup at widths that keep the island in view.
-- **Headline** (600, 30/26/23, line 34/30/28): menu page titles (large), board sheet titles and the Large block label (small).
+- **Headline** (600, 30/26/23, line 34/30/28): menu page titles (large), opening film captions on narrow screens (medium), board sheet titles and the Large block label (small).
 - **Title** (600, 20/17/15, line 24/22/20): Medium block labels, world row names, the world's name on phones, setting names, Compact block labels.
 - **Body** (500, 17/15/14, line 24/21/19): a creature's current thought, hand notes, start descriptions; body-small for block details, dates, meters' labels and taglines.
 - **Label** (600/500, 17/15/13): Small block labels and stamped pegs (day, population counts, "current").
@@ -278,7 +284,7 @@ The island fills the window; pieces anchor to its corners and edges inside the s
 - **Title:** a name sign top-left and a shelf board bottom-left (max 352 dp wide). With a world already made: one Large leaf Continue block (the world's name and day as its detail), a Small New world block, and a row of My worlds / Settings. With none yet: a Large leaf New world block and the My worlds / Settings row. Gutter 24 dp when the width is 600 dp or more, 12 dp on phones; under 440 dp tall the tagline drops and the primary block becomes Medium.
 - **Menu pages:** a heading board (peg back button + headline-large) over scrolling content. New world caps at 640 dp (island cards at 145 dp in a flow row, a seed board, a Life board with Empty land / Wild and the name field, then Create world); My worlds caps at 600 dp with world rows at 460 dp.
 - **In-world HUD breakpoints:** *wide* is width at least 760 dp and height at least 420 dp; *shortLandscape* is not wide, at least 640 dp wide and wider than 1.45x its height; *tightDock* is under 460 dp wide. Side panels are used when wide or shortLandscape (up to 54% width, max 480 dp; 42% / 332 dp for the short-landscape side stack).
-- **HUD composition:** the world's name board top-left (max 360 dp: name, day, population pegs), viewport pegs top-right, and a bottom-left column of the past-edit prompt, the creature card (max 340 dp), the hand note and the action dock. The dock is one board holding, in a flow row, the time controls (play/pause peg and 1×/2×/4×/8× Compact blocks), the palette (eight Compact blocks: labelled when wide, icon-only otherwise) and three pegs (What happened, Timeline, Menu). Its board padding tightens from 6 dp to 4 dp under tightDock.
+- **HUD composition:** the world's name board top-left (max 360 dp: name, day, population pegs); top-right, a column of the platform's viewport HUD (the compass) over five corner pegs (Watch, Watch until something happens, What happened, Timeline, Menu); and a bottom-left column of the past-edit prompt, the creature card (max 340 dp), the hand note and the action dock. The dock is one board holding the time controls (play/pause peg and 1×/2×/4×/8× Compact blocks) and the palette (eight Compact blocks: labelled when wide, icon-only otherwise): one row when wide, and on a phone the time controls on one row and the palette on the next. Its board padding tightens from 6 dp to 4 dp under tightDock.
 - **Insets:** every board, menu and overlay sits inside the safe *drawing* area (status bar, navigation bar, display cutout). The side back-gesture zones are not reserved: pieces there are tapped, not swiped. The one horizontal drag, the timeline scrubber, opts out of system edge gestures on Android.
 - **Phone spacing:** windows under 600 dp wide (`LocalSpacing`, compact) put pieces 12 dp from the screen edge and pad boards 12 dp, so text starts about 24 dp in. Larger windows keep each surface's own gutter (10–24 dp) and 16 dp board padding.
 - **Pause board:** on short, wide windows (at least 620 dp wide and under 440 dp tall) the actions form rows of four equal Small blocks with Resume painted first, board max 820 dp. Otherwise Resume is a full-width painted block above a two-column grid of bare blocks, board max 428 dp.
@@ -341,7 +347,7 @@ Tactile and toy-like: a block is a wooden piece you press.
 A selectable group of eight Compact blocks: Look, Rabbit, Wolf, Deer, Fox, Tree, Grass, Lift out, each with its line icon. Exactly one is always chosen: leaf for an animal or plant, woad for Look, madder for Lift out. On phones the blocks are icon-only and keep their spoken labels.
 
 ### Time controls
-A round play/pause peg followed by four Compact speed blocks (1×, 2×, 4×, 8×) in a selectable group; the current speed is woad. Space and the number keys mirror them on Desktop.
+A round play/pause peg followed by four Compact speed blocks (1×, 2×, 4×, 8×) in a selectable group; the current speed is woad.
 
 ### Creature card
 A board (max 340 dp) for the creature the player picked: species icon, name in headline, "species, sex · age" in soft walnut and a close peg; the creature's current thought in body-large (a polite live region); four labelled meters (food, water, energy, stamina) as 10 dp rounded bars, leaf above 45%, weld above 20%, madder below; one line of facts (set down or born here, pack size, catches, litters, carrying young); then Follow (woad when following) and Lift out.

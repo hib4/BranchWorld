@@ -4,7 +4,7 @@
 
 ## Platform
 
-android
+android, ios, desktop, web
 
 ## Users
 Sandbox and simulation players: people who like to set something up, let it run and see what happens. They enjoy small living worlds, following one animal for a while, and asking "what if" by changing a world and watching it answer. They play in short and long sessions, often pausing to look closely or speeding time up to see where things lead.
@@ -16,16 +16,17 @@ BranchWorld is a 3D living-world sandbox. The player creates a small island worl
 A living world that writes its own stories. Nothing is scripted and there are no objectives: every chase, escape, boom and collapse comes from deterministic rules shared by every platform. The player can rewind any world and try it another way, then compare the two histories in the world itself.
 
 ## Operating Context
-- One shared Compose Multiplatform interface runs on Android phones (portrait and landscape, touch) and Desktop (window, mouse and keyboard); both are equal targets. iOS runs the same shared rules but shows a 2D fallback view without placement.
-- The live 3D island (Kool renderer) is always behind the interface, from the title screen onward.
-- Title: Continue, New world, My worlds, Settings. New world: island or seed, Empty land or Wild, a name.
-- In the world: a name board with population pegs, and a dock with time controls (pause, 1×–8×), the placement palette and What happened, Timeline and Menu pegs. Taps and clicks on the island place, select or lift out.
+- One shared Compose Multiplatform interface and one set of shared rules run on Android and iOS phones (portrait and landscape, touch), Desktop (window, mouse and keyboard) and the web (browser, mouse or touch); all are equal targets.
+- The live 3D island is always behind the interface, from the title screen onward: Kool draws it on Android, Desktop and the web, RealityKit on iOS, both from the same shared Kotlin geometry.
+- First launch: a short opening film over a living showcase island, then a first-world tour that never acts on the world.
+- Title: Continue, New world, My worlds, Settings, and a Journal once the player's worlds have shown them something. New world: island or seed, Empty land or Wild, a name.
+- In the world: a name board with population pegs; a dock with time controls (pause, 1×–8×) and the placement palette; and a corner column with Watch, Watch until something happens, What happened, Timeline and Menu. Taps and clicks on the island place, select or lift out.
 - Play is often paused to place things, read a creature's card or look back through what happened.
 
 ## Capabilities and Constraints
-- Deterministic shared-Kotlin simulation (rules v12): perception, alarms, flight, warrens, mating and litters, packs, dens, cooperative hunts, starvation, wildfire and regrowth. Every number and event shown comes from real state; outcomes are never fabricated.
+- Deterministic shared-Kotlin simulation (living worlds on rules v12–v16; new worlds use v16): perception, alarms, flight, warrens, mating and litters, packs, dens, cooperative hunts, starvation, wildfire and regrowth. Every number and event shown comes from real state; outcomes are never fabricated.
 - Placement is a small set of recorded commands (set down, lift out, plant, clear) with stated reasons when refused and caps measured against a performance budget.
-- Each world has its own autosaved slot; the timeline keeps branches that can be compared and shared as codes; a chronicle records moments with their causes.
+- Each world has its own autosaved slot; the timeline keeps branches that can be compared and shared as codes; a chronicle records moments with their causes, and tales retell the most striking of them.
 - Diagnostics stay behind a developer setting.
 
 ## Brand Commitments
@@ -34,8 +35,8 @@ A living world that writes its own stories. Nothing is scripted and there are no
 - Island names (The Fading Grove, Cairnwater, Heron Reach) and creature names are part of the content.
 
 ## Evidence on Hand
-- Real in-engine captures under `build/verification/living-sandbox-10` (Desktop Vulkan and Pixel 9 AVD).
-- Asset packs: KayKit Forest, Medieval, Adventurers, Character Animations; Kenney Nature, Cube Pets, Interface Sounds (`assets/`).
+- Real in-engine captures from the Desktop capture harness (`DesktopAtlasCapture`) and the Pixel 9 emulator; they are kept outside Git.
+- Shipped third-party assets and their licences are listed in `docs/ASSETS.md`.
 - No player testimonials, sales, review scores or player counts exist; none may be invented.
 
 ## Product Principles

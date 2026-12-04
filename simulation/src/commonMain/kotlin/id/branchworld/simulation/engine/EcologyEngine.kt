@@ -1007,7 +1007,7 @@ class EcologyEngine(
         }
     }
 
-    /** Rules v12: the living sandbox's animals take their turn. */
+    /** Rules v12 and later: the living sandbox's animals take their turn. */
     private fun finishLivingStep(start: StepStart): EcologyState {
         val previous = start.previous
         val tick = start.tick

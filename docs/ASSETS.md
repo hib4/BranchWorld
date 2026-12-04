@@ -2,38 +2,55 @@
 
 [← Back to README](../README.md)
 
-## Credits
+BranchWorld's code is licensed under the [Apache License 2.0](../LICENSE). The third-party assets and libraries below keep their own licences. The licence notice of every third-party asset pack that ships is kept, unchanged, in [`assets/licenses`](../assets/licenses).
 
-| Creator | Packs | Licence |
+## Required credit
+
+The music is licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which requires this credit. The game shows it under **Settings → Credits**:
+
+> Music: Plains2, Village3 and MysticalForest1 by Tom Feldmann (tomfeldmann.itch.io), from the Free Wild Music Pack, licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to MP3, faded and balanced in loudness.
+
+## Third-party assets
+
+| Creator | Asset | Licence | Shipped files | Changes |
+| --- | --- | --- | --- | --- |
+| [Tom Feldmann](https://tomfeldmann.itch.io/free-wild-music-pack) | Free Wild Music Pack: Plains2, Village3, MysticalForest1 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([notice](../assets/audio/branchworld/MUSIC_LICENSE.txt)) | `shared/src/commonMain/composeResources/files/music/*.mp3` | 2 s fades, balanced to about −20 LUFS, 112 kbps stereo MP3 ([`convert_music.sh`](../assets/audio/branchworld/convert_music.sh)) |
+| [Kenney](https://kenney.nl) | Interface Sounds 1.0 | CC0 1.0 ([notice](../assets/licenses/Kenney-Interface-Sounds.txt)) | `shared/src/commonMain/composeResources/files/sounds/`: `ui-select`, `ui-back`, `ui-confirm`, `ui-open`, `fork`, `save`, `grove` (`.wav`) | From `select_002`, `back_002`, `confirmation_002`, `open_002`, `select_003`, `confirmation_001` and `confirmation_003`, converted to mono WAV (22.05 kHz; `grove` 44.1 kHz) and renamed |
+| [Kay Lousberg](https://kaylousberg.itch.io) | KayKit Medieval Hexagon Pack 1.0 | CC0 1.0 ([notice](../assets/licenses/KayKit-Medieval-Hexagon.txt)) | `renderer/src/commonMain/resources/diorama/`: 17 building and prop models (`.gltf` + `.bin`) and their atlas `hexagons_medieval.png` | None |
+| [Kay Lousberg](https://kaylousberg.itch.io) | KayKit Adventurers 2.0 and KayKit Character Animations 1.1 | CC0 1.0 ([notice](../assets/licenses/KayKit-Adventurers.txt), [notice](../assets/licenses/KayKit-Character-Animations.txt)) | `renderer/src/commonMain/resources/diorama/villager_{barbarian,ranger,rogue}.glb` | Barbarian, Ranger and Rogue bodies without props, with renamed Rig_Medium clips ([`build_villagers.py`](../tools/assets/build_villagers.py)) |
+| [Kenney](https://kenney.nl) | Nature Kit 2.1 | CC0 1.0 ([notice](../assets/licenses/Kenney-Nature-Kit.txt)) | `renderer/src/commonMain/resources/diorama/`: `crops_dirtDoubleRow`, `crops_wheatStageB`, `log_stack`, `rock_smallH`, `stump_old` (`.glb`) | None |
+| [Kenney](https://kenney.nl) | Cube Pets 2.0 | CC0 1.0 ([notice](../assets/licenses/Kenney-Cube-Pets.txt)) | Test fixtures only, not in the apps: `renderer/src/jvmTest/resources/fixtures/` | `animal-wolf.glb` is the pack's `animal-dog.glb`, renamed |
+| The Fredoka Project Authors | [Fredoka](https://github.com/hafontia/Fredoka-One) Medium, SemiBold, Bold | SIL OFL 1.1 ([licence](../assets/fonts/Fredoka-OFL.txt)) | `shared/src/commonMain/composeResources/font/fredoka_*.ttf` | None (static instances from Google Fonts) |
+| The Nunito Project Authors | [Nunito](https://github.com/googlefonts/nunito) Medium, Bold, ExtraBold | SIL OFL 1.1 ([licence](../assets/fonts/Nunito-OFL.txt)) | `shared/src/commonMain/composeResources/font/nunito_*.ttf` | None (static instances from Google Fonts) |
+
+The KayKit and Kenney models in `diorama/` draw only worlds made with the earlier rule sets (v5–v11), reached through **Show earlier islands** in My worlds or the developer options. Living worlds never load them. The iOS app bundle still includes the folder.
+
+## Original assets
+
+These are made for BranchWorld and covered by the project's licence:
+
+* **Every animal, tree, plant, stone, burrow and effect** in a living world. They are shared Kotlin geometry in `renderer/src/commonMain` (see DESIGN.md → World Art), not model files.
+* **Ambience and animal cues**: surf, wind, rain, birds, fire, thunder, the spring shower, a wolf's howl, a rabbit's alarm thump and the scuffle of a catch. They are synthesized from fixed seeds by [`generate_coast.py`](../assets/audio/branchworld/generate_coast.py) and [`generate_life.py`](../assets/audio/branchworld/generate_life.py).
+* **The BranchWorld logo, app icons, launch art and web images.** They are drawn in shared Kotlin (`ui/brand`) and exported by `./gradlew :desktopApp:exportBrand` (see [`assets/brand`](../assets/brand/README.md)). The wordmark's letters are Fredoka outlines, which the OFL permits.
+* **The diagrams in `docs/images`.**
+
+## Libraries
+
+All dependencies are declared in [`gradle/libs.versions.toml`](../gradle/libs.versions.toml):
+
+| Library | Used for | Licence |
 | --- | --- | --- |
-| [Kenney](https://www.kenney.nl) | Nature Kit, Cube Pets, Interface Sounds | CC0 1.0 |
-| [Kay Lousberg](https://www.kaylousberg.com) | KayKit Forest Nature, Medieval Hexagon, Adventurers, Character Animations | CC0 1.0 |
-| Popyca | Cute Pets & Wildlife (free sample) | CC0 1.0 |
-| [Tom Feldmann](https://tomfeldmann.itch.io/free-wild-music-pack) | Free Wild Music Pack: Plains2, Village3, MysticalForest1 (converted to MP3, faded and balanced in loudness) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), credit required |
-| [delthas](https://github.com/delthas/JavaMP3) | JavaMP3 1.0.1, the Desktop MP3 decoder | MIT |
-| Fredoka and Nunito authors, via Google Fonts | Fredoka, Nunito | SIL Open Font License 1.1 |
+| [Kool](https://github.com/fabmax/kool) 0.19.0 | 3D rendering on Android, Desktop and the web | Apache-2.0 |
+| [JavaMP3](https://github.com/delthas/JavaMP3) 1.0.1 | Decoding music on Desktop | MIT |
+| Kotlin, kotlinx.coroutines, kotlinx.serialization, Compose Multiplatform, AndroidX | Language, concurrency, saves and the interface | Apache-2.0 |
 
-Each pack's licence file sits next to it under `assets/`. The music credit is also shown in the game under **Settings → Credits**, and its licence note is tracked in `assets/audio/branchworld/MUSIC_LICENSE.txt`. The surf, wind, rain and bird ambience and the animal cues (a wolf's howl, a rabbit's alarm thump, the scuffle of a catch) are original to BranchWorld, synthesized by `assets/audio/branchworld/generate_coast.py` and `generate_life.py`.
+These libraries bring in their own dependencies under their own licences. For example, Kool's Desktop backend uses LWJGL (BSD-3-Clause). iOS draws with Apple's RealityKit and Metal, which are system frameworks.
 
 ## Source packs
 
-The eight downloaded packs live under `assets/`. The formats and animation entries below were inspected in the local files. The intended uses are candidates for later integration.
+The original downloads are kept outside Git, under `assets/<category>/<pack>/`, and only the curated runtime files above are committed. To regenerate a file, download its pack again from the creator's page, then run the script named in the table. Before committing a new third-party file:
 
-| Pack | Inspected runtime candidates and alternatives | Animation and intended use |
-| --- | --- | --- |
-| KayKit Forest (`environment/kaykit-forest`) | 105 glTF models with BIN and PNG dependencies. FBX and OBJ/MTL variants. | Static trees, rocks, and vegetation for the diorama and island. |
-| Kenney Nature (`environment/kenney-nature`) | 329 GLB models. FBX, OBJ/MTL, DAE, STL, and PNG previews. | Static rocks, ground props, and vegetation for the diorama and terrain. |
-| Kenney Cube Pets (`animals/kenney-cube-pets`) | 24 GLB models plus FBX and OBJ/MTL. | No longer shipped. The bunny, fox and dog models stay as test fixtures for the shared glTF reader (`renderer/src/jvmTest/resources/fixtures`). |
-| Vuena Pets (`animals/vuena-pets`) | Three GLB and FBX models with PNG textures. | Skinned cat, fox, and owl with embedded clips including idle, walk, eat, and sleep. Candidates for additional wildlife. |
-| KayKit Medieval (`buildings/kaykit-medieval`) | 221 glTF/BIN models plus FBX, OBJ/MTL, and PNG textures. | Static buildings and props; candidates for placeable structures. |
-| KayKit Adventurers (`characters/kaykit-adventurers`) | Six skinned character GLBs, two animation GLBs, and glTF/BIN, FBX, OBJ/MTL, and PNG assets. | Separate Rig Medium general and locomotion clips. Candidates for future placeable people. |
-| KayKit Character Animations (`characters/kaykit-character-animations`) | 14 GLB and 14 FBX animation files plus two mannequin variants in each format. | Separate Rig Medium and Rig Large motion clips. Candidate motion library for compatible characters. |
-| Kenney Interface Sounds (`audio/kenney-interface-sounds`) | 100 OGG audio files. | Six clips are bundled as small mono WAVs: fork and save feedback, plus `select_002`, `confirmation_002`, `back_002` and `open_002` for the menus (converted with ffmpeg to 22.05 kHz mono). |
-| Tom Feldmann Free Wild Music Pack (`audio/tom-feldmann-free-wild-music`) | Seven stereo WAV pieces, not made to loop. | Plains2 and Village3 (day) and MysticalForest1 (twilight) ship as 120-second, 112 kbps MP3s (1.7 MB each, balanced to −20 LUFS) in `shared/src/commonMain/composeResources/files/music`, made with `sh assets/audio/branchworld/convert_music.sh`. Battle5 and Battle8 are left out. |
-| Fredoka and Nunito (`assets/fonts`) | Static TTF instances from Google Fonts, SIL Open Font License 1.1 (`Fredoka-OFL.txt`, `Nunito-OFL.txt`). | Fredoka Medium, SemiBold and Bold for titles and controls and Nunito Medium, Bold and ExtraBold for interface text, bundled in `shared/src/commonMain/composeResources/font`. |
-
-## Runtime assets
-
-Living worlds draw every animal, tree, plant, stone, burrow and effect from shared Kotlin geometry (`renderer/src/commonMain`, see DESIGN.md → World Art), so no model files are needed for them. The KayKit Medieval buildings and props, the Kenney crops, stump, logs and rock, and the three KayKit villagers in `diorama/` are used only by the earlier story chapters behind the developer switch. The original BranchWorld surf, wind, rain, and bird layers can be regenerated with `python3 assets/audio/branchworld/generate_coast.py`. World Sounds controls the ambience and interaction cues; Music plays a piece now and then, with minutes of the island's own sound between pieces and none during rain, storms or fire. Reduce Motion holds decorative effects and camera transitions while keeping weather and lighting visible.
-
-Keep the original packs in `assets/`. Import only the models, textures, and clips verified for runtime use on every platform.
+1. Confirm its licence allows redistribution.
+2. Add its pack's licence notice to `assets/licenses/`.
+3. Add a row to this page.
+4. If the licence requires attribution, add the credit to the game's Credits.

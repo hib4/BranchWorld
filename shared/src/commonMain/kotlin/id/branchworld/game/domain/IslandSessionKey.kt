@@ -24,8 +24,8 @@ internal val LIVING_WORLD_SLOT = Regex("world-[0-9]{1,9}\\.json")
 internal val SHOWCASE_SLOT = Regex("showcase-n?[0-9]{1,19}\\.json")
 
 /**
- * The showcase's island, chosen by playing each gallery island begun wild (PLAN.md Experiment Ledger): the second
- * stays free of fire for at least 6,000 ticks, where the first burns twelve seconds in.
+ * The showcase's island, chosen by playing each gallery island begun wild for 12,000 ticks: the second never burned,
+ * where the first burns twelve seconds in.
  */
 internal val SHOWCASE_SEED = ISLAND_SEEDS[1]
 

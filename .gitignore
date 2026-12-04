@@ -23,6 +23,7 @@ skills-lock.json
 
 /assets/*
 !/assets/brand/
+!/assets/licenses/
 !/assets/fonts/
 !/assets/audio/
 /assets/audio/*

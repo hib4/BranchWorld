@@ -27,7 +27,8 @@ Some handy links:
 * **Populate** – Set down rabbits, wolves, deer, foxes, trees and grass by hand.
 * **Observe** – Animals graze, hunt, form packs and raise young. Tap one to see what it is doing and why.
 * **Experiment** – Rewind to any moment, try another way, and compare the two histories.
-* **Discover** – Every boom, crash and wildfire is recorded, with its causes.
+* **Discover** – Every boom, crash and wildfire is recorded with its causes, and the most striking moments are retold as short tales.
+* **Take your time** – Watch one animal, skip ahead to the next thing that happens, or frame the island in photo mode. Share a world as a code that rebuilds every history.
 
 ## How to play
 
@@ -38,7 +39,7 @@ Some handy links:
 | Pan | Drag two fingers | Right-drag, or Shift and arrow keys |
 | Zoom | Pinch | Scroll, or `+` and `-` |
 
-Pick an animal or plant from the dock, then tap the island. Worlds save automatically. The full guide is in [docs/PLAYING.md](docs/PLAYING.md).
+On first launch a short film and a tour show you around. Pick an animal or plant from the dock, then tap the island. Worlds save automatically. The full guide is in [docs/PLAYING.md](docs/PLAYING.md).
 
 ## Build environment requirements
 
@@ -62,6 +63,11 @@ See [docs/BUILDING.md](docs/BUILDING.md) for tests, devices and release builds.
 
 ## Contributing
 
-* Read [AGENTS.md](AGENTS.md) and [PLAN.md](PLAN.md) first.
+* Read [AGENTS.md](AGENTS.md), [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) first.
 * Keep the rules deterministic so that every saved world replays exactly.
+* Run `./gradlew lintKotlin` before sending a change.
 * See [where new code goes](docs/ARCHITECTURE.md#where-new-code-goes).
+
+## License
+
+BranchWorld's code is licensed under the [Apache License 2.0](LICENSE). Music, sounds, models and fonts by other creators keep their own licences; see [Assets and credits](docs/ASSETS.md).

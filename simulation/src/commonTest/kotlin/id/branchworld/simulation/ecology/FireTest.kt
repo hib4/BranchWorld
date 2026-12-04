@@ -122,7 +122,7 @@ class FireTest {
                 "hash=${state.canonicalHash()} medianUs=${samples[samples.size / 2] / 1_000} p95Us=$p95 " +
                 "maxUs=${samples.last() / 1_000} " +
                 "replayTicksPerSecond=$replayTicksPerSecond"
-            // A generous ceiling that still catches an accidental quadratic fire step. The measured target is in PLAN.md.
+            // A generous ceiling that still catches an accidental quadratic fire step.
             assertTrue(p95 < 8_000, "step p95 $p95 µs")
             assertTrue(replayTicksPerSecond > 1_500, "replay $replayTicksPerSecond ticks/s")
         }
