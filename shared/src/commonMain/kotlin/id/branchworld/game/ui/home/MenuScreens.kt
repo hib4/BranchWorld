@@ -156,6 +156,8 @@ internal fun SettingsSheet(
     onReplayTour: (() -> Unit)? = null,
     /** The tour will begin in the next world opened, rather than here. */
     tourQueued: Boolean = false,
+    /** Plays the opening film again; null where it cannot be offered. */
+    onReplayOpening: (() -> Unit)? = null,
 ) {
     BoardSheet(stringResource(Res.string.settings_title), modifier, onClose = onClose) {
         ScrollColumn(spacing = 6.dp) {
@@ -237,6 +239,15 @@ internal fun SettingsSheet(
                         color = Wood.WALNUT_SOFT,
                     )
                 }
+            }
+            if (onReplayOpening != null) {
+                Block(
+                    stringResource(Res.string.opening_replay),
+                    onReplayOpening,
+                    detail = stringResource(Res.string.opening_replay_detail),
+                    paint = Wood.BEECH_LIGHT,
+                    size = BlockSize.Small,
+                )
             }
             // Developer options stay out of players' way: shown once unlocked, or while one of them is still on.
             if (settings.developer || settings.tickTools || settings.earlierStories) {

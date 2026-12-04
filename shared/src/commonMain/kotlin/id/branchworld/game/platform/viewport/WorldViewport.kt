@@ -15,6 +15,13 @@ interface WorldViewport {
     @Composable
     fun Hud()
 
+    /**
+     * Whether the view has settled: the island is drawn, or it could not be and says so. The opening film waits for
+     * it before its first dissolve lifts.
+     */
+    @Composable
+    fun settled(): Boolean = true
+
     /** Moves the camera toward [camera]; called whenever the interface changes what it looks at. */
     fun present(camera: WorldCamera)
 
@@ -27,6 +34,7 @@ fun worldViewport(
     present: (WorldCamera) -> Unit = {},
     hud: @Composable () -> Unit = {},
     capturePng: suspend () -> ByteArray? = { null },
+    settled: @Composable () -> Boolean = { true },
     view: @Composable (Modifier, WorldRenderSource?) -> Unit,
 ): WorldViewport = object : WorldViewport {
     @Composable
@@ -36,6 +44,9 @@ fun worldViewport(
     override fun Hud() = hud()
 
     override fun present(camera: WorldCamera) = present(camera)
+
+    @Composable
+    override fun settled(): Boolean = settled()
 
     override suspend fun capturePng(): ByteArray? = capturePng()
 }

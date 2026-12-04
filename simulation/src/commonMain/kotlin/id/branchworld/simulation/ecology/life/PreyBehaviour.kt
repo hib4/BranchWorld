@@ -157,6 +157,14 @@ internal class PreyBehaviour(private val ground: LifeGround) {
                 compareBy<GridCell> { octile(it, threat.cell) }
                     .thenBy { -grid.cellId(it) },
             ) ?: animal.cell
+        // Rules v16: backed against water or a cliff, with every way out closer to the danger, it holds its ground.
+        if (ground.steady && octile(away, threat.cell) <= octile(animal.cell, threat.cell)) {
+            return animal.copy(
+                goal = Goal(Need.Flee, animal.cell),
+                action = CreatureAction.Alert,
+                life = life.copy(stride = 0),
+            )
+        }
         return ground.travel(
             animal,
             Goal(Need.Flee, away),

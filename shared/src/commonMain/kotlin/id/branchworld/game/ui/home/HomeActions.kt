@@ -18,4 +18,7 @@ internal interface HomeActions {
 
     /** Asks for the first-world tour again: it begins in the next world opened. */
     fun replayTour()
+
+    /** Plays the opening film again, here on the title. */
+    fun replayOpening()
 }

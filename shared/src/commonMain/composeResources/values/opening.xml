@@ -1,0 +1,17 @@
+<resources>
+    <!-- The opening film: shown once to a new player, over the living island, before the title -->
+    <string name="opening_beginning_title">Every world has a beginning.</string>
+    <string name="opening_beginning_body">Long ago, a small island emerged from an endless ocean. Quiet, untouched, and full of possibilities.</string>
+    <string name="opening_life_title">And slowly, life found its way.</string>
+    <string name="opening_life_body">Rivers carved their paths. Forests took root. Creatures wandered, adapted, and found their place in nature.</string>
+    <string name="opening_choices_title">But not every world follows the same story.</string>
+    <string name="opening_choices_body">Every choice opens a new possibility. What happens next is yours to discover.</string>
+    <string name="opening_awaits_title">Your world awaits.</string>
+    <string name="opening_awaits_body">What will yours become?</string>
+    <string name="opening_skip">Skip</string>
+    <string name="opening_continue">Continue</string>
+    <string name="opening_film_label">Opening film</string>
+    <string name="opening_first_world">Create your first world</string>
+    <string name="opening_replay">Watch the opening again</string>
+    <string name="opening_replay_detail">The short film a new player sees before their first world</string>
+</resources>

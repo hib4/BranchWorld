@@ -120,9 +120,10 @@ internal fun LivingTitleMenu(
                     sound = WorldSound.UiConfirm,
                 )
             }
-            // A new player's first move: the piece breathes gently until they make their first world.
+            // A new player's first move, as the opening film hands over: the piece breathes gently until they make
+            // their first world.
             val firstVisit = last == null && profile.onboarding.status == TourStatus.NotStarted
-            if (firstVisit) Peg(stringResource(Res.string.tour_start_here), paint = Wood.LEAF)
+            if (firstVisit) Peg(stringResource(Res.string.opening_first_world), paint = Wood.LEAF)
             Block(
                 stringResource(Res.string.menu_new_world), {
                     onScreen(HomeScreen.NewWorld)

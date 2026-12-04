@@ -52,6 +52,16 @@ internal const val RIDGE_TWICE = 4
 internal const val FIRE_ALARM = 3
 internal const val FIELD_BUDGET = 10
 internal const val CACHED_FIELDS = 128
+
+/** Rules v16: a goal that has moved no more than two cells since the last step is still the same errand. */
+internal const val SAME_ERRAND_REACH = 200
+
+/** Rules v16: a worn-out animal that has begun resting keeps at it until its energy is back to this. */
+internal const val REFRESHED_ENERGY = 360
+
+/** Rules v16: an animal that went to drink or eat despite a threat keeps at it until its water or food is back here. */
+internal const val BRAVE_WATER = 320
+internal const val BRAVE_FOOD = 300
 internal const val ROLL_HEADING = 1
 internal const val ROLL_ROAM = 2
 internal const val ROLL_CATCH = 3

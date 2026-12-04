@@ -15,6 +15,10 @@ data class WorldCamera(
     val selected: Long? = null,
     /** Small signs over animals that are alarmed, hunting, courting, sleeping or howling. */
     val signs: Boolean = true,
+    /** The opening film's current shot, which drives the camera and light in place of the player's hand. */
+    val openingShot: OpeningShot? = null,
+    /** Keeps the title's island in clear day whatever its hour, so the film's last light carries into the menu. */
+    val titleDay: Boolean = false,
 ) {
     sealed interface Focus {
         data class Region(val index: Int, val rain: Boolean = false) : Focus
@@ -25,5 +29,25 @@ data class WorldCamera(
 
         /** A close, storybook framing of a settlement's homes, fields and stores. */
         data class Village(val grounds: List<GroundPoint>) : Focus
+    }
+}
+
+/**
+ * One shot of the opening film: the viewport travels through [shot] over [seconds]. A new [take] restarts the shot, so
+ * replaying the film eases in afresh. Presentation only, like every viewport request.
+ */
+data class OpeningShot(val shot: Shot, val seconds: Float, val take: Int = 0) {
+    enum class Shot {
+        /** Far out on the sea at dawn, drifting toward the island. */
+        Sea,
+
+        /** Down the river toward the basin, and onto a creature living there. */
+        Life,
+
+        /** Rising over the island and turning slowly around it. */
+        Branches,
+
+        /** Settling into the title's own view of the island. */
+        Home,
     }
 }

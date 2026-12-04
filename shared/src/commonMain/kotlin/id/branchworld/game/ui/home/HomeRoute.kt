@@ -146,6 +146,7 @@ internal fun BoxScope.HomeRoute(
                 .heightIn(max = layout.height - 40.dp),
             onReplayTour = actions::replayTour,
             tourQueued = current.onboarding.status == TourStatus.NotStarted && current.worlds.isNotEmpty(),
+            onReplayOpening = actions::replayOpening,
         )
     }
     if (hud != null && screen == HomeScreen.Title) {

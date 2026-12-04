@@ -31,3 +31,10 @@ internal fun PreviewHud(controller: PreviewController) {
         if (!opening.opening) WorldCameraReset { controller.focus(motion) }
     }
 }
+
+/** The island is drawn, or it could not be and the view says why: nothing more is coming. */
+@Composable
+internal fun PreviewController.settled(): Boolean {
+    val current by status.collectAsState()
+    return current == ViewportStatus.Ready || current is ViewportStatus.Failed
+}

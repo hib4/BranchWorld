@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import id.branchworld.game.domain.HandResult
 import id.branchworld.game.domain.MusicPolicy
+import id.branchworld.game.domain.onboarding.OpeningBeat
 import id.branchworld.game.domain.playMusic
 import id.branchworld.game.domain.session.ComparisonView
 import id.branchworld.game.domain.session.InterventionFeedback
@@ -53,6 +54,10 @@ internal fun WorldEffects(
     stillShowing: () -> Boolean,
     messages: HandMessages,
     onComparisonClose: () -> Unit,
+    /** The title's showcase island lives on behind the menus: its clock runs though no world is open. */
+    livesOnTitle: Boolean = false,
+    /** The opening film's beat, which the soundscape follows while the film tells it. */
+    opening: OpeningBeat? = null,
 ) {
     val currentStillShowing by rememberUpdatedState(stillShowing)
     val currentOnComparisonClose by rememberUpdatedState(onComparisonClose)
@@ -69,9 +74,12 @@ internal fun WorldEffects(
     ThunderCue(session, pose, sound, isWorld && comparison == null)
     val animalsHeard = living && sound.active && isWorld && comparison == null
     if (animalsHeard && pose?.interpolateCreatures == true) AnimalCues(checkNotNull(session), pose, sound)
-    sound.sounds?.let { WorldSoundscape(it, sound, pose, isWorld) }
-    LaunchedEffect(clock, lifecycle, isWorld, foreground, playbackState) {
-        if (clock != null && isWorld && foreground) {
+    sound.sounds?.let { WorldSoundscape(it, sound, pose, isWorld, opening) }
+    val running = isWorld || livesOnTitle
+    LaunchedEffect(clock, lifecycle, running, foreground, playbackState) {
+        if (clock != null && running && foreground) {
+            // The showcase island begins wild and simply lives; nothing the player did set it going.
+            if (!isWorld && !clock.playback.value.playing) clock.togglePlaying()
             lifecycle.repeatOnLifecycle(playbackState) {
                 clock.run(isActive = { currentStillShowing() && lifecycle.currentState.isAtLeast(playbackState) })
             }
@@ -168,6 +176,7 @@ private fun WorldSoundscape(
     sound: WorldSoundState,
     pose: WorldRenderProjection?,
     isWorld: Boolean,
+    opening: OpeningBeat?,
 ) {
     val shower = pose?.shaping?.shower
     val fire = pose?.fire
@@ -180,7 +189,9 @@ private fun WorldSoundscape(
         dryStorm = !fire?.storm.isNullOrEmpty(),
         burning = !fire?.burning.isNullOrEmpty(),
     )
-    LaunchedEffect(mix) { sink.setAmbience(mix) }
+    // The film opens on the sea at dawn: surf and wind, then the island's birds as life arrives.
+    val heard = if (opening == OpeningBeat.Beginning && mix == WorldAmbience.Sunlit) WorldAmbience.Twilight else mix
+    LaunchedEffect(heard) { sink.setAmbience(heard) }
     DisposableEffect(Unit) { onDispose { sink.setAmbience(WorldAmbience.Silent) } }
     // Music follows the same weather as the soundscape, even when the soundscape itself is switched off.
     val weather = worldAmbience(
@@ -191,7 +202,8 @@ private fun WorldSoundscape(
         dryStorm = !fire?.storm.isNullOrEmpty(),
         burning = !fire?.burning.isNullOrEmpty(),
     )
-    val mood = MusicPolicy.mood(isWorld, weather)
+    // Music waits for life to find its way in the film; the sea at dawn is heard alone.
+    val mood = MusicPolicy.mood(isWorld, weather).takeUnless { opening == OpeningBeat.Beginning }
     val moods = remember { MutableStateFlow(mood) }
     SideEffect { moods.value = mood }
     LaunchedEffect(sounds, sound.music && sound.active, isWorld) {

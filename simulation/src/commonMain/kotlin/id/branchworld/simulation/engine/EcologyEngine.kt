@@ -27,6 +27,7 @@ import id.branchworld.simulation.core.LIVING_CLIMATE_RULES_VERSION
 import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
 import id.branchworld.simulation.core.RANGE_RULES_VERSION
 import id.branchworld.simulation.core.SHAPING_RULES_VERSION
+import id.branchworld.simulation.core.STEADY_PATH_RULES_VERSION
 import id.branchworld.simulation.core.SplitMix64
 import id.branchworld.simulation.core.VILLAGE_RULES_VERSION
 import id.branchworld.simulation.core.WATERSHED_RULES_VERSION
@@ -182,7 +183,9 @@ class EcologyEngine(
 
     var state: EcologyState = checkpoint ?: island.initialState().let {
         when (rulesVersion) {
-            LIFE_RULES_VERSION, LARGE_LIFE_RULES_VERSION, LIVING_LAND_RULES_VERSION, LIVING_CLIMATE_RULES_VERSION -> {
+            LIFE_RULES_VERSION, LARGE_LIFE_RULES_VERSION, LIVING_LAND_RULES_VERSION, LIVING_CLIMATE_RULES_VERSION,
+            STEADY_PATH_RULES_VERSION,
+            -> {
                 // A living world: terrain, wild plants, weather and fire, but no village, story or founders.
                 val land = it.copy(
                     creatures = emptyList(),
@@ -253,7 +256,7 @@ class EcologyEngine(
 
     init {
         require(state.rulesVersion == rulesVersion)
-        require((rulesVersion in WATERSHED_RULES_VERSION..LIVING_CLIMATE_RULES_VERSION) == (terrain.watershed != null))
+        require((rulesVersion in WATERSHED_RULES_VERSION..STEADY_PATH_RULES_VERSION) == (terrain.watershed != null))
         require(
             (rulesVersion >= LARGE_LIFE_RULES_VERSION) ==
                 (terrain.key.worldgenVersion == LARGE_WATERSHED_WORLDGEN_VERSION),

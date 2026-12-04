@@ -23,6 +23,7 @@ import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
 import id.branchworld.renderer.hud.PreviewHud
+import id.branchworld.renderer.hud.settled
 import id.branchworld.renderer.input.Finger
 import id.branchworld.renderer.input.TouchGestureTracker
 import id.branchworld.renderer.scene.DioramaSession
@@ -67,6 +68,9 @@ class AndroidDiorama(context: Context) : WorldViewport {
     }
 
     override fun present(camera: WorldCamera) = controller.present(camera)
+
+    @Composable
+    override fun settled() = controller.settled()
 
     override suspend fun capturePng(): ByteArray? = withContext(Dispatchers.Main.immediate) {
         val surface = AndroidRenderer.kool?.surfaceView ?: return@withContext null

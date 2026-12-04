@@ -30,6 +30,15 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// A run can keep its saves in another folder, so `make desktop-fresh` starts like a first launch without touching the
+// player's own: ./gradlew :desktopApp:run -Pbranchworld.dataDir=<folder>. Packaged apps never carry it.
+val dataDir = providers.gradleProperty("branchworld.dataDir")
+tasks.withType<JavaExec>().configureEach {
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider { listOfNotNull(dataDir.orNull?.let { "-Dbranchworld.dataDir=$it" }) },
+    )
+}
+
 compose.desktop {
     application {
         mainClass = "id.branchworld.game.MainKt"

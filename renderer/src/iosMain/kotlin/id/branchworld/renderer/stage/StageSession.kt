@@ -124,7 +124,20 @@ internal class StageSession(private val stage: WorldStage, private val controlle
         val request = controller.presentation.value
         val snapshot = world.poses.value
         if (request.focus !is WorldCamera.Focus.Creature) framing.release()
-        if (controller.tracking) {
+        val framed = if (request.openingShot != null && request.focus is WorldCamera.Focus.Creature) {
+            framing.target(
+                request,
+                snapshot,
+                world.terrain,
+                controller.camera.value,
+                narrow = controller.aspect.value < 0.8f,
+                manualOrbit = controller.manualOrbit.value,
+            )
+        } else {
+            null
+        }
+        val filming = controller.advanceOpening(dt, world.terrain, framed)
+        if (!filming && controller.tracking) {
             val previous = controller.camera.value
             val target = framing.target(
                 request,
@@ -161,7 +174,7 @@ internal class StageSession(private val stage: WorldStage, private val controlle
             range.far,
         )
         island.sky(Point3(eye.x, eye.y, eye.z), range.sky, batch)
-        island.light(snapshot, request)
+        island.light(snapshot, request, controller.openingLight)
         island.show(snapshot, request, pose.distance, Point3(eye.x, eye.y, eye.z), dt, seconds, nanos, batch)
         if (!batch.isEmpty) stage.setTransforms(batch.drain())
         if (controller.status.value == ViewportStatus.Loading) controller.status.value = ViewportStatus.Ready
@@ -237,7 +250,8 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
         batch.put(skyBall, eye.x, eye.y, eye.z, IDENTITY_TURN, radius, radius, radius, visible = true)
     }
 
-    fun light(snapshot: WorldRenderProjection, request: WorldCamera) {
+    /** Lights the island for its weather, or with [film]'s light while the opening film runs. */
+    fun light(snapshot: WorldRenderProjection, request: WorldCamera, film: CoastalLight?) {
         val fire = snapshot.fire
         val dryStorm = !fire?.storm.isNullOrEmpty() && snapshot.climate?.weather == Weather.Dry
         val flash = if (!request.reducedMotion && fire?.lightning != null) {
@@ -245,7 +259,7 @@ private class IslandStage(private val stage: WorldStage, private val ids: StageI
         } else {
             0f
         }
-        val next = coastalLight(snapshot.climate, request.opening, dryStorm, flash)
+        val next = film ?: coastalLight(snapshot.climate, request.opening, dryStorm, flash, request.titleDay)
         val level = (snapshot.climate?.watershed?.recharge ?: 64) / 255f
         if (next == light && request.reducedMotion == lightMotion && level == recharge) return
         light = next

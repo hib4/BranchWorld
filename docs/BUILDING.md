@@ -3,6 +3,7 @@
 [← Back to README](../README.md)
 
 * [Requirements](#requirements)
+* [Make shortcuts](#make-shortcuts)
 * [Desktop](#desktop)
 * [Android](#android)
 * [iOS](#ios)
@@ -17,6 +18,19 @@
 * **Xcode with the Metal Toolchain** (iOS only). The RealityKit shaders need it: `xcodebuild -downloadComponent MetalToolchain`. The app targets iOS 18.2.
 * **A current Chrome, Edge, Firefox or Safari** (web only). The browser build draws with WebGL 2.
 * **Git LFS.** The `.glb` models are stored in Git LFS. Run `git lfs pull` after cloning, or the models are 130-byte pointer files and the island shows "Island assets could not load".
+
+## Make shortcuts
+
+On macOS, the `Makefile` builds and runs each platform, either with the saves already there or as a brand-new player who sees the opening film, the showcase island and the first-world tour. Run `make` alone for the list.
+
+| Platform | With your saves | As a new player |
+| --- | --- | --- |
+| Desktop | `make desktop` | `make desktop-fresh`: saves go to `build/fresh/desktop`, yours are untouched |
+| Android | `make android` | `make android-fresh`: clears the app's data, **deleting its worlds on that device** |
+| iOS simulator | `make ios` | `make ios-fresh`: uninstalls the app first, **deleting its worlds on that simulator** |
+| Web | `make web` (development server) | `make web-fresh`: production build on `localhost:8765` in a new, empty Chrome profile |
+
+`make build` builds all four. Pick devices with `AVD=Pixel_9`, `ANDROID_SERIAL=<serial>` or `SIM="iPhone 18 Pro"`; Android boots the AVD when nothing is connected. `make clean-fresh` removes the throwaway Desktop and Web data. Without Make, `./gradlew :desktopApp:run -Pbranchworld.dataDir=<folder>` runs Desktop with saves in another folder.
 
 ## Desktop
 

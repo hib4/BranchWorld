@@ -217,7 +217,7 @@ class DesktopOnboardingUiTest {
     fun aNewPlayerLearnsByDoingAndTheTourEndsInTheirOwnWorld() = runDesktopComposeUiTest(width = 1280, height = 800) {
         val store = MemoryStore()
         val app = launch(store)
-        assertTrue(shows("Start here"), "the title points a new player at New world")
+        assertTrue(shows("Create your first world"), "the title points a new player at New world")
         val source = createEmptyWorld(app)
 
         awaitText("A world of your own")

@@ -60,7 +60,9 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         val eats = herbivore || animal.species == Species.Fox
         // A starving hunter keeps looking for prey however tired it is.
         val starvingWolf = animal.species == Species.Wolf && animal.food < 300
-        if (animal.energy < 140 && !starvingWolf) rest(animal, step)?.let { return it }
+        // Rules v16: once worn out it rests until refreshed, instead of one moment of rest before the next errand.
+        val stillResting = ground.steady && animal.goal?.need == Need.Rest && animal.energy < REFRESHED_ENERGY
+        if ((animal.energy < 140 || stillResting) && !starvingWolf) rest(animal, step)?.let { return it }
         val thirstAt = if (animal.species == Species.Rabbit) 360 else 440
         if (wants(animal, Need.Water, animal.water, thirstAt, 900)) water(animal, step)?.let { return it }
         if (eats && wants(animal, Need.Food, animal.food, if (herbivore) 620 else 480, 940)) {
@@ -170,8 +172,11 @@ internal class EverydayNeeds(private val ground: LifeGround) {
         val patches = step.patches
         val current = prior?.takeIf { it.need == Need.Food }?.let { patches.getOrNull(ground.patchCells[it.cell]) }
         // A patch others are already working is worth less; a grazed-out one is left for fresher grass.
+        // Rules v16: an animal on its way keeps to the patch it chose while it can still eat there, rather than
+        // turning between two thin patches as the crowd at each shifts.
+        val onTheWay = ground.steady && current != null && current.cell != animal.cell
         val patch =
-            current?.takeIf { edible(it, animal.species) && it.biomass >= FRESH_GRASS }
+            current?.takeIf { edible(it, animal.species) && (it.biomass >= FRESH_GRASS || onTheWay) }
                 ?: bestPatch(animal, patches, step)
                 ?: return null
         if (patch.cell != animal.cell) {

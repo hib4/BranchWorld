@@ -4,10 +4,13 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import id.branchworld.renderer.lighting.CoastalLight
 import id.branchworld.simulation.projection.CameraInput
+import id.branchworld.simulation.projection.OpeningShot
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldPick
 import id.branchworld.simulation.projection.WorldRenderSource
+import id.branchworld.simulation.terrain.TerrainMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,8 +92,52 @@ internal class PreviewController {
 
     private var focusAnimation: Job? = null
 
+    /** The opening film holds the camera while it runs; the player's hand takes it back afterwards. */
+    val filming: Boolean get() = presentation.value.openingShot != null
+
+    private var openingTake: OpeningShot? = null
+    private var openingElapsed = 0f
+    private var openingFrom = PreviewCamera()
+    private var openingFromLight = TITLE_DAY
+
+    /** The light the opening film asks for this frame, or null when the world's own sky should show. */
+    var openingLight: CoastalLight? = null
+        private set
+
+    /**
+     * Moves the camera [deltaSeconds] further through the opening film's current shot, easing out of wherever it was
+     * when the shot began. [framed] is how the creature the film follows would be framed. Returns false when no film
+     * is running, so the caller frames the interface's focus as usual. Reduce Motion holds each shot's last frame.
+     */
+    fun advanceOpening(deltaSeconds: Float, terrain: TerrainMap?, framed: PreviewCamera?): Boolean {
+        val request = presentation.value
+        val shot = request.openingShot
+        if (shot == null) {
+            openingTake = null
+            openingLight = null
+            return false
+        }
+        if (shot != openingTake) {
+            openingTake = shot
+            openingElapsed = 0f
+            openingFrom = camera.value
+            openingFromLight = openingLight ?: TITLE_DAY
+        } else {
+            openingElapsed += deltaSeconds.coerceIn(0f, MAX_FILM_STEP)
+        }
+        val still = request.reducedMotion
+        val progress = if (still || shot.seconds <= 0f) 1f else openingElapsed / shot.seconds
+        val blendSeconds = openingBlendSeconds(shot)
+        val blend = if (still || blendSeconds <= 0f) 1f else smoothstep(openingElapsed / blendSeconds)
+        val path = openingPose(shot.shot, progress, aspect.value, terrain, framed)
+        camera.value = openingBlend(openingFrom, path, blend)
+        openingLight = openingFromLight.blend(shotLight(shot.shot, progress), if (still) 1f else blend)
+        return true
+    }
+
     /** Turns the camera by [dx], [dy] fractions of the view; the player's own hand, so it is reported as travel. */
     fun orbit(dx: Float, dy: Float, input: CameraInput = CameraInput.Pointer) {
+        if (filming) return
         focusAnimation?.cancel()
         manualOrbit.update { it + 1 }
         camera.update { it.orbit(dx, dy) }
@@ -98,6 +145,7 @@ internal class PreviewController {
     }
 
     fun pan(dx: Float, dy: Float, input: CameraInput = CameraInput.Pointer) {
+        if (filming) return
         focusAnimation?.cancel()
         _tracking.value = false
         camera.update { it.pan(dx, dy) }
@@ -105,6 +153,7 @@ internal class PreviewController {
     }
 
     fun zoom(factor: Float, input: CameraInput = CameraInput.Pointer) {
+        if (filming) return
         focusAnimation?.cancel()
         _tracking.value = false
         camera.update { it.zoom(factor) }
@@ -120,6 +169,7 @@ internal class PreviewController {
 
     /** A tap or click that did not turn into a drag. The interface decides what it means. */
     fun tap(x: Float, y: Float, width: Float, height: Float, radius: Float) {
+        if (filming) return
         val world = renderWorld ?: return
         pick(x, y, width, height, radius)?.let(world.pointer::tap)
     }
@@ -147,3 +197,6 @@ internal class PreviewController {
         }.also { focusAnimation = it }
     }
 }
+
+/** The longest step the film's clock takes in one frame, so a stalled frame never jumps a shot ahead. */
+private const val MAX_FILM_STEP = 0.1f

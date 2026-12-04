@@ -20,7 +20,7 @@ import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.LARGE_LIFE_RULES_VERSION
 import id.branchworld.simulation.core.LARGE_WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.LIFE_RULES_VERSION
-import id.branchworld.simulation.core.LIVING_CLIMATE_RULES_VERSION
+import id.branchworld.simulation.core.STEADY_PATH_RULES_VERSION
 import id.branchworld.simulation.core.WATERSHED_RULES_VERSION
 import id.branchworld.simulation.core.WATERSHED_WORLDGEN_VERSION
 import id.branchworld.simulation.core.canonicalHash
@@ -120,14 +120,14 @@ object WorldCode {
         if (version != VERSION) fail(WorldCodeProblem.Invalid)
         val worldgen = input.int()
         val rules = input.int()
-        if (worldgen > LARGE_WATERSHED_WORLDGEN_VERSION || rules > LIVING_CLIMATE_RULES_VERSION) {
+        if (worldgen > LARGE_WATERSHED_WORLDGEN_VERSION || rules > STEADY_PATH_RULES_VERSION) {
             fail(WorldCodeProblem.Newer)
         }
         val knownPair = (worldgen == 1 && rules in ENVIRONMENTAL_RULES_VERSION..CIVILIZATION_RULES_VERSION) ||
             (worldgen == WATERSHED_WORLDGEN_VERSION && rules in WATERSHED_RULES_VERSION..LIFE_RULES_VERSION) ||
             (
                 worldgen == LARGE_WATERSHED_WORLDGEN_VERSION &&
-                    rules in LARGE_LIFE_RULES_VERSION..LIVING_CLIMATE_RULES_VERSION
+                    rules in LARGE_LIFE_RULES_VERSION..STEADY_PATH_RULES_VERSION
                 )
         if (!knownPair) {
             fail(WorldCodeProblem.Invalid)

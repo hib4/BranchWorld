@@ -72,5 +72,15 @@ const val LIVING_LAND_RULES_VERSION = 14
  */
 const val LIVING_CLIMATE_RULES_VERSION = 15
 
+/**
+ * Rules v16, steady paths: the gentler climate of v15, with animals that no longer step back and forth between two
+ * cells. On one errand an animal never walks straight back into the cell it just left; when that is the only way on, it
+ * pauses a moment first. A fleeing animal may also hold its ground when every way out is closer to the danger. The
+ * left cell is kept in [id.branchworld.simulation.ecology.Creature.waypoint], which earlier living-world rules clear
+ * every tick. New worlds use it; earlier worlds keep their own movement. Marked like v14 by
+ * [id.branchworld.simulation.ecology.life.LifeState.rules].
+ */
+const val STEADY_PATH_RULES_VERSION = 16
+
 /** World generator v3: the drainage island of v2, laid out on a 128-cell grid at twice the scale. */
 const val LARGE_WATERSHED_WORLDGEN_VERSION = 3

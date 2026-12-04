@@ -617,7 +617,8 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
             food = (animal.food - hungerRate).coerceAtLeast(0),
             water = (animal.water - 1).coerceAtLeast(0),
             energy = (animal.energy - 1).coerceAtLeast(0),
-            waypoint = null,
+            // Rules v16 keep the cell each animal last left (LifeGround.travel); earlier rules have no use for it.
+            waypoint = if (ground.steady) animal.waypoint else null,
             life = if (life.alarmUntil <= tick && life.threat != 0L) {
                 life.copy(threat = 0, heard = false, alarmUntil = 0)
             } else {
@@ -667,7 +668,12 @@ internal class LifeRules(island: IslandEcology, rules: Int) {
         if (!animal.species.predator || animal.species == Species.Fox) {
             val threatened = prey.perceiveThreat(animal, step)
             // Hunger and thirst eventually outweigh fear: a desperate animal leaves ground.cover unless it is being run down.
-            val desperate = animal.water < 150 || animal.food < 150
+            // Rules v16: having braved the danger to drink or eat, it takes its fill instead of one gulp at a time.
+            val braving = ground.steady && (
+                (animal.goal?.need == Need.Water && animal.water < BRAVE_WATER) ||
+                    (animal.goal?.need == Need.Food && animal.food < BRAVE_FOOD)
+                )
+            val desperate = animal.water < 150 || animal.food < 150 || braving
             val pressed = threatened?.life?.threat?.let(step.byId::get)?.let {
                 it.action == CreatureAction.Chasing && chebyshev(it.cell, animal.cell) <= 4
             } == true

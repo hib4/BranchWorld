@@ -41,6 +41,7 @@ import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.screenPoint
 import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.heightAt
+import id.branchworld.renderer.hud.settled
 import id.branchworld.renderer.scene.DioramaSession
 import id.branchworld.renderer.scene.cellPosition
 import id.branchworld.simulation.core.GridCell
@@ -82,7 +83,15 @@ class DesktopAtlasCapture {
         val root = File(System.getProperty("user.dir")).parentFile
         // The newest phase's request wins; captures land beside the request that asked for them.
         val phases =
-            listOf("studio-art", "onboarding", "bigger-island", "living-sandbox-10", "living-worlds-09", "atlas-08")
+            listOf(
+                "opening",
+                "studio-art",
+                "onboarding",
+                "bigger-island",
+                "living-sandbox-10",
+                "living-worlds-09",
+                "atlas-08",
+            )
         val request =
             phases.map { File(root, "build/verification/$it/capture.txt") }.firstOrNull { it.exists() } ?: return
         // A capture is a development run: frame timings and draw counts go to the test's output.
@@ -147,7 +156,11 @@ class DesktopAtlasCapture {
 
         @Composable
         fun Content(modifier: Modifier = Modifier) {
-            val viewport = worldViewport(present = controller::present, capturePng = { output.capturePng() }) {
+            val viewport = worldViewport(
+                present = controller::present,
+                capturePng = { output.capturePng() },
+                settled = { controller.settled() },
+            ) {
                     frame,
                     projection,
                 ->
@@ -242,6 +255,22 @@ class DesktopAtlasCapture {
                     .performSemanticsAction(SemanticsActions.SetProgress) { it(argument.toFloat()) }
 
                 "shot" -> shot(argument)
+
+                // Plays on in step with the renderer's own clock, a frame at a time: an idle wait would run an
+                // animation such as the opening film to its end at once.
+                "play" -> {
+                    mainClock.autoAdvance = false
+                    val end = System.nanoTime() + argument.toLong() * 1_000_000
+                    while (System.nanoTime() < end) {
+                        val started = System.nanoTime()
+                        mainClock.advanceTimeBy(FRAME_MILLIS)
+                        val spent = (System.nanoTime() - started) / 1_000_000
+                        if (spent < FRAME_MILLIS) Thread.sleep(FRAME_MILLIS - spent)
+                    }
+                }
+
+                // Lets the clock run by itself again, for the steps after a film.
+                "auto" -> mainClock.autoAdvance = true
             }
         }
 
@@ -337,3 +366,6 @@ class DesktopAtlasCapture {
         }
     }
 }
+
+/** One frame of a "play" step, in milliseconds. */
+private const val FRAME_MILLIS = 16L

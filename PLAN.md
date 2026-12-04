@@ -288,6 +288,10 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 ### Current State
 
+**Steady paths, rules v16 (2026-12-04, owner bug report, complete, branch `main`, not committed):** animals by rivers, cover and thin grass no longer step back and forth between two cells. Back-and-forth moves fell 99% (E-L7), and rabbits on two gallery islands no longer crash over 12,000 ticks. New worlds and the title showcase use v16 (save schema 14). Earlier worlds keep their rules and replay byte for byte. See Latest Handoff → Steady paths.
+
+**Opening film (2026-12-04, owner brief, complete, branch `main`, not committed):** a new player now opens on a 22-second film shot in the real 3D world: dawn over the sea, down the river to the island's animals, up to a survey as the line forks, then settling exactly onto the title, where "Create your first world" points at New world. Captions are the owner's four beats in cream Fredoka/Nunito. Tap, Space, Enter or → go on; Skip, Escape or back skip; it persists as seen from its last beat or a skip, replays from Settings, and holds still with dissolves under Reduce Motion. The island behind it is a living showcase (seed 271828, pre-lived to a dawn) that is never saved and stays as the title island until the first world. The first-world tour is unchanged and still begins in that world. See Latest Handoff → Opening film.
+
 **Flat island on an endless, curving sea (2026-12-02, owner request, complete, branch `planet`, not committed):** the world no longer ends in a square of flat sea. A first pass bent the whole scene onto a small globe with a zoom-out planet view; the owner found it "too globe", so the island and the water near it now stay exactly flat, like a diorama, and only the open sea past 13 units from the centre curves gently (radius 150) down to a soft horizon. A shared sky and air (zenith, sun glow, dusk, rain, night) meet the far sea in a soft line; the sea is a round disc past every horizon, with a far ring of ten scenery islands; coastal sea cells are drawn finer over a smooth floor, so foam traces curves. Zoom limits are as before (no planet view). The air was then thinned at the owner's request ("reduce the fog", E-G8): the island and far islands keep their colours, and only the sea melts into the sky at the horizon. Title and gameplay both use it, on Kool (Desktop, Android, web) and Metal (iOS). Picking is unchanged and flat. Simulation, saves and replay hashes are untouched. See Latest Handoff → Flat island, curving sea.
 
 **Engagement slice 1: Tales, skip-ahead and seeded names (2026-12-02, owner request, complete, branch `feature/tales`, not committed):** after an engagement research pass (diagnosis: every world ends the same way, animals are interchangeable, the chronicle reads as counters, and players wait through empty stretches), the owner chose this presentation-only first slice. **Tales** sift the live chronicle and animal milestones into short stories (nine kinds, two wordings each), shown first on moment cards and in a Tales section of What happened with Show me and Why?. **Watch until something happens** (⏭ peg) runs at 8× until a new tale or a world-changing event, then drops to 1× and frames the animal involved, or stops after two quiet days. Each world gets its own seeded cast of animal names and seeded islands get generated names. No rule, save or replay hash changed. Verified on Desktop and the phone-size harness; Android builds; iOS and web compile but were NOT CAPTURED. See Latest Handoff → Engagement slice 1.
@@ -447,6 +451,9 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | **Flat island, curving far sea; no planet view (owner choice, 2026-12-02)** | The globe made the island look domed and the world read as a ball. The bend now leaves everything within 13 units of the island's centre flat and rolls only the open sea beyond over a radius-150 rim (`HorizonBend.kt`), centred on the island rather than the camera, so it needs no camera maths; picking is flat again; zoom stops at the island's own limits. Culling is off only for the sea, its backstop and the islets, which reach the curved rim | In force |
 | **Coastlines are improved in the renderer only (owner choice, 2026-12-02)** | World generator 3 and its terrain stay unchanged so saved worlds look and play the same; the sea is drawn finer over a Catmull-Rom floor along the foam band, and far islands are scenery | In force |
 | **One shared air for the sky and the haze (2026-12-02)** | The old capped distance haze left a colour step against a flat clear colour; `Atmosphere.kt` gives the sky and the aerial perspective the same horizon colour per direction, so the sea melts into the sky. `ClayLight.haze` was removed; the haze is now the air's | In force |
+| A new player sees a 22 s opening film once, over a living, never-saved showcase island, before the title (2026-12-04) | Owner brief: a cinematic first-run introduction that hands over to New world without duplicating the tour; owner chose the living showcase and film captions | Implemented, awaiting acceptance |
+| The film is presentation only: `WorldCamera.openingShot` / `titleDay` drive camera and light in the shared `PreviewController`; the showcase runs the normal rules and is never written | Keeps saves, replay hashes and rules untouched; one camera path for Kool and Metal | Implemented |
+| Rules v16 (steady paths) for new worlds; v12–v15 worlds keep their movement (2026-12-04) | Owner bug: animals in or near a river stepped back and forth. On one errand an animal never walks straight back into the cell it just left: it takes the true shortest way, or pauses once. A cornered prey animal holds its ground. Animals keep the patch they set out for, rest until refreshed (energy 360) once worn out, and drink or eat their fill (320/300) once they have braved a threat. Uses the already-saved `Creature.waypoint`, so the save model is unchanged apart from schema 14; old replays are pinned by their hash tests | Implemented, awaiting acceptance |
 
 ### Experiment Ledger
 
@@ -506,8 +513,80 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | E-G7 Haze at low, far views | Max zoom, low pitch, main island about 32 units away; title sea column; R = 110 | Thickness 40 and graze power 4 washed the main island out (centre pixel 129,182,186). Thickness 55 and power 6: island 114,169,165, reads clearly; the horizon step grows from 5 to 9 levels, a soft line rather than a seam (unit test: under 0.04 one pixel either side) | KEEP thickness 55, power 6 |
 | E-G8 Less fog (owner: "reduce the fog") | `steps-horizon.txt` 1440×900, phone 412×915, 2× day set; formulas also checked in a Python port of `airAmount` | Constants alone could not do it: from the hero camera a far island grazes the sea almost as flatly as the horizon itself, so any grazing haze strong enough to hide the sea-sky seam also fogged the islands (A: clear 18, thickness 110, graze power 10 left a far islet at 31% haze and opened the seam to 0.07). A band measured from the horizon line applied to land too drew a pale stripe across islands on the horizon. Final: haze is the air path only (clear 18 units, thickness 110 / rain 30 / storm 22), and only the open sea melts into the sky over 0.035 rad below its horizon. Max zoom low: main island centre 114,169,164 → 65,131,100; mid-distance sea 109,162,201 → 77,134,185; seam gap one pixel either side under 0.04; a far islet from the farthest camera under 0.3 haze (was 0.54) | KEEP; Metal mirrors it (AirHorizonBand, thickness scale 64 → 128) |
 | E-G6 Frame cost after selective culling | `steps-perf.txt` as E-G4, two runs | p50 14.6 and 14.1 ms, p95 16.0 and 16.0 ms (HEAD 13.8 / 15.8, globe 13.9 / 15.9); draws 114–130 (HEAD 96–112, globe 124–140); buffers 60 MB (HEAD 45) | KEEP; p50 is about 0.5 ms above HEAD, still within the 60 fps budget. Android, iOS, web NOT MEASURED |
+| E-O1 opening showcase seed | The three gallery islands begun wild, 12,000 ticks each (scratch probe, removed) | `104729` (Fading Grove) burned from tick 240 (black scars in the film); `424242` burned at 2,910; `271828` (Crossing) never burned in 12,000 ticks. All three first rain at tick 300 | KEEP `271828` (`SHOWCASE_SEED`), pre-lived to tick 3,600 (a dawn, 70 rabbits, 13 deer, 5 foxes, clear sky for the film); `ShowcaseIslandTest` asserts no fire through the film and a minute of title |
+| E-O2 opening dawn and captions | Desktop 1440×900 capture, first pass: dawn sun 0.52, headline-small, 40% shade | The dawn read as flat grey overcast; the sea push was barely visible; captions were too small and weak over bright frames; behaviour signs hovered over animals | KEEP: sun 0.62, camera faces the dawn sun, push to ×1.7, warm horizon wash over beat 1, gradient veil, headline-large wide / medium narrow, 55% shade, no signs while filming. Re-captured at 1440, 1920, 412×915 portrait and Reduce Motion |
+| E-O3 climb out of the creature shot | Phone 412×915 capture | The Life→Branches blend pulled back at low pitch and passed through the pines behind the creature | KEEP `openingBlend`: a climbing shot takes its pitch first (cubic ease-out); one pine still edges into the close-up at portrait size |
+| E-L7 animals stuck going back and forth by rivers (owner bug report) | `PingPongProbe` (gated by `build/verification/ping-pong/probe.txt`): the three gallery islands begun wild, 6,000 and 12,000 ticks; an episode is six moves within 60 ticks alternating between two cells | v15: 1,018 episodes and 20,943 back-and-forth moves in 6,000 ticks (about 9% of all moves), 618 of the episodes within two cells of water. Causes, traced tick by tick: greedy steps undoing path-field detours round river bends; flee with water behind; budget-dependent fallbacks; two rabbits swapping thin patches; one tick of rest between meals; thirsty rabbits taking one gulp, then fleeing back to cover. v16: 6 episodes and 137 moves (99% fewer), 3 near water; over 12,000 ticks 2,006 episodes became 8. Rabbits no longer crash to 4 and 1 on two islands (37/54/52 at 12,000). Step p50 26–45 µs (v15 34–68), p95 about the same | KEEP as rules v16 |
 
 ### Latest Handoff
+
+**Steady paths, rules v16 (2026-12-04, owner: "when animals are in or near a river, they get stuck moving back and forth")**
+
+```text
+ACTIVE PHASE / STATUS: 11 IN PROGRESS; this fix is COMPLETE, not committed (branch main). The "fewer animals" change
+  was discarded at the owner's request (working tree restored to the staged opening film).
+PLAYER-VISIBLE CHANGE: in new worlds and behind the first-run title, animals walk round river bends, settle on one
+  patch, rest properly and drink their fill instead of jittering between two cells; a cornered rabbit freezes.
+VISUAL EVIDENCE: build/verification/opening/desktop-1440 (1440x900, v16 showcase; v15 pass kept in
+  build/verification/ping-pong/opening-v15). Motion was judged by the probe; there is no video capture.
+CODE CHANGED: core/RulesVersions.kt (STEADY_PATH_RULES_VERSION = 16); ecology/life/LifeGround.kt (steady flag, travel
+  keeps the left cell in waypoint, backstep, steer skips it, true-path step before pausing); LifeRules.kt (v16 keeps
+  waypoint; braving threat to drink or eat); PreyBehaviour.kt (cornered flee holds); EverydayNeeds.kt (keep patch on
+  the way; rest until 360); LifeTuning.kt; EcologyEngine, TimelineSaveCodec (schema 14), WorldCode; shared
+  IslandSessionKey and ProfileRepository make new worlds v16. Probe: simulation jvmTest PingPongProbe.
+BUILDS & TESTS: lintKotlin PASS; :simulation:jvmTest 109/109 and :simulation:jsNodeTest 99/99 (new
+  SteadyPathRulesTest: v16 at most 2 episodes in 3,000 ticks against more than 50 on v15, all species alive, save,
+  restore, replay and WorldCode exact, hash pinned; v12–v15 pinned hashes unchanged); :shared:jvmTest and jsNodeTest
+  PASS; :renderer:jvmTest only the known DesktopEcologyUiTest failure; :desktopApp:test 3/3.
+SIMULATION / SAVE / BRANCH: v16 uses the existing serialized waypoint, so no new field. Old worlds keep their rules.
+PERFORMANCE: JVM step p50 26–45 µs and p95 743–873 µs for v16, against 34–68 and 758–843 for v15 (Apple M-series,
+  probe timing, two runs each).
+PLAYTEST: NOT TESTED by hand; watch a new Wild world at 4x near the rivers (make desktop-fresh).
+KNOWN GAPS: existing v15 worlds still show the jitter (fixing them would change their replays); a frightened animal
+  can still go from cover to water a few times when thirst and fear are balanced (8 episodes in 36,000 island-ticks).
+NEXT ACTION: owner check in a new Wild world; then continue Phase 11.
+PHASE APPROVAL: AWAITING
+```
+
+**Opening film (2026-12-04, owner brief)**
+
+```text
+ACTIVE PHASE / STATUS: 10 awaiting acceptance; the opening film is COMPLETE, not committed (branch main).
+PLAYER-VISIBLE CHANGE: a first launch plays a 22 s film over the living showcase island (Sea 6 s, Life 6.5 s,
+  Branches 5 s, Home 4.5 s) with the owner's copy, dawn-to-day light and twilight-to-island ambience, then sets the
+  title down on the same view with "Create your first world" above a breathing New world. Skip/Escape/back skip,
+  tap/Space/Enter/→ go on; returning players never see it; Settings → "Watch the opening again".
+VISUAL EVIDENCE: build/verification/opening/{desktop-1440 (1440x900), desktop-1920 (1920x1080), phone-412 (412x915),
+  reduced-1280 (1280x800, Reduce Motion)}: 00-veil, f01-f21 every 1.4 s, 30-title-settled, 31-tour-welcome.
+  Desktop Kool offscreen via DesktopAtlasCapture ("opening" phase; run-capture.sh <out> [WxH] [steps] [fixture]).
+  Android device, iOS simulator and web NOT CAPTURED.
+CODE CHANGED: simulation WorldCamera (openingShot, titleDay, OpeningShot); renderer camera/OpeningFilm.kt (shot poses,
+  shotLight, openingBlend), PreviewController.advanceOpening (holds player input while filming), CoastalLight titleDay,
+  DioramaSession (film camera, relight) and iOS StageSession, PreviewHud settled(); WorldViewport.settled() on all
+  four adapters; shared domain/onboarding/OpeningFilm.kt, ui/home/opening/OpeningFilmPlayer.kt + OpeningFilmHost.kt,
+  composeResources opening.xml, IslandSessionKey.showcase (SHOWCASE_SEED, SHOWCASE_DAWN_TICK), WorldRepository (never
+  saves or lists a showcase; pre-lives it), ShellState saver, App (title side, camera request, back skips the film),
+  WorldEffects (showcase clock on the title, dawn ambience), Settings replay, title peg copy; DESIGN.md Opening film.
+BUILDS & TESTS: ./gradlew lintKotlin PASS; :shared:jvmTest 203/203 PASS; :simulation:jvmTest 394/394 PASS;
+  :renderer:jvmTest 275/276 (only the known DesktopEcologyUiTest.compactInspectorDisclosesSettlementDetailsOnDemand);
+  :desktopApp:test 3/3; :shared:jsNodeTest 89/89; :shared:testAndroidHostTest 90/90; :androidApp:assembleDebug PASS;
+  :renderer:compileKotlinIosSimulatorArm64 + :iosKit:compileKotlinIosSimulatorArm64 PASS; :webApp:compileKotlinJs PASS;
+  :renderer:iosSimulatorArm64Test --tests *OpeningShot* 8/8. New: OpeningFilmTest (10), ShowcaseIslandTest (3),
+  OpeningShotTest (8), DesktopOpeningFilmUiTest (5); DesktopOnboardingUiTest 7/7 with the new peg copy.
+SIMULATION / SAVE / BRANCH: no rules changed; the showcase uses rules as any Wild world and is never written
+  (ShowcaseIslandTest, DesktopOpeningFilmUiTest checks no showcase file). Profile gains the "opening" hint only.
+PERFORMANCE: NOT MEASURED on device; the film adds one camera pose and one light per frame, and recomposes the App
+  only per shot (derivedStateOf).
+PLAYTEST: NOT TESTED with players; agent walkthrough via captures and UI tests only.
+DECISIONS / EXPERIMENTS: E-O1 showcase seed 271828 (104729 burns at tick 240); E-O2 warmer dawn and larger captions;
+  E-O3 climbing blends rise before pulling back.
+KNOWN GAPS: one pine edges into the creature close-up on portrait phones; the subject is the liveliest animal near the
+  basin but the shot does not yet follow it if it walks far; the dawn wash is a Compose overlay rather than sky colour;
+  no device-frame-time capture; iOS/Android/web film not visually captured.
+NEXT ACTION: owner review of build/verification/opening captures, then a hands-on run on the Pixel 9 AVD
+  (fresh install) and the iOS simulator to watch the film and check frame time.
+PHASE APPROVAL: AWAITING
+```
 
 **Haze back on by default (2026-12-03, owner: "make the default is on")**: `AIR_HAZE = true` (Metal `AirHaze = 1.0`);
 the E-G8 air is restored and its seam test runs again. The switch stays so the haze can be turned off in one place

@@ -5,6 +5,7 @@ import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.LIVING_GALLERY
 import id.branchworld.game.domain.LIVING_WORLD_SLOT
 import id.branchworld.game.domain.SHARED_WORLD_SLOT
+import id.branchworld.game.domain.SHOWCASE_SLOT
 import id.branchworld.simulation.ecology.chapters.Chapter
 import id.branchworld.simulation.ecology.life.WorldStart
 import id.branchworld.simulation.terrain.TerrainKey
@@ -90,7 +91,10 @@ internal data class ShellState(
                         Chapter.entries.find { it.name == values.getOrNull(5) },
                         HomeScreen.entries.find { it.savedId == values.getOrNull(6) } ?: HomeScreen.Title,
                         (values.getOrNull(7) as? String)?.takeIf(SHARED_WORLD_SLOT::matches),
-                        (values.getOrNull(8) as? String)?.takeIf(LIVING_WORLD_SLOT::matches),
+                        (values.getOrNull(8) as? String)?.takeIf {
+                            LIVING_WORLD_SLOT.matches(it) ||
+                                SHOWCASE_SLOT.matches(it)
+                        },
                         WorldStart.entries.find {
                             it.name == values.getOrNull(9)
                         } ?: IslandSessionKey(key, rules).start,

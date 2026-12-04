@@ -14,6 +14,7 @@ import androidx.compose.ui.viewinterop.UIKitView
 import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.hud.PreviewHud
+import id.branchworld.renderer.hud.settled
 import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.stage.StageSession
 import id.branchworld.renderer.stage.toByteArray
@@ -66,6 +67,9 @@ class IosDiorama internal constructor(
     }
 
     override fun present(camera: WorldCamera) = controller.present(camera)
+
+    @Composable
+    override fun settled() = controller.settled()
 
     @Composable
     override fun Hud() = PreviewHud(controller)

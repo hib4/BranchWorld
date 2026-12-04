@@ -2,6 +2,7 @@ package id.branchworld.game.data
 
 import id.branchworld.game.domain.ISLAND_GALLERY
 import id.branchworld.game.domain.IslandSessionKey
+import id.branchworld.game.domain.SHOWCASE_DAWN_TICK
 import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.storage.WorldSaveStore
@@ -55,7 +56,8 @@ internal class WorldRepository {
         if (previous is IslandLoad.Loading && previous.key == key) return
         load.value = loading
         try {
-            val saved = store?.let { readSlot(it, key) }
+            // A showcase is never kept, so there is nothing to read: it always begins afresh.
+            val saved = store?.takeUnless { key.isShowcase }?.let { readSlot(it, key) }
             if (saved != null) {
                 if (load.value === loading) publish(saved)
                 return
@@ -74,6 +76,10 @@ internal class WorldRepository {
                     chapter = key.chapter,
                     start = key.start ?: id.branchworld.simulation.ecology.life.WorldStart.Empty,
                 )
+                // A showcase is seen already alive, by the same rules any world lives by.
+                if (key.isShowcase) {
+                    while (timeline.state.tick < SHOWCASE_DAWN_TICK && timeline.advance()) Unit
+                }
                 DevLog.info {
                     val readyUs = started.elapsedNow().inWholeMicroseconds
                     "BranchWorldTerrain seed=${key.terrain.seed} version=${key.terrain.worldgenVersion} " +
@@ -132,7 +138,7 @@ internal class WorldRepository {
     suspend fun autosave(store: WorldSaveStore): AtlasEntry? {
         val island = load.value as? IslandLoad.Ready ?: return null
         val key = island.key
-        if (key.slot in unreadable) return null
+        if (key.slot in unreadable || key.isShowcase) return null
         val checkpoint = island.checkpoint()
         val active = checkpoint.branches.first { it.id == checkpoint.activeBranchId }
         return try {
@@ -157,6 +163,7 @@ internal class WorldRepository {
     fun summary(): AtlasEntry? {
         val island = load.value as? IslandLoad.Ready ?: return null
         val key = island.key
+        if (key.isShowcase) return null
         val view = island.timelineView.value
         return key.atlasEntry(view.active.head, view.branches.size, view.active.name)
     }

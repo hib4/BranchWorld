@@ -1,6 +1,13 @@
 package id.branchworld.game.ui.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -13,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,9 +47,12 @@ import id.branchworld.game.domain.AUTOSAVE_QUIET_MILLIS
 import id.branchworld.game.domain.IslandSessionKey
 import id.branchworld.game.domain.autosaveMoments
 import id.branchworld.game.domain.names.CreatureNames
+import id.branchworld.game.domain.onboarding.OpeningBeat
+import id.branchworld.game.domain.onboarding.OpeningFilm
 import id.branchworld.game.domain.onboarding.TourProgress
 import id.branchworld.game.domain.places
 import id.branchworld.game.domain.session.IslandLoad
+import id.branchworld.game.domain.watch.WatchDirector
 import id.branchworld.game.platform.AppServices
 import id.branchworld.game.platform.DevLog
 import id.branchworld.game.ui.app.navigation.HomeScreen
@@ -50,8 +61,11 @@ import id.branchworld.game.ui.app.navigation.ShellState
 import id.branchworld.game.ui.components.PlaceholderIsland
 import id.branchworld.game.ui.home.HomeActions
 import id.branchworld.game.ui.home.HomeRoute
+import id.branchworld.game.ui.home.opening.OpeningFilmHost
+import id.branchworld.game.ui.home.opening.OpeningFilmPlayer
 import id.branchworld.game.ui.theme.GameTheme
 import id.branchworld.game.ui.theme.LocalSpacing
+import id.branchworld.game.ui.theme.LocalUi
 import id.branchworld.game.ui.theme.Spacing
 import id.branchworld.game.ui.theme.UiPreferences
 import id.branchworld.game.ui.world.WorldActions
@@ -114,14 +128,10 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
     val timelineView = session?.timelineView?.collectAsStateWithLifecycle()?.value
 
     // The profile: settings, chapters, atlas and marks. The original single save is imported once, never rewritten.
+    // A player with no island yet sees the living showcase behind the title, and a new player its opening film.
+    val opening = rememberSaveable(saver = OpeningFilmPlayer.saver) { OpeningFilmPlayer() }
     LaunchedEffect(profiles) {
-        profiles.load { loaded ->
-            loaded.lastPlayed?.let { last ->
-                if (state.route == ShellRoute.Home) {
-                    state = state.selectIsland(last.key())
-                }
-            }
-        }
+        profiles.load { loaded -> if (state.route == ShellRoute.Home) state = titleOpened(state, loaded, opening) }
     }
     LaunchedEffect(profiles) { profiles.keepWritten() }
     val profileReady = profile != null
@@ -132,41 +142,32 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
 
     val playbackState = if (shell.playInUnfocusedWindow) Lifecycle.State.STARTED else Lifecycle.State.RESUMED
     val lifecycleState by lifecycle.currentStateAsState()
-    val sound =
-        WorldSoundState(
-            sounds,
-            settings.worldSounds,
-            foreground && lifecycleState.isAtLeast(playbackState),
-            settings.music,
-        )
+    val awake = foreground && lifecycleState.isAtLeast(playbackState)
+    val sound = WorldSoundState(sounds, settings.worldSounds, awake, settings.music)
     val messages = HandMessages.current()
+    val showcase = !isWorld && islandKey.isShowcase
     WorldEffects(
         session, ui, isWorld, pose, comparison, interventions, sound, lifecycle, foreground, playbackState,
-        stillShowing = { state.route == ShellRoute.World && state.island == islandKey }, messages,
+        stillShowing = { state.stillShows(islandKey) },
+        messages,
         onComparisonClose = { comparisonDetailsOpen = false },
+        livesOnTitle = showcase,
+        opening = opening.beat.takeIf { !isWorld },
     )
+    val filmSubject = openingSubject(opening, session, pose, isWorld)
 
     // The camera follows what the interface is looking at, and previews where the hand would set something down.
     val placement = placementPreview(session, ui, isWorld, pose)
     val selected = ui.selectedId?.takeIf { id -> pose?.creatures?.any { it.id == id } == true }
-    val cameraRequest =
-        WorldCamera(
-            ui.focus,
-            settings.reducedMotion,
-            opening = !isWorld,
-            focusRequest = ui.focusRequest,
-            targetSites = ui.shapeSites,
-            placement = placement,
-            selected = selected,
-            signs = settings.behaviourSigns,
-        )
+    val cameraRequest = cameraRequest(ui, settings, isWorld, opening, filmSubject, placement, selected, showcase)
     SideEffect { viewport?.present(cameraRequest) }
 
-    val actions = ShellActions({ state }, { state = it }, ui, model, operations, session, islandKey)
+    val actions = ShellActions({ state }, { state = it }, ui, model, operations, session, islandKey, opening)
+    val telling = actions.filmTelling(isWorld)
     val goBack: () -> Unit = {
         actions.back(isWorld, comparing = comparison != null, comparisonDetailsOpen) { comparisonDetailsOpen = false }
     }
-    shell.backHandler(isWorld || ui.panel != null || state.screen != HomeScreen.Title, goBack)
+    shell.backHandler(telling || isWorld || ui.panel != null || state.screen != HomeScreen.Title, goBack)
 
     val preferences =
         UiPreferences(settings.interfaceSounds && sounds != null, settings.reducedMotion) { sounds?.play(it) }
@@ -174,7 +175,7 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
         BoxWithConstraints(
             modifier.fillMaxSize().background(
                 if (shell.viewportUnderneath) Color.Transparent else SHELL_BACKDROP,
-            ).escapeGoesBack(ui.panel != null || isWorld || state.screen != HomeScreen.Title, goBack),
+            ).escapeGoesBack(telling || ui.panel != null || isWorld || state.screen != HomeScreen.Title, goBack),
         ) {
             val layout = ShellLayout.of(this)
             val tourAnchors = remember { TourAnchors() }
@@ -192,12 +193,19 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
                 }
                 val failed = (load as? IslandLoad.Failed)?.key == islandKey
                 if (!isWorld) {
-                    HomeRoute(
-                        state.screen, profile, canContinue = profileReady && !failed, failed = failed,
-                        worldSounds = sounds != null, layout = layout, importCode = model.importCode,
-                        actions = actions,
-                        hud = viewport?.takeIf { session != null }?.let { { it.Hud() } },
-                    )
+                    TitleSide(
+                        opening,
+                        profileReady,
+                        filmRunning = viewport?.settled() != false && awake && session != null,
+                        onSeeFilm = { profiles.update(OpeningFilm::watched) },
+                    ) {
+                        HomeRoute(
+                            state.screen, profile, canContinue = profileReady && !failed, failed = failed,
+                            worldSounds = sounds != null, layout = layout, importCode = model.importCode,
+                            actions = actions,
+                            hud = viewport?.takeIf { session != null }?.let { { it.Hud() } },
+                        )
+                    }
                 } else {
                     WorldScreen(
                         session, failed, islandKey, ui, layout, profile, pose, comparison, timelineView, storage,
@@ -212,6 +220,65 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
             }
         }
     }
+}
+
+/** Whether [key] is still the island on screen: the open world, or the living showcase behind the title. */
+private fun ShellState.stillShows(key: IslandSessionKey) =
+    island == key && (route == ShellRoute.World || island.isShowcase)
+
+/**
+ * The title once the [profile] has loaded: the island last played, or for a player with none yet the living showcase,
+ * whose opening film begins here for a new player.
+ */
+private fun titleOpened(state: ShellState, profile: PlayerProfile, opening: OpeningFilmPlayer): ShellState {
+    if (opening.film == null && OpeningFilm.shouldPlay(profile)) opening.play(take = 1)
+    return state.selectIsland(profile.lastPlayed?.key() ?: IslandSessionKey.showcase())
+}
+
+/**
+ * What the viewport shows: the film's shot and its subject while the opening plays, otherwise what the interface is
+ * looking at. The living [showcase] behind the title keeps its clear day.
+ */
+private fun cameraRequest(
+    ui: WorldScreenState,
+    settings: GameSettings,
+    isWorld: Boolean,
+    opening: OpeningFilmPlayer,
+    filmSubject: Long?,
+    placement: PlacementPreview?,
+    selected: Long?,
+    showcase: Boolean,
+): WorldCamera {
+    val filming = !isWorld && opening.playing
+    return WorldCamera(
+        if (filming) filmSubject?.let(WorldCamera.Focus::Creature) else ui.focus,
+        settings.reducedMotion,
+        opening = !isWorld,
+        focusRequest = ui.focusRequest,
+        targetSites = ui.shapeSites,
+        placement = placement,
+        selected = selected,
+        // The film shows the island as it is, without the inspector's little signs over the animals.
+        signs = settings.behaviourSigns && !filming,
+        openingShot = if (isWorld) null else opening.shot,
+        titleDay = showcase,
+    )
+}
+
+/**
+ * The title's side of the shell: its menus, held back until the profile says whether a film comes first so they never
+ * flash before one, and set down as the film's last shot settles; over them, the opening film while it plays.
+ */
+@Composable
+private fun BoxScope.TitleSide(
+    opening: OpeningFilmPlayer,
+    profileReady: Boolean,
+    filmRunning: Boolean,
+    onSeeFilm: () -> Unit,
+    menus: @Composable BoxScope.() -> Unit,
+) {
+    TitleMenus(profileReady && opening.menuShown, menus)
+    if (opening.playing) OpeningFilmHost(opening, filmRunning, onSeeFilm)
 }
 
 /** Keeps the open world whenever something worth keeping happens, and whenever the app stops. */
@@ -299,6 +366,7 @@ private class ShellActions(
     private val operations: CoroutineScope,
     private val session: IslandLoad.Ready?,
     private val islandKey: IslandSessionKey,
+    private val opening: OpeningFilmPlayer,
 ) : HomeActions,
     WorldActions {
     private val profiles = model.profiles
@@ -331,6 +399,12 @@ private class ShellActions(
 
     override fun replayTour() = profiles.update { it.copy(onboarding = TourProgress()) }
 
+    override fun replayOpening() {
+        profiles.update(OpeningFilm::replay)
+        setState(state().show(HomeScreen.Title))
+        opening.play(take = (opening.film?.take ?: 0) + 1)
+    }
+
     override fun leave() {
         session?.clock?.pause()
         operations.launch { model.autosave() }
@@ -350,13 +424,61 @@ private class ShellActions(
 
     override fun updateProfile(change: (PlayerProfile) -> PlayerProfile) = profiles.update(change)
 
-    /** The back gesture or Escape: close what is open in the world, pause it, or return to the title. */
+    /** Whether the opening film is telling its beats over the title, so that back or Escape skips it. */
+    fun filmTelling(isWorld: Boolean) = !isWorld && opening.playing && opening.film?.telling == true
+
+    /** The back gesture or Escape: skip the film, close what is open in the world, pause it, or return to the title. */
     fun back(isWorld: Boolean, comparing: Boolean, detailsOpen: Boolean, closeDetails: () -> Unit) {
         val worldOpen = ui.closed != null || ui.overlay != null || comparing || ui.panel != null
         when {
+            filmTelling(isWorld) -> opening.skip()
             detailsOpen && ui.closed == null && ui.overlay == null -> closeDetails()
             isWorld || worldOpen -> ui.stepBack(session, comparing)
             state().screen != HomeScreen.Title -> setState(state().show(HomeScreen.Title))
         }
     }
 }
+
+/** The title's menus, which set down as the opening film hands over to them, and at once when there is no film. */
+@Composable
+private fun BoxScope.TitleMenus(shown: Boolean, content: @Composable BoxScope.() -> Unit) {
+    val reduced = LocalUi.current.reducedMotion
+    AnimatedVisibility(
+        shown,
+        Modifier.matchParentSize(),
+        enter = if (reduced) EnterTransition.None else fadeIn(tween(MENU_FADE_MILLIS)),
+        exit = ExitTransition.None,
+    ) {
+        Box(Modifier.fillMaxSize(), content = content)
+    }
+}
+
+/**
+ * The creature the opening film's life shot settles on, chosen once as that shot begins from the animals near the
+ * river's basin and kept while the film lasts.
+ */
+@Composable
+private fun openingSubject(
+    opening: OpeningFilmPlayer,
+    session: IslandLoad.Ready?,
+    pose: WorldRenderProjection?,
+    isWorld: Boolean,
+): Long? {
+    var subject by remember { mutableStateOf<Long?>(null) }
+    val latest by rememberUpdatedState(pose)
+    val life = !isWorld && opening.beat == OpeningBeat.Life
+    LaunchedEffect(life, session) {
+        if (life) {
+            subject = OpeningFilm.subject(
+                latest?.creatures.orEmpty(),
+                session?.world?.terrain,
+                WatchDirector::interest,
+            )
+        }
+    }
+    LaunchedEffect(opening.playing) { if (!opening.playing) subject = null }
+    // Once the creature has gone (eaten, or lifted), the film simply keeps to the river.
+    return subject?.takeIf { id -> pose?.creatures?.any { it.id == id } == true }
+}
+
+private const val MENU_FADE_MILLIS = 600

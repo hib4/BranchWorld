@@ -76,7 +76,6 @@
     <string name="tour_finale_body">Set anything down, rewind any moment, and watch what it becomes. The tour waits in Settings if you want it again.</string>
     <string name="tour_finale_close">Off you go</string>
 
-    <string name="tour_start_here">Start here</string>
     <string name="tour_replay">Show the tour again</string>
     <string name="tour_replay_detail">Walk through looking around, setting down life and rewinding</string>
     <string name="tour_replay_queued">The tour will begin in the next world you open.</string>

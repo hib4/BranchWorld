@@ -2,6 +2,7 @@ package id.branchworld.simulation.ecology.life
 
 import id.branchworld.simulation.core.GridCell
 import id.branchworld.simulation.core.LIVING_LAND_RULES_VERSION
+import id.branchworld.simulation.core.STEADY_PATH_RULES_VERSION
 import id.branchworld.simulation.ecology.Creature
 import id.branchworld.simulation.ecology.CreatureAction
 import id.branchworld.simulation.ecology.ForageKind
@@ -25,6 +26,9 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
 
     /** Rules v14: food sets litters and grazed-out ground wears. */
     val land = rules >= LIVING_LAND_RULES_VERSION
+
+    /** Rules v16: no stepping straight back into the cell just left on the same errand (see [travel]). */
+    val steady = rules >= STEADY_PATH_RULES_VERSION
     val terrain = island.terrain
     val navigation = island.navigation
     val reachable = island.reachable.toHashSet()
@@ -148,8 +152,19 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
     fun travel(animal: Creature, goal: Goal, action: CreatureAction, speed: Int, moving: Boolean): Creature {
         val life = checkNotNull(animal.life)
         if (goal.cell == animal.cell) return animal.copy(goal = goal, action = action, life = life.copy(stride = 0))
-        val next = if (moving) steer(animal.cell, goal.cell) else follow(animal.cell, goal.cell)
+        val back = if (steady) backstep(animal, goal) else null
+        val chosen = if (moving) steer(animal.cell, goal.cell, back) else follow(animal.cell, goal.cell, back)
+        // Rules v16: when the usual step leads straight back, the true shortest way round usually leads on instead.
+        val next = if (chosen == back && goal.cell in reachable && animal.cell in reachable) {
+            navigation.step(animal.cell, island.terrainDistance(goal.cell))
+        } else {
+            chosen
+        }
         if (next == animal.cell) return animal.copy(goal = goal, action = action, life = life.copy(stride = 0))
+        if (next == back) {
+            // The only way on is back the way it came: it pauses here once, and may turn back next time.
+            return animal.copy(goal = goal, action = action, waypoint = null, life = life.copy(stride = 0))
+        }
         val cost = if (next.x != animal.cell.x && next.z != animal.cell.z) DIAGONAL_STRIDE else ORTHOGONAL_STRIDE
         val stride = minOf(life.stride + speed, DIAGONAL_STRIDE)
         if (stride < cost) {
@@ -164,6 +179,8 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
             cell = next,
             goal = goal,
             action = action,
+            // Rules v16: remember the cell just left, so the next step on this errand does not walk straight back.
+            waypoint = if (steady) animal.cell else animal.waypoint,
             heading = headingOf(animal.cell, next),
             energy = (
                 animal.energy - if (action == CreatureAction.Chasing || action == CreatureAction.Fleeing) {
@@ -176,18 +193,34 @@ internal class LifeGround(val island: IslandEcology, rules: Int) {
         )
     }
 
-    fun follow(from: GridCell, target: GridCell): GridCell {
-        if (target !in reachable) return steer(from, target)
-        val field = field(target) ?: return steer(from, target)
+    /**
+     * The cell an animal must not walk straight back into (rules v16): the one it just left, while it keeps to the same
+     * errand, its goal moving no more than a couple of cells. Never the goal itself, which it may always return to.
+     */
+    private fun backstep(animal: Creature, goal: Goal): GridCell? {
+        val left = animal.waypoint ?: return null
+        val prior = animal.goal ?: return null
+        val sameErrand = prior.need == goal.need && octile(prior.cell, goal.cell) <= SAME_ERRAND_REACH
+        return left.takeIf { sameErrand && it != goal.cell }
+    }
+
+    fun follow(from: GridCell, target: GridCell, back: GridCell? = null): GridCell {
+        if (target !in reachable) return steer(from, target, back)
+        val field = field(target) ?: return steer(from, target, back)
         return navigation.stepOctile(from, field)
     }
 
-    /** One greedy step that closes on [target]; falls back to a path field when water or cliffs are in the way. */
-    fun steer(from: GridCell, target: GridCell): GridCell {
+    /**
+     * One greedy step that closes on [target]; falls back to a path field when water or cliffs are in the way. Under
+     * rules v16 the greedy step never goes [back]: that is how an animal rounding a river bend used to undo each step
+     * the path field gave it.
+     */
+    fun steer(from: GridCell, target: GridCell, back: GridCell? = null): GridCell {
         val here = octile(from, target)
         var best = from
         var bestScore = here
         for (next in navigation.adjacent8(from)) {
+            if (next == back) continue
             val score = octile(next, target)
             if (score < bestScore) {
                 best = next

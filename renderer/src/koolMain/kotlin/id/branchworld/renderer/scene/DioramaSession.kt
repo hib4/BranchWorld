@@ -69,6 +69,8 @@ internal class DioramaSession(
     private var thoughtSigns: ThoughtSignMeshes? = null
     private var previousClimate: ClimatePose? = null
     private var previousOpening = false
+    private var previousTitleDay = false
+    private var filmLit = false
     private val framing = FocusFraming()
     private var pines: PineForest? = null
     private var settlements: VillageModels? = null
@@ -103,7 +105,8 @@ internal class DioramaSession(
         val snapshot = world.poses.value
         if (request.focus !is WorldCamera.Focus.Creature) framing.release()
         showRegion(current, world, request, snapshot.shaping != null)
-        if (controller.tracking) followFocus(world, request, snapshot)
+        val filming = controller.advanceOpening(Time.deltaT, world.terrain, filmFraming(world, request, snapshot))
+        if (!filming && controller.tracking) followFocus(world, request, snapshot)
         val pose = controller.camera.value
         val eye = pose.eye()
         parts.look(Vec3f(eye.x, eye.y, eye.z), Vec3f(pose.targetX, pose.targetY, pose.targetZ), pose.distance)
@@ -112,15 +115,7 @@ internal class DioramaSession(
         val time = if (request.reducedMotion) 0f else Time.gameTime.toFloat()
         val fire = snapshot.fire
         val dryStorm = !fire?.storm.isNullOrEmpty() && snapshot.climate?.weather == Weather.Dry
-        val strikeFlash = if (request.reducedMotion) 0f else strikeFlash(fire)
-        val skyChanged = snapshot.climate != previousClimate || request.opening != previousOpening
-        val stormChanged = dryStorm != parts.light.dryStorm || strikeFlash != parts.light.flash
-        if (skyChanged || assetFrame < 0 || stormChanged) {
-            val nextLight = coastalLight(snapshot.climate, request.opening, dryStorm, strikeFlash)
-            if (parts.light != nextLight) parts.show(nextLight)
-            previousClimate = snapshot.climate
-            previousOpening = request.opening
-        }
+        relight(parts, request, snapshot, dryStorm)
         val light = parts.light
         livingEcho?.show(snapshot.livingEcho)
         herdTrail?.show(snapshot.ranges, snapshot.settlements.orEmpty())
@@ -158,6 +153,45 @@ internal class DioramaSession(
         val age = fire?.takeIf { it.lightning != null }?.lightningAge ?: return 0f
         return 0.22f * (1f - age / 5f).coerceIn(0f, 1f)
     }
+
+    /**
+     * Lights [parts] for the world's sky and weather, re-lit only when they change; while the opening film plays, its
+     * own grade lights it instead, and the world's sky comes back afresh once the film ends.
+     */
+    private fun relight(parts: IslandScene, request: WorldCamera, snapshot: WorldRenderProjection, dryStorm: Boolean) {
+        val filmLight = controller.openingLight
+        if (filmLight != null) {
+            if (parts.light != filmLight) parts.show(filmLight)
+            filmLit = true
+            return
+        }
+        val strikeFlash = if (request.reducedMotion) 0f else strikeFlash(snapshot.fire)
+        val skyChanged = snapshot.climate != previousClimate || request.opening != previousOpening ||
+            request.titleDay != previousTitleDay
+        val stormChanged = dryStorm != parts.light.dryStorm || strikeFlash != parts.light.flash
+        if (!skyChanged && assetFrame >= 0 && !stormChanged && !filmLit) return
+        filmLit = false
+        val nextLight = coastalLight(snapshot.climate, request.opening, dryStorm, strikeFlash, request.titleDay)
+        if (parts.light != nextLight) parts.show(nextLight)
+        previousClimate = snapshot.climate
+        previousOpening = request.opening
+        previousTitleDay = request.titleDay
+    }
+
+    /** How the creature the opening film follows would be framed, while it follows one. */
+    private fun filmFraming(world: WorldRenderSource, request: WorldCamera, snapshot: WorldRenderProjection) =
+        if (request.openingShot != null && request.focus is WorldCamera.Focus.Creature) {
+            framing.target(
+                request,
+                snapshot,
+                world.terrain,
+                controller.camera.value,
+                narrow = controller.aspect.value < 0.8f,
+                manualOrbit = controller.manualOrbit.value,
+            )
+        } else {
+            null
+        }
 
     /** Eases the camera toward whatever the interface is framing, or jumps there when motion is reduced. */
     private fun followFocus(world: WorldRenderSource, request: WorldCamera, snapshot: WorldRenderProjection) {

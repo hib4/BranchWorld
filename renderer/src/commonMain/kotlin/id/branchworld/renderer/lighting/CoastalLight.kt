@@ -53,14 +53,22 @@ internal data class CoastalLight(
     val direction: Point3 get() = Point3(-0.58f - twilight * 0.42f, -1.02f + twilight * 0.62f, -0.86f)
 }
 
+/**
+ * The light for [climate]. On the title ([opening]) an island at the start of its first day shows clear day, and so
+ * does any island when [titleDay] asks the title to hold its day whatever the island's hour, unless rain or a storm
+ * is overhead.
+ */
 internal fun coastalLight(
     climate: ClimatePose?,
     opening: Boolean,
     dryStorm: Boolean = false,
     flash: Float = 0f,
+    titleDay: Boolean = false,
 ): CoastalLight {
     if (climate == null) return CoastalLight(0.94f, 0f, false)
     val rain = climate.weather == Weather.Rain
+    val clear = !rain && !climate.isStorm && !dryStorm
+    if (opening && titleDay && clear) return CoastalLight(0.96f, 0f, false)
     if (opening && climate.dayPhase == 0f && climate.isDaylight && !rain) return CoastalLight(0.96f, 0f, false)
     val phase = climate.dayPhase
     val twilight = (1f - abs(phase - 0.52f) / 0.12f).coerceIn(0f, 1f)
