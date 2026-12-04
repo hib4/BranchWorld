@@ -46,9 +46,17 @@ On first launch a short film and a tour show you around. Pick an animal or plant
 * JDK 21
 * Android SDK (API 37)
 * Xcode with the Metal Toolchain, for iOS
-* Git LFS – run `git lfs pull` after cloning
+* [Git LFS](https://git-lfs.com)
 
 ## Building
+
+> [!IMPORTANT]
+> The 3D models are stored in Git LFS. Fetch them after cloning, or the island shows "Island assets could not load":
+>
+> ```sh
+> git lfs install
+> git lfs pull
+> ```
 
 ### Important Gradle tasks
 
