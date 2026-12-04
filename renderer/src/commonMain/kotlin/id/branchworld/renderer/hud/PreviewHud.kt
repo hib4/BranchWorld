@@ -38,3 +38,10 @@ internal fun PreviewController.settled(): Boolean {
     val current by status.collectAsState()
     return current == ViewportStatus.Ready || current is ViewportStatus.Failed
 }
+
+/** The terminal condition that makes a filmed opening unavailable. */
+@Composable
+internal fun PreviewController.failed(): Boolean {
+    val current by status.collectAsState()
+    return current is ViewportStatus.Failed
+}

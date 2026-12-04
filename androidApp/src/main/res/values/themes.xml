@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BranchWorld.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand_sea</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/brand_splash_mark</item>
+        <item name="postSplashScreenTheme">@android:style/Theme.Material.Light.NoActionBar</item>
+    </style>
+</resources>

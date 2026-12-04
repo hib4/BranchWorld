@@ -84,6 +84,7 @@ class DesktopAtlasCapture {
         // The newest phase's request wins; captures land beside the request that asked for them.
         val phases =
             listOf(
+                "brand",
                 "opening",
                 "studio-art",
                 "onboarding",

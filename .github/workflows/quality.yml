@@ -23,3 +23,5 @@ jobs:
         run: ./gradlew lintKotlin --console=plain
       - name: Shared rules and app logic tests
         run: ./gradlew :simulation:jvmTest :shared:jvmTest --console=plain
+      - name: Brand export freshness
+        run: ./gradlew :desktopApp:test --tests '*BrandAssetsTest' --console=plain

@@ -8,8 +8,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -20,6 +23,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.branchworld.game.platform.AppServices
+import id.branchworld.game.platform.HostShell
 import id.branchworld.game.platform.storage.WorldSaveStore
 import id.branchworld.game.platform.viewport.worldViewport
 import id.branchworld.game.ui.app.App
@@ -53,12 +57,13 @@ class DesktopOpeningFilmUiTest {
     }
 
     private class Harness {
+        var back: (() -> Unit)? = null
         var world: WorldRenderSource? = null
         val requests = mutableListOf<WorldCamera>()
         val shots: List<OpeningShot.Shot> get() = requests.mapNotNull { it.openingShot?.shot }.distinct()
     }
 
-    private fun ComposeUiTest.launch(store: MemoryStore): Harness {
+    private fun ComposeUiTest.launch(store: MemoryStore, rendererFailed: Boolean = false): Harness {
         val owner = object : LifecycleOwner {
             override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
                 currentState = Lifecycle.State.RESUMED
@@ -69,11 +74,17 @@ class DesktopOpeningFilmUiTest {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 App(
                     AppServices(
-                        viewport = worldViewport(present = { app.requests += it }) { modifier, projection ->
+                        viewport = worldViewport(
+                            present = { app.requests += it },
+                            failed = { rendererFailed },
+                        ) { modifier, projection ->
                             SideEffect { app.world = projection }
                             Box(modifier)
                         },
                         saveStore = store,
+                        shell = HostShell(backHandler = { enabled, onBack ->
+                            SideEffect { app.back = onBack.takeIf { enabled } }
+                        }),
                     ),
                 )
             }
@@ -122,6 +133,10 @@ class DesktopOpeningFilmUiTest {
             awaitText("And slowly, life found its way.")
             awaitText("But not every world follows the same story.")
             awaitText("Your world awaits.")
+            assertTrue(
+                onAllNodesWithContentDescription("BranchWorld").fetchSemanticsNodes().isNotEmpty(),
+                "the last beat ends on the logo",
+            )
             awaitTitle()
             assertTrue(shows("Create your first world"))
             assertFalse(shows("Every world has a beginning."))
@@ -130,6 +145,9 @@ class DesktopOpeningFilmUiTest {
             assertEquals(OpeningShot.Shot.entries, app.shots, "every shot was filmed, in order")
             assertNull(app.requests.last().openingShot, "the camera is the player's again")
             assertTrue(app.requests.last().titleDay)
+            onNodeWithContentDescription(
+                "BranchWorld",
+            ).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
 
             // The island behind it all is the living showcase, alive and never written anywhere.
             val world = checkNotNull(app.world)
@@ -138,6 +156,22 @@ class DesktopOpeningFilmUiTest {
             assertTrue(store.files.keys.none { it.startsWith("showcase") }, "${store.files.keys}")
             awaitSeen(store)
         }
+
+    @Test
+    fun aRendererFailureOpensTheMenusWithoutPlayingTheFilm() = runDesktopComposeUiTest(width = 412, height = 915) {
+        val store = MemoryStore()
+        val app = launch(store, rendererFailed = true)
+        awaitTitle()
+        stepUntil("the startup logo to fade") { !shows("Setting the island down") }
+        assertFalse(shows("Every world has a beginning."))
+        assertTrue(app.shots.isEmpty())
+        tap("Settings")
+        awaitText("Watch the opening again")
+        runOnIdle { checkNotNull(app.back).invoke() }
+        awaitTitle()
+        assertFalse(shows("Watch the opening again"))
+        assertFalse("\"opening\"" in store.profile)
+    }
 
     @Test
     fun tappingGoesOnBeatByBeatAndSkipGoesStraightToTheTitle() = runDesktopComposeUiTest(width = 1280, height = 800) {

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import id.branchworld.game.platform.viewport.ViewportMessage
 import id.branchworld.renderer.lighting.CoastalLight
 import id.branchworld.simulation.projection.CameraInput
 import id.branchworld.simulation.projection.OpeningShot
@@ -85,7 +86,14 @@ internal class PreviewController {
         if (projection != null && projection !== world.value) {
             camera.value = heroCamera(aspect.value, presentation.value.opening, projection.terrain)
             enteredAt.value = TimeSource.Monotonic.markNow()
-            status.value = ViewportStatus.Loading
+            status.update { current ->
+                // Assets can be retried on a new world. A failed graphics backend needs the app to restart.
+                if (current is ViewportStatus.Failed && current.message != ViewportMessage.AssetsFailed) {
+                    current
+                } else {
+                    ViewportStatus.Loading
+                }
+            }
         }
         world.value = projection
     }

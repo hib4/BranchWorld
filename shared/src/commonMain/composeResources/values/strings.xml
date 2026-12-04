@@ -4,6 +4,7 @@
     <string name="open_world">Open world</string>
     <string name="world_title">Island %1$s</string>
     <string name="island_seed">Island seed</string>
+    <string name="brand_starting">Setting the island down…</string>
     <string name="island_generating">Generating island…</string>
     <string name="island_generation_failed">Could not generate the island.</string>
     <string name="play_world">Play</string>

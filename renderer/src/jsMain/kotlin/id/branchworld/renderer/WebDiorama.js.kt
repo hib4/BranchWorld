@@ -16,6 +16,7 @@ import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.renderer.camera.PreviewController
 import id.branchworld.renderer.camera.ViewportStatus
 import id.branchworld.renderer.hud.PreviewHud
+import id.branchworld.renderer.hud.failed
 import id.branchworld.renderer.hud.settled
 import id.branchworld.renderer.input.pointerCameraInput
 import id.branchworld.renderer.scene.DioramaSession
@@ -61,6 +62,9 @@ class WebDiorama(private val canvasId: String = DEFAULT_CANVAS_ID) : WorldViewpo
 
     @Composable
     override fun settled() = controller.settled()
+
+    @Composable
+    override fun failed() = controller.failed()
 
     @Composable
     override fun Hud() = PreviewHud(controller)

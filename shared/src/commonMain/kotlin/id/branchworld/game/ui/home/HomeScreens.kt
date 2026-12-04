@@ -45,6 +45,8 @@ import id.branchworld.game.domain.journal.Discovery
 import id.branchworld.game.domain.onboarding.TourStatus
 import id.branchworld.game.platform.sound.WorldSound
 import id.branchworld.game.ui.app.navigation.HomeScreen
+import id.branchworld.game.ui.brand.BrandArt
+import id.branchworld.game.ui.brand.BrandLogo
 import id.branchworld.game.ui.components.Block
 import id.branchworld.game.ui.components.BlockSize
 import id.branchworld.game.ui.components.Board
@@ -86,14 +88,11 @@ internal fun LivingTitleMenu(
             padding = 12.dp,
             gap = 2.dp,
         ) {
-            Text(
-                stringResource(Res.string.branchworld_title),
-                Modifier.semantics { heading() },
-                style = if (wide && !short) {
-                    MaterialTheme.typography.displayMedium
-                } else {
-                    MaterialTheme.typography.displaySmall
-                },
+            val logo = BrandArt.HORIZONTAL
+            BrandLogo(
+                logo,
+                Modifier.width(if (wide && !short) 320.dp else 228.dp)
+                    .aspectRatio(logo.width / logo.height).semantics { heading() },
             )
             if (!short) {
                 Text(

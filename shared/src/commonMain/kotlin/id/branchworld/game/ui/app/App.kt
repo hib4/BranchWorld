@@ -55,9 +55,12 @@ import id.branchworld.game.domain.session.IslandLoad
 import id.branchworld.game.domain.watch.WatchDirector
 import id.branchworld.game.platform.AppServices
 import id.branchworld.game.platform.DevLog
+import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.game.ui.app.navigation.HomeScreen
 import id.branchworld.game.ui.app.navigation.ShellRoute
 import id.branchworld.game.ui.app.navigation.ShellState
+import id.branchworld.game.ui.brand.BRAND_SEA
+import id.branchworld.game.ui.brand.StartupBrand
 import id.branchworld.game.ui.components.PlaceholderIsland
 import id.branchworld.game.ui.home.HomeActions
 import id.branchworld.game.ui.home.HomeRoute
@@ -84,14 +87,12 @@ import id.branchworld.simulation.projection.PlaceTool
 import id.branchworld.simulation.projection.PlacementPreview
 import id.branchworld.simulation.projection.WorldCamera
 import id.branchworld.simulation.projection.WorldRenderProjection
+import id.branchworld.simulation.projection.WorldRenderSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-
-/** The sea-glass teal behind the world while it loads. Web hosts paint it on the page instead. */
-private val SHELL_BACKDROP = Color(0xFF4D8585)
 
 /**
  * BranchWorld's interface on every platform: the title and its menus, or an open world over the 3D view. The host
@@ -135,6 +136,10 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
     }
     LaunchedEffect(profiles) { profiles.keepWritten() }
     val profileReady = profile != null
+    val failed = (load as? IslandLoad.Failed)?.key == islandKey
+    val settled = viewport?.settled() != false
+    val starting = titleStarting(viewport, isWorld, profileReady, failed, session != null && settled)
+    val titleFilm = opening.takeIf { titleCanPlayFilm(isWorld, failed, viewport) }
     LaunchedEffect(islands, islandKey, profileReady) { if (profileReady) model.open(islandKey) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -152,30 +157,33 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
         messages,
         onComparisonClose = { comparisonDetailsOpen = false },
         livesOnTitle = showcase,
-        opening = opening.beat.takeIf { !isWorld },
+        opening = titleFilm?.beat,
     )
-    val filmSubject = openingSubject(opening, session, pose, isWorld)
+    val filmSubject = openingSubject(opening, session, pose, titleFilm == null)
 
     // The camera follows what the interface is looking at, and previews where the hand would set something down.
     val placement = placementPreview(session, ui, isWorld, pose)
     val selected = ui.selectedId?.takeIf { id -> pose?.creatures?.any { it.id == id } == true }
-    val cameraRequest = cameraRequest(ui, settings, isWorld, opening, filmSubject, placement, selected, showcase)
+    val cameraRequest = cameraRequest(ui, settings, isWorld, titleFilm, filmSubject, placement, selected, showcase)
     SideEffect { viewport?.present(cameraRequest) }
 
     val actions = ShellActions({ state }, { state = it }, ui, model, operations, session, islandKey, opening)
-    val telling = actions.filmTelling(isWorld)
+    val telling = actions.filmTelling(titleFilm == null || starting)
+    val canGoBack = actions.canGoBack(isWorld, telling)
     val goBack: () -> Unit = {
-        actions.back(isWorld, comparing = comparison != null, comparisonDetailsOpen) { comparisonDetailsOpen = false }
+        actions.back(isWorld, telling, comparing = comparison != null, comparisonDetailsOpen) {
+            comparisonDetailsOpen = false
+        }
     }
-    shell.backHandler(telling || isWorld || ui.panel != null || state.screen != HomeScreen.Title, goBack)
+    shell.backHandler(canGoBack, goBack)
 
     val preferences =
         UiPreferences(settings.interfaceSounds && sounds != null, settings.reducedMotion) { sounds?.play(it) }
     GameTheme(settings.textScale, preferences) {
         BoxWithConstraints(
             modifier.fillMaxSize().background(
-                if (shell.viewportUnderneath) Color.Transparent else SHELL_BACKDROP,
-            ).escapeGoesBack(telling || ui.panel != null || isWorld || state.screen != HomeScreen.Title, goBack),
+                if (shell.viewportUnderneath) Color.Transparent else BRAND_SEA,
+            ).escapeGoesBack(canGoBack, goBack),
         ) {
             val layout = ShellLayout.of(this)
             val tourAnchors = remember { TourAnchors() }
@@ -186,17 +194,13 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
                 LocalTourAnchors provides tourAnchors,
                 LocalCreatureNames provides names,
             ) {
-                if (viewport == null && session != null) {
-                    PlaceholderIsland(Modifier.matchParentSize())
-                } else {
-                    viewport?.Viewport(Modifier.matchParentSize(), session?.world)
-                }
-                val failed = (load as? IslandLoad.Failed)?.key == islandKey
+                ShellViewport(viewport, session?.world)
                 if (!isWorld) {
                     TitleSide(
                         opening,
-                        profileReady,
-                        filmRunning = viewport?.settled() != false && awake && session != null,
+                        profileReady && !starting,
+                        showFilm = !starting && titleFilm != null,
+                        filmRunning = settled && awake && session != null,
                         onSeeFilm = { profiles.update(OpeningFilm::watched) },
                     ) {
                         HomeRoute(
@@ -206,6 +210,7 @@ fun App(services: AppServices, modifier: Modifier = Modifier, foreground: Boolea
                             hud = viewport?.takeIf { session != null }?.let { { it.Hud() } },
                         )
                     }
+                    StartupBrand(starting)
                 } else {
                     WorldScreen(
                         session, failed, islandKey, ui, layout, profile, pose, comparison, timelineView, storage,
@@ -243,13 +248,13 @@ private fun cameraRequest(
     ui: WorldScreenState,
     settings: GameSettings,
     isWorld: Boolean,
-    opening: OpeningFilmPlayer,
+    opening: OpeningFilmPlayer?,
     filmSubject: Long?,
     placement: PlacementPreview?,
     selected: Long?,
     showcase: Boolean,
 ): WorldCamera {
-    val filming = !isWorld && opening.playing
+    val filming = opening?.playing == true
     return WorldCamera(
         if (filming) filmSubject?.let(WorldCamera.Focus::Creature) else ui.focus,
         settings.reducedMotion,
@@ -260,7 +265,7 @@ private fun cameraRequest(
         selected = selected,
         // The film shows the island as it is, without the inspector's little signs over the animals.
         signs = settings.behaviourSigns && !filming,
-        openingShot = if (isWorld) null else opening.shot,
+        openingShot = opening?.shot,
         titleDay = showcase,
     )
 }
@@ -273,12 +278,41 @@ private fun cameraRequest(
 private fun BoxScope.TitleSide(
     opening: OpeningFilmPlayer,
     profileReady: Boolean,
+    showFilm: Boolean,
     filmRunning: Boolean,
     onSeeFilm: () -> Unit,
     menus: @Composable BoxScope.() -> Unit,
 ) {
-    TitleMenus(profileReady && opening.menuShown, menus)
-    if (opening.playing) OpeningFilmHost(opening, filmRunning, onSeeFilm)
+    TitleMenus(profileReady && (!showFilm || opening.menuShown), menus)
+    if (showFilm && opening.playing) OpeningFilmHost(opening, filmRunning, onSeeFilm)
+}
+
+/** The boot logo is shown only for the initial title, including after a settings or world round trip. */
+@Composable
+private fun titleStarting(
+    viewport: WorldViewport?,
+    isWorld: Boolean,
+    profileReady: Boolean,
+    failed: Boolean,
+    sceneReady: Boolean,
+): Boolean {
+    val ready = isWorld || (profileReady && (failed || sceneReady))
+    var starting by remember(viewport) { mutableStateOf(!ready) }
+    LaunchedEffect(ready) { if (ready) starting = false }
+    return starting && !ready
+}
+
+@Composable
+private fun titleCanPlayFilm(isWorld: Boolean, islandFailed: Boolean, viewport: WorldViewport?) =
+    !isWorld && !islandFailed && viewport?.failed() != true
+
+@Composable
+private fun BoxScope.ShellViewport(viewport: WorldViewport?, world: WorldRenderSource?) {
+    if (viewport == null && world != null) {
+        PlaceholderIsland(Modifier.matchParentSize())
+    } else {
+        viewport?.Viewport(Modifier.matchParentSize(), world)
+    }
 }
 
 /** Keeps the open world whenever something worth keeping happens, and whenever the app stops. */
@@ -425,13 +459,16 @@ private class ShellActions(
     override fun updateProfile(change: (PlayerProfile) -> PlayerProfile) = profiles.update(change)
 
     /** Whether the opening film is telling its beats over the title, so that back or Escape skips it. */
-    fun filmTelling(isWorld: Boolean) = !isWorld && opening.playing && opening.film?.telling == true
+    fun filmTelling(hidden: Boolean) = !hidden && opening.playing && opening.film?.telling == true
+
+    fun canGoBack(isWorld: Boolean, telling: Boolean) =
+        telling || isWorld || ui.panel != null || state().screen != HomeScreen.Title
 
     /** The back gesture or Escape: skip the film, close what is open in the world, pause it, or return to the title. */
-    fun back(isWorld: Boolean, comparing: Boolean, detailsOpen: Boolean, closeDetails: () -> Unit) {
+    fun back(isWorld: Boolean, telling: Boolean, comparing: Boolean, detailsOpen: Boolean, closeDetails: () -> Unit) {
         val worldOpen = ui.closed != null || ui.overlay != null || comparing || ui.panel != null
         when {
-            filmTelling(isWorld) -> opening.skip()
+            telling -> opening.skip()
             detailsOpen && ui.closed == null && ui.overlay == null -> closeDetails()
             isWorld || worldOpen -> ui.stepBack(session, comparing)
             state().screen != HomeScreen.Title -> setState(state().show(HomeScreen.Title))

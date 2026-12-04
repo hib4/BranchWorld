@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":renderer"))
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.splashscreen)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)

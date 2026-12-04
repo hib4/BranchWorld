@@ -288,6 +288,8 @@ Keep this section accurate and concise. Record what actually ran, with PASS / FA
 
 ### Current State
 
+**The Forking Isle brand (2026-12-04):** BranchWorld now has one shared Kotlin logo with generated launcher, launch, package and web artwork. The live title sign, opening finale and loading surfaces use it. The four target builds and shared rules checks passed. See Latest Handoff → Brand identity for the captures and remaining host-specific checks.
+
 **Steady paths, rules v16 (2026-12-04, owner bug report, complete, branch `main`, not committed):** animals by rivers, cover and thin grass no longer step back and forth between two cells. Back-and-forth moves fell 99% (E-L7), and rabbits on two gallery islands no longer crash over 12,000 ticks. New worlds and the title showcase use v16 (save schema 14). Earlier worlds keep their rules and replay byte for byte. See Latest Handoff → Steady paths.
 
 **Opening film (2026-12-04, owner brief, complete, branch `main`, not committed):** a new player now opens on a 22-second film shot in the real 3D world: dawn over the sea, down the river to the island's animals, up to a survey as the line forks, then settling exactly onto the title, where "Create your first world" points at New world. Captions are the owner's four beats in cream Fredoka/Nunito. Tap, Space, Enter or → go on; Skip, Escape or back skip; it persists as seen from its last beat or a skip, replays from Settings, and holds still with dissolves under Reduce Motion. The island behind it is a living showcase (seed 271828, pre-lived to a dawn) that is never saved and stays as the title island until the first world. The first-world tour is unchanged and still begins in that world. See Latest Handoff → Opening film.
@@ -454,6 +456,8 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | A new player sees a 22 s opening film once, over a living, never-saved showcase island, before the title (2026-12-04) | Owner brief: a cinematic first-run introduction that hands over to New world without duplicating the tour; owner chose the living showcase and film captions | Implemented, awaiting acceptance |
 | The film is presentation only: `WorldCamera.openingShot` / `titleDay` drive camera and light in the shared `PreviewController`; the showcase runs the normal rules and is never written | Keeps saves, replay hashes and rules untouched; one camera path for Kool and Metal | Implemented |
 | Rules v16 (steady paths) for new worlds; v12–v15 worlds keep their movement (2026-12-04) | Owner bug: animals in or near a river stepped back and forth. On one errand an animal never walks straight back into the cell it just left: it takes the true shortest way, or pauses once. A cornered prey animal holds its ground. Animals keep the patch they set out for, rest until refreshed (energy 360) once worn out, and drink or eat their fill (320/300) once they have braved a threat. Uses the already-saved `Creature.waypoint`, so the save model is unchanged apart from schema 14; old replays are pinned by their hash tests | Implemented, awaiting acceptance |
+| Adopt The Forking Isle across Android, iOS, Desktop and web (2026-12-04) | Owner-approved miniature island and Fredoka wordmark. The Y-cut island stays legible at 16 px. Kotlin drives every variant, with Gradle and CI checking export freshness | Implemented in Phase 10, awaiting acceptance |
+| Splash background equals the launcher icon background (2026-12-04, owner request) | The icon sat on a blue gradient while every launch surface used teal `#4D8585`, so the app changed colour as it opened. A launch background must be one flat colour | Implemented: one `BRAND_SEA` `#2E7099` drives the icon background and the Android splash, iOS launch screen, web page and manifest, and startup logo. `BrandAssetsTest.launchSurfacesShareTheIconSea` guards it. On the Pixel 9 AVD, icon and splash both sampled `#2E7099` |
 
 ### Experiment Ledger
 
@@ -519,6 +523,45 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 | E-L7 animals stuck going back and forth by rivers (owner bug report) | `PingPongProbe` (gated by `build/verification/ping-pong/probe.txt`): the three gallery islands begun wild, 6,000 and 12,000 ticks; an episode is six moves within 60 ticks alternating between two cells | v15: 1,018 episodes and 20,943 back-and-forth moves in 6,000 ticks (about 9% of all moves), 618 of the episodes within two cells of water. Causes, traced tick by tick: greedy steps undoing path-field detours round river bends; flee with water behind; budget-dependent fallbacks; two rabbits swapping thin patches; one tick of rest between meals; thirsty rabbits taking one gulp, then fleeing back to cover. v16: 6 episodes and 137 moves (99% fewer), 3 near water; over 12,000 ticks 2,006 episodes became 8. Rabbits no longer crash to 4 and 1 on two islands (37/54/52 at 12,000). Step p50 26–45 µs (v15 34–68), p95 about the same | KEEP as rules v16 |
 
 ### Latest Handoff
+
+**Brand identity (2026-12-04, owner request):** The Forking Isle is integrated across the game and all four app shells. The approved prototype remains in `tools/brand/prototype/`.
+
+```text
+ACTIVE PHASE / STATUS: 10 — COMPLETE for the brand implementation, awaiting human acceptance.
+PLAYER-VISIBLE CHANGE: The Forking Isle appears at launch, on the live title, in the final film beat and during island
+  generation. It identifies the app on Android, iOS, Desktop and web. The HUD stays dedicated to play.
+VISUAL EVIDENCE: build/verification/brand/
+  Android Pixel 9 API 36, 1080×2424: android-launcher.png, android-themed.png, android-splash.png,
+    android-title.png and android-island-loading.png.
+  iPhone 18 Pro iOS 27.2, 1206×2622: ios-launcher.png, ios-splash.png, ios-opening.png (shared boot), ios-title.png.
+  macOS: macos-dock-icon.png and macos-package-title.png (2240×1300), real Kool captures in desktop-1440 and desktop-412.
+  Web Chrome, 1280×800: web-loader.png and web-title.png. The production bundle was served under /BranchWorld/.
+    All icons, manifest and sharing image returned HTTP 200 beneath that path.
+  contact-sheet.png compares the exported variants at 16, 32, 48, 64, 180 and 1024 px.
+CODE CHANGED: Shared brand vectors and Compose painter, JVM exporter and BrandAssetsTest, native launcher/launch assets,
+  web metadata and loading overlay, game title/boot/film/world loading, DESIGN.md and README.
+BUILDS & TESTS:
+  ./gradlew --offline --console=plain :desktopApp:exportBrand lintKotlin :simulation:jvmTest :shared:jvmTest
+    :desktopApp:test :desktopApp:createDistributable :androidApp:assembleDebug :webApp:jsBrowserDistribution --continue
+    — PASS. Local bundle: BranchWorld was launched via Launch Services and showed the custom icon in the Dock.
+  ./gradlew --offline --console=plain :renderer:jvmTest --tests '*DesktopOpeningFilmUiTest'
+    --tests '*DesktopAtlasCapture' --tests '*ViewportStatusTest' --rerun — PASS (9). Reused real 3D capture fixtures.
+  xcodebuild -quiet -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator
+    -destination 'platform=iOS Simulator,id=383BD6EC-F023-40EE-BD95-DB108A56834A' -derivedDataPath build/ios
+    CODE_SIGNING_ALLOWED=NO INFOPLIST_KEY_UILaunchScreen_Generation=NO build — PASS.
+  :desktopApp:exportBrand --args=--wordmark then :desktopApp:exportBrand — PASS, same outline and export hashes.
+  BrandAssetsTest rejected a changed vector and same-size replacement PNG. Both originals were restored and it passed.
+SIMULATION / SAVE / BRANCH: 109 simulation tests and 92 shared tests passed. Existing save and replay schemas were kept.
+PERFORMANCE: NOT MEASURED for this slice. Live capture devices were a Mac, a Pixel 9 AVD and an iPhone 18 Pro simulator.
+PLAYTEST: Developer walkthroughs covered the first-launch handoff, film skip/replay, renderer failure recovery,
+  title layout and creation of a Fading Grove world on Android. Independent player testing NOT RUN.
+DECISIONS / EXPERIMENTS: Keep the deep-sea icon, colour artwork at 32 px and above, and the plain Y-cut island at 16 px
+  and on themed Android. A renderer startup error releases the splash to the menus and keeps the recovery message.
+KNOWN GAPS: iOS dark and tinted assets were verified in the compiled catalog. The custom Home Screen appearance
+  selections and Windows/Linux package builds were NOT RUN on this macOS host. The web manifest has no service worker.
+NEXT ACTION: Review the 412 px and desktop title/film captures, then accept the existing Phase 10 gate if satisfied.
+PHASE APPROVAL: AWAITING
+```
 
 **New world defaults (2026-12-04, owner request, not committed):** the New world page now opens on The Fading Grove with Wild life, and Wild sits left of Empty land (`HomeScreens.kt` `NewWorldScreen`). Tests that need an empty world tap "Empty land" (`DesktopEcologyUiTest`, `LivingSandboxDeviceTest`); `DesktopMenuScrollUiTest.newWorldPageStartsOnTheFadingGroveWithWildLifeFirst` checks the defaults and order and saves `build/verification/new-world-defaults/new-world-1280.png`. lintKotlin, :renderer:jvmTest (only the known DesktopEcologyUiTest inspector failure), :shared:jvmTest, :desktopApp:test and the Android test compile all pass.
 

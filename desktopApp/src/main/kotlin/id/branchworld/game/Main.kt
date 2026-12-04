@@ -14,6 +14,8 @@ import id.branchworld.game.platform.AppServices
 import id.branchworld.game.platform.DevLog
 import id.branchworld.game.platform.HostShell
 import id.branchworld.game.ui.app.App
+import id.branchworld.game.ui.brand.BrandArt
+import id.branchworld.game.ui.brand.rememberBrandPainter
 import id.branchworld.renderer.DesktopDiorama
 
 fun main() {
@@ -39,6 +41,7 @@ fun main() {
             state = state,
             onCloseRequest = { renderer.close(::exitApplication) },
             title = "BranchWorld",
+            icon = rememberBrandPainter(BrandArt.SMALL_MARK),
         ) {
             App(services, foreground = foreground)
         }

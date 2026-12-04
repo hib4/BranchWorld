@@ -22,6 +22,10 @@ interface WorldViewport {
     @Composable
     fun settled(): Boolean = true
 
+    /** Whether rendering ended with an error. The title can still show its menus and status. */
+    @Composable
+    fun failed(): Boolean = false
+
     /** Moves the camera toward [camera]; called whenever the interface changes what it looks at. */
     fun present(camera: WorldCamera)
 
@@ -35,6 +39,7 @@ fun worldViewport(
     hud: @Composable () -> Unit = {},
     capturePng: suspend () -> ByteArray? = { null },
     settled: @Composable () -> Boolean = { true },
+    failed: @Composable () -> Boolean = { false },
     view: @Composable (Modifier, WorldRenderSource?) -> Unit,
 ): WorldViewport = object : WorldViewport {
     @Composable
@@ -47,6 +52,9 @@ fun worldViewport(
 
     @Composable
     override fun settled(): Boolean = settled()
+
+    @Composable
+    override fun failed(): Boolean = failed()
 
     override suspend fun capturePng(): ByteArray? = capturePng()
 }

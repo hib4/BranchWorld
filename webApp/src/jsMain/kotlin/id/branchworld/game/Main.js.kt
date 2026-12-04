@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -47,7 +48,11 @@ fun main() {
             onDispose { document.removeEventListener("visibilitychange", visibility) }
         }
         SideEffect { renderer.foreground(foreground) }
-        LaunchedEffect(Unit) { hideLoadingNotice() }
+        LaunchedEffect(Unit) {
+            // Give the shared startup screen its first frame before removing the HTML artwork.
+            repeat(2) { withFrameNanos {} }
+            hideLoadingNotice()
+        }
         // Skiko clears the Compose canvas to white before every frame. Punch it back to transparent first,
         // so the world that Kool draws on the canvas beneath shows through everywhere the interface does not.
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, blendMode = BlendMode.Clear) }) {
@@ -60,6 +65,11 @@ private fun pageHidden(): Boolean = document.asDynamic().hidden == true
 
 private fun hideLoadingNotice() {
     val notice = document.getElementById("branchworld-loading") as? HTMLElement ?: return
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        notice.remove()
+        return
+    }
+    notice.setAttribute("aria-hidden", "true")
     notice.style.opacity = "0"
     window.setTimeout({ notice.remove() }, 450)
 }

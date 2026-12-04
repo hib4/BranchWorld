@@ -251,7 +251,7 @@ Oiled beech and walnut ink as the ground, with five plant-dye paints used only w
 All sizes ship in sp and follow the system font scale and the in-game text-size setting (verified to 1.3x); frontmatter values are the 1x sizes.
 
 ### Hierarchy
-- **Display** (700, 52/42/34, line 54/46/38): the BranchWorld name sign only; medium on wide unshort windows, small elsewhere.
+- **Display** (700, 52/42/34, line 54/46/38): the title sign uses the outlined BranchWorld lockup at widths that keep the island in view.
 - **Headline** (600, 30/26/23, line 34/30/28): menu page titles (large), board sheet titles and the Large block label (small).
 - **Title** (600, 20/17/15, line 24/22/20): Medium block labels, world row names, the world's name on phones, setting names, Compact block labels.
 - **Body** (500, 17/15/14, line 24/21/19): a creature's current thought, hand notes, start descriptions; body-small for block details, dates, meters' labels and taglines.
@@ -261,6 +261,15 @@ All sizes ship in sp and follow the system font scale and the in-game text-size 
 **The Stamped Letters Rule.** Every label and heading is Fredoka, mixed case, at 0 letter-spacing. No tracked uppercase, no kicker lines above titles.
 
 **The Two Lines Rule.** Block labels and details clamp to two lines with ellipsis; a block never grows into a paragraph.
+
+## Brand
+
+**The Forking Isle** is a handmade miniature with a meadow top, clay sides and a foam edge. Its river forks toward a green tree and a blossom tree, recalling two possible histories of the same island. A cream rabbit gives the full mark a sense of scale and life.
+
+- Full colour is for 64 px and up. Use the simplified colour mark at 32–63 px and the unadorned Y-cut silhouette at 16–31 px and for themed icons.
+- **Brand Sea `#2E7099`** (`BRAND_SEA`) is one flat colour: the launcher icon's background and every surface the app opens on (Android splash, iOS launch screen, web page and manifest, the startup logo), so the icon opens into the app without a colour change. `BrandAssetsTest` fails if any of them drifts. The Fredoka Bold wordmark sprouts two leaves from the h and has walnut lettering for the beech sign and cream toy lettering for the island.
+- Use the horizontal lockup on the title sign and the stacked lockup on startup and at the film's close. Keep the mark small while an island loads. The HUD belongs to the world and its controls.
+- Shared Kotlin artwork drives the Compose painter and the platform exports. See [brand artwork and export instructions](assets/brand/README.md).
 
 ## Layout
 

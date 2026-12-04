@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +62,8 @@ import id.branchworld.game.domain.onboarding.OpeningBeat
 import id.branchworld.game.domain.onboarding.OpeningFilm
 import id.branchworld.game.domain.onboarding.OpeningFilmState
 import id.branchworld.game.platform.sound.WorldSound
+import id.branchworld.game.ui.brand.BrandArt
+import id.branchworld.game.ui.brand.BrandLogo
 import id.branchworld.game.ui.components.Block
 import id.branchworld.game.ui.components.BlockSize
 import id.branchworld.game.ui.theme.LocalUi
@@ -201,6 +205,7 @@ private fun BoxScope.Caption(film: OpeningFilmState, reduced: Boolean) {
         val portrait = maxHeight > maxWidth
         val wide = maxWidth >= WIDE
         val rise = with(LocalDensity.current) { RISE.toPx() }
+        val logoWidth = minOf((maxWidth - 48.dp).coerceAtLeast(1.dp), if (wide) 360.dp else 255.dp)
         Column(
             Modifier.align(Alignment.BottomCenter)
                 .padding(horizontal = 24.dp)
@@ -216,21 +221,23 @@ private fun BoxScope.Caption(film: OpeningFilmState, reduced: Boolean) {
                 )
                 Spacer(Modifier.height(10.dp))
             }
-            Text(
-                heading,
-                Modifier.alpha(headingIn * out).graphicsLayer {
-                    translationY = if (reduced) 0f else rise * (1f - headingIn)
-                }.semantics { heading() },
-                color = Wood.PALE_INK,
-                style = captionStyle(
-                    if (wide) {
-                        MaterialTheme.typography.headlineLarge
-                    } else {
-                        MaterialTheme.typography.headlineMedium
-                    },
-                ),
-                textAlign = TextAlign.Center,
-            )
+            val headingModifier = Modifier.alpha(headingIn * out).graphicsLayer {
+                translationY = if (reduced) 0f else rise * (1f - headingIn)
+            }.semantics { heading() }
+            if (film.beat == OpeningBeat.Awaits) {
+                val logo = BrandArt.STACKED
+                BrandLogo(logo, headingModifier.width(logoWidth).aspectRatio(logo.width / logo.height))
+            } else {
+                Text(
+                    heading,
+                    headingModifier,
+                    color = Wood.PALE_INK,
+                    style = captionStyle(
+                        if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Text(
                 body,
@@ -274,7 +281,7 @@ private fun OpeningBeat.words() = when (this) {
     OpeningBeat.Beginning -> BeatWords(Res.string.opening_beginning_title, Res.string.opening_beginning_body)
     OpeningBeat.Life -> BeatWords(Res.string.opening_life_title, Res.string.opening_life_body)
     OpeningBeat.Choices -> BeatWords(Res.string.opening_choices_title, Res.string.opening_choices_body)
-    OpeningBeat.Awaits -> BeatWords(Res.string.opening_awaits_title, Res.string.opening_awaits_body)
+    OpeningBeat.Awaits -> BeatWords(Res.string.branchworld_title, Res.string.opening_awaits_title)
 }
 
 /** Film lettering: the theme's own type, lifted off the island by a soft walnut shadow. */

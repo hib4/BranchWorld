@@ -1,9 +1,11 @@
 package id.branchworld.game.ui.world
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -11,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import branchworld.shared.generated.resources.Res
 import branchworld.shared.generated.resources.autosave_done
@@ -35,6 +38,8 @@ import id.branchworld.game.platform.photo.PhotoSaver
 import id.branchworld.game.platform.viewport.WorldViewport
 import id.branchworld.game.ui.app.ShellLayout
 import id.branchworld.game.ui.app.navigation.HomeScreen
+import id.branchworld.game.ui.brand.BrandArt
+import id.branchworld.game.ui.brand.BrandMarkImage
 import id.branchworld.game.ui.components.Board
 import id.branchworld.game.ui.components.Scrim
 import id.branchworld.game.ui.legacy.ChapterClosed
@@ -49,6 +54,7 @@ import id.branchworld.game.ui.world.hud.HandMessages
 import id.branchworld.game.ui.world.hud.LivingWorldHud
 import id.branchworld.game.ui.world.onboarding.FirstWorldTourHost
 import id.branchworld.game.ui.world.onboarding.LocalTourAnchors
+import id.branchworld.game.ui.world.onboarding.tourBreath
 import id.branchworld.simulation.projection.WorldRenderProjection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -175,6 +181,18 @@ private fun BoxScope.PhotoMode(
 private fun BoxScope.IslandLoading(failed: Boolean, onRetry: () -> Unit) {
     val spacing = LocalSpacing.current
     Board(Modifier.align(Alignment.Center).safeDrawingPadding().padding(spacing.edge(16.dp))) {
+        if (!failed) {
+            val breath = tourBreath()
+            val mark = BrandArt.MARK
+            BrandMarkImage(
+                Modifier.align(Alignment.CenterHorizontally).width(84.dp).aspectRatio(mark.width / mark.height)
+                    .graphicsLayer {
+                        val scale = 0.98f + breath.value * 0.04f
+                        scaleX = scale
+                        scaleY = scale
+                    },
+            )
+        }
         Text(stringResource(if (failed) Res.string.island_generation_failed else Res.string.island_generating))
         if (failed) {
             TextButton(onClick = onRetry) {
