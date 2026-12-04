@@ -207,9 +207,9 @@ internal fun NewWorldScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selected by rememberSaveable { mutableStateOf(ISLAND_SEEDS[1]) }
+    var selected by rememberSaveable { mutableStateOf(ISLAND_SEEDS.first()) }
     var seedText by rememberSaveable { mutableStateOf("") }
-    var startName by rememberSaveable { mutableStateOf(WorldStart.Empty.name) }
+    var startName by rememberSaveable { mutableStateOf(WorldStart.Wild.name) }
     var name by rememberSaveable { mutableStateOf("") }
     val typed = seedText.trim().toLongOrNull()
     val seed = typed ?: selected
@@ -265,8 +265,8 @@ internal fun NewWorldScreen(
             Text(stringResource(Res.string.new_world_life), style = MaterialTheme.typography.titleMedium)
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((option, label, detail) in listOf(
-                    Triple(WorldStart.Empty, Res.string.start_empty, Res.string.start_empty_detail),
                     Triple(WorldStart.Wild, Res.string.start_wild, Res.string.start_wild_detail),
+                    Triple(WorldStart.Empty, Res.string.start_empty, Res.string.start_empty_detail),
                 )) {
                     Block(
                         stringResource(label),

@@ -33,6 +33,7 @@ class LivingSandboxDeviceTest {
             click { it == "New world" }
             SystemClock.sleep(1_000)
             shot("living-01-new-world")
+            click { it == "Empty land" }
             click { it == "Create world" }
             // The island is ready when the palette is.
             waitUntil("the palette", 60_000) { find { it == "Rabbit" } != null }

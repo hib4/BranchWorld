@@ -53,6 +53,7 @@ class DesktopEcologyUiTest {
         // The stories are hidden; the title leads straight to making a world.
         assertTrue(onAllNodesWithText("Stories").fetchSemanticsNodes().isEmpty())
         tap("New world")
+        tap("Empty land")
         tap("Create world")
         waitUntil(timeoutMillis = 15_000) { viewport?.poses?.value?.life != null }
         // A phone shows the palette as icon pegs, and no story controls.

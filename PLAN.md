@@ -520,6 +520,8 @@ Desktop verified with captures; Android art seen on the Pixel 9 AVD. Not committ
 
 ### Latest Handoff
 
+**New world defaults (2026-12-04, owner request, not committed):** the New world page now opens on The Fading Grove with Wild life, and Wild sits left of Empty land (`HomeScreens.kt` `NewWorldScreen`). Tests that need an empty world tap "Empty land" (`DesktopEcologyUiTest`, `LivingSandboxDeviceTest`); `DesktopMenuScrollUiTest.newWorldPageStartsOnTheFadingGroveWithWildLifeFirst` checks the defaults and order and saves `build/verification/new-world-defaults/new-world-1280.png`. lintKotlin, :renderer:jvmTest (only the known DesktopEcologyUiTest inspector failure), :shared:jvmTest, :desktopApp:test and the Android test compile all pass.
+
 **Steady paths, rules v16 (2026-12-04, owner: "when animals are in or near a river, they get stuck moving back and forth")**
 
 ```text
