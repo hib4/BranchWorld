@@ -22,7 +22,7 @@ class AtmosphereTest {
             val dip = HorizonBend.horizonDip(eye, 0f, -1f)
             val below = Point3(0f, -kotlin.math.sin(dip + PIXEL), -kotlin.math.cos(dip + PIXEL))
             val seaPoint = marchToSea(eye, below)
-            val sea = air.aerial(Rgba(0.2f, 0.45f, 0.7f), eye, seaPoint, sea = true)
+            val sea = air.aerial(Rgba(0.2f, 0.45f, 0.7f), eye, seaPoint)
             val above = Point3(0f, -kotlin.math.sin(dip - PIXEL), -kotlin.math.cos(dip - PIXEL))
             assertClose(air.sky(eye, above), sea, 0.04f)
         }
@@ -44,6 +44,48 @@ class AtmosphereTest {
         val islet = HorizonBend.bend(Point3(-15f, 1f, -26f))
         val haze = air.hazeAt(eye, islet)
         assertTrue(haze < 0.3f, "a far islet took $haze of the haze")
+    }
+
+    @Test
+    fun aFarIsletMeetsItsSeaWithoutASeam() {
+        // A far-ring islet's waterline, seen low and from the hero camera: the land a hair above the water and the sea
+        // one cell seaward take the same air, so the island stands in its sea instead of floating over a pale band.
+        for (eye in listOf(Point3(0f, 3f, 12f), Point3(0f, 9f, 6f))) {
+            for (shore in listOf(30f, 40f, 48f)) {
+                val land = HorizonBend.bend(Point3(0f, 0.01f, -shore))
+                val sea = HorizonBend.bend(Point3(0f, 0f, -shore - CELL))
+                val gap = abs(air.hazeAt(eye, land) - air.hazeAt(eye, sea))
+                assertTrue(gap < 0.05f, "from $eye the shore $shore units out stepped $gap")
+            }
+        }
+    }
+
+    @Test
+    fun farPeaksRiseOutOfTheMist() {
+        // The mist lies on the water: an islet's hilltop keeps its colour while its shore melts with the sea.
+        val eye = Point3(0f, 3f, 12f)
+        val shore = seaMist(eye, HorizonBend.bend(Point3(0f, 0.01f, -34f)))
+        val hill = seaMist(eye, HorizonBend.bend(Point3(0f, 1.5f, -34f)))
+        assertTrue(shore - hill > 0.5f, "the shore took $shore of the mist and the hill $hill")
+    }
+
+    @Test
+    fun noPaleStripeAboveTheWaterline() {
+        // Land a little above the sea, even right on the horizon line, keeps its colour: the mist follows height above
+        // the water, not a band on the screen (the stripe E-G8 saw).
+        for (shore in listOf(26f, 30f, 34f, 38f)) {
+            val mist = seaMist(Point3(0f, 3f, 12f), HorizonBend.bend(Point3(0f, 3f * AIR_MIST_HEIGHT, -shore)))
+            assertTrue(mist < 0.06f, "land ${3f * AIR_MIST_HEIGHT} up, $shore units out, took $mist of the mist")
+        }
+    }
+
+    @Test
+    fun aShoreBeyondTheHorizonTakesItsFullMist() {
+        // From the lowest camera the sea's horizon lies about 39 units ahead; an islet past it shows only its upper
+        // slopes, whose feet are hidden by the curve. They take the horizon's mist, not less.
+        val eye = Point3(0f, 3f, 12f)
+        val mist = seaMist(eye, HorizonBend.bend(Point3(0f, 0.01f, -60f)))
+        assertTrue(mist > 0.9f, "a hull-down shore took only $mist of the mist")
     }
 
     @Test
@@ -80,3 +122,6 @@ class AtmosphereTest {
 
 /** About one pixel of a 900-pixel-tall view, in radians. */
 private const val PIXEL = 0.001f
+
+/** One cell of the terrain lattice, in scene units. */
+private const val CELL = 0.16f

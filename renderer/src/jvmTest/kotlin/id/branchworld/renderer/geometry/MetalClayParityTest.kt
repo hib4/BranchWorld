@@ -5,6 +5,7 @@ import id.branchworld.renderer.lighting.AIR_GRAZE_REACH
 import id.branchworld.renderer.lighting.AIR_HAZE
 import id.branchworld.renderer.lighting.AIR_HORIZON_BAND
 import id.branchworld.renderer.lighting.AIR_MIN_FACING
+import id.branchworld.renderer.lighting.AIR_MIST_HEIGHT
 import id.branchworld.renderer.lighting.AIR_SHELL
 import id.branchworld.renderer.lighting.AIR_THICKNESS
 import id.branchworld.renderer.lighting.CLAY_RIM_POWER
@@ -45,6 +46,7 @@ class MetalClayParityTest {
         assertEquals(AIR_CLEAR, constant("AirClear"), 1e-6f)
         assertEquals(AIR_SHELL, constant("AirShell"), 1e-6f)
         assertEquals(AIR_HORIZON_BAND, constant("AirHorizonBand"), 1e-6f)
+        assertEquals(AIR_MIST_HEIGHT, constant("AirMistHeight"), 1e-6f)
         assertEquals(if (AIR_HAZE) 1f else 0f, constant("AirHaze"))
         assertEquals(AIR_GRAZE_REACH, constant("AirGrazeReach"), 1e-6f)
         assertEquals(AIR_MIN_FACING, constant("AirMinFacing"), 1e-6f)

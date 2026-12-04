@@ -93,6 +93,7 @@ constant float HorizonFlatCore = 13.0;
 constant float AirClear = 18.0;
 constant float AirShell = 12.0;
 constant float AirHorizonBand = 0.035;
+constant float AirMistHeight = 0.35;
 // 1 while far land and sea take haze, 0 while it is off (Atmosphere.kt AIR_HAZE).
 constant float AirHaze = 1.0;
 constant float AirMinFacing = 0.005;
@@ -153,9 +154,30 @@ float3 horizonColor(float3 dir, Light light) {
     return light.haze + light.glow * (scatter * light.glowStrength);
 }
 
-/// A drawn point's colour veiled by the air between it and the eye (Atmosphere.aerial); the open sea also melts into
-/// the sky near its horizon (Atmosphere.horizonMelt), land never does.
-float3 aerial(float3 color, float3 world, float3 eye, Light light, bool sea = false) {
+/// The sea's horizon mist over the drawn point world seen from eye (Atmosphere.kt seaMist): read at the point's foot on
+/// the sea and thinned by its height, so an island's shore melts with the water beside it and its hills stay clear.
+float seaMist(float3 world, float3 eye) {
+    float d = max(length(world.xz), 0.00001);
+    float across = max(d - HorizonFlatCore, 0.0);
+    float up = world.y + HorizonRadius;
+    float altitude = sqrt(across * across + up * up) - HorizonRadius;
+    float flatReach = min(d, HorizonFlatCore) + atan2(across, up) * HorizonRadius;
+    float2 way = world.xz / d;
+    float3 foot = horizonPoint(float3(way.x * flatReach, 0.0, way.y * flatReach));
+    float3 toFoot = foot - eye;
+    float distance = max(length(toFoot), 0.0001);
+    float3 dir = toFoot / distance;
+    // A foot hidden behind the curve of the sea lies past the horizon and takes its full mist.
+    float hidden = step(dot(eye - foot, horizonUp(foot)), 0.0);
+    float below = (-asin(clamp(dir.y, -1.0, 1.0)) - horizonDip(eye, dir)) * (1.0 - hidden);
+    float melt = (1.0 - smoothstep(0.0, AirHorizonBand, abs(below)))
+        * smoothstep(AirClear, AirClear + AirGrazeReach, distance);
+    return melt * exp(-max(altitude, 0.0) / AirMistHeight);
+}
+
+/// A drawn point's colour veiled by the air between it and the eye (Atmosphere.aerial): the air along the view, then
+/// the sea's horizon mist (seaMist). Land, plants and water all take it alike.
+float3 aerial(float3 color, float3 world, float3 eye, Light light) {
     if (AirHaze < 0.5) return color;
     float3 toPoint = world - eye;
     float distance = max(length(toPoint), 0.0001);
@@ -163,13 +185,8 @@ float3 aerial(float3 color, float3 world, float3 eye, Light light, bool sea = fa
     float facing = clamp(-dot(dir, horizonUp(world)), AirMinFacing, 1.0);
     float path = min(distance, AirShell / facing);
     float haze = 1.0 - exp(-max(path - AirClear, 0.0) / light.airThickness);
-    if (sea) {
-        float below = -asin(clamp(dir.y, -1.0, 1.0)) - horizonDip(eye, dir);
-        float melt = (1.0 - smoothstep(0.0, AirHorizonBand, abs(below)))
-            * smoothstep(AirClear, AirClear + AirGrazeReach, distance);
-        haze = 1.0 - (1.0 - haze) * (1.0 - melt);
-    }
-    return mix(color, horizonColor(dir, light), haze);
+    float mist = seaMist(world, eye);
+    return mix(color, horizonColor(dir, light), 1.0 - (1.0 - haze) * (1.0 - mist));
 }
 
 // The matte clay light every solid surface takes (Kool ClayShader, renderer/lighting ClayLight.kt): a sun that wraps
@@ -355,7 +372,7 @@ void seaSurface(realitykit::surface_parameters params) {
     float ring = abs(length(fract(rainGrid) - float2(0.5 + drift, 0.5 - drift)) - phase * 0.39);
     float splash = (1.0 - smoothstep(0.009, 0.032, ring)) * (1.0 - phase);
     color += float3(0.55, 0.74, 0.78) * (splash * overcast * detail * 0.13);
-    emit(params, linearFromDisplay(aerial(color, drawn, viewer, light, true)), 1.0);
+    emit(params, linearFromDisplay(aerial(color, drawn, viewer, light)), 1.0);
 }
 
 /// Soft shade under pines and stones: unlit vertex colour with alpha (Kool translucentSurface).

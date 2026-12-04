@@ -103,7 +103,7 @@ internal class CoastalWater : KslShader("Coastal water") {
                     )
                     val splash = (1f.const - smoothStep(0.009f.const, 0.032f.const, ring)) * (1f.const - phase)
                     color += float3Value(0.55f, 0.74f, 0.78f) * (splash * overcast * detail * 0.13f.const)
-                    colorOutput(aerial(color, drawn.output, camera, sky, sea = true), 1f.const)
+                    colorOutput(aerial(color, drawn.output, camera, sky), 1f.const)
                 }
             }
         }

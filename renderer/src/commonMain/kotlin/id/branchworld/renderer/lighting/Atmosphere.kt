@@ -3,6 +3,7 @@ package id.branchworld.renderer.lighting
 import id.branchworld.renderer.geometry.HorizonBend
 import id.branchworld.renderer.geometry.Point3
 import id.branchworld.renderer.geometry.Rgba
+import id.branchworld.renderer.geometry.SEA_LEVEL
 import id.branchworld.renderer.geometry.WorldPalette
 import id.branchworld.renderer.geometry.length
 import id.branchworld.renderer.geometry.times
@@ -15,7 +16,8 @@ import kotlin.math.pow
 /**
  * The air over the island and its sea: the sky behind them and the haze over distant land and water. Both read one
  * [horizonColor], so the sea melts into the sky at the curved horizon with no seam. The sky runs from [horizon] at the
- * sea's true horizon ([HorizonBend.horizonDip]) up to [zenith]. Kool (`SkyDome`, `HorizonBend.kool.kt`) and Metal
+ * sea's true horizon ([HorizonBend.horizonDip]) up to [zenith]. Far land and sea veil by one rule, so an island on the
+ * horizon stands in its own sea ([seaMist]). Kool (`SkyDome`, `HorizonBend.kool.kt`) and Metal
  * (`skySurface`, `aerial` in `WorldShaders.metal`) evaluate the same formulas as [sky] and [aerial].
  */
 internal data class Atmosphere(
@@ -45,28 +47,43 @@ internal data class Atmosphere(
     }
 
     /**
-     * [color] of a drawn [point] seen from [eye], veiled by the air between them. The open [sea] also melts into the
-     * sky near the horizon; land never does, so islands on the horizon keep their own colours.
+     * [color] of a drawn [point] seen from [eye], veiled by the air between them. Every surface, land, plants, rocks,
+     * rivers and sea alike, takes the same air, so a far island and the sea round it veil together.
      */
-    fun aerial(color: Rgba, eye: Point3, point: Point3, sea: Boolean = false): Rgba {
+    fun aerial(color: Rgba, eye: Point3, point: Point3): Rgba {
         val toPoint = point - eye
         val distance = toPoint.length()
         if (distance <= 0f) return color
-        return color.mix(horizonColor(toPoint * (1f / distance)), hazeAt(eye, point, sea))
+        return color.mix(horizonColor(toPoint * (1f / distance)), hazeAt(eye, point))
     }
 
     /** How much of the air's colour a drawn [point] seen from [eye] takes, from 0 (clear) to 1. */
-    fun hazeAt(eye: Point3, point: Point3, sea: Boolean = false): Float {
+    fun hazeAt(eye: Point3, point: Point3): Float {
         if (!AIR_HAZE) return 0f
         val toPoint = point - eye
         val distance = toPoint.length()
         if (distance <= 0f) return 0f
-        val dir = toPoint * (1f / distance)
-        val air = airAmount(distance, dir, HorizonBend.surfaceNormal(point), thickness)
-        if (!sea) return air
-        val belowHorizon = -asin(dir.y.coerceIn(-1f, 1f)) - HorizonBend.horizonDip(eye, dir.x, dir.z)
-        return 1f - (1f - air) * (1f - horizonMelt(distance, belowHorizon))
+        val air = airAmount(distance, toPoint * (1f / distance), HorizonBend.surfaceNormal(point), thickness)
+        return 1f - (1f - air) * (1f - seaMist(eye, point))
     }
+}
+
+/**
+ * The thin mist lying on the sea near its horizon over a drawn [point] seen from [eye] (E-G9). It is read at the
+ * point's foot, the sea directly under it, so the open sea melts into the sky at its horizon, land at the waterline
+ * takes exactly the mist of the water beside it, and the mist thins with height so far islands rise out of it.
+ */
+internal fun seaMist(eye: Point3, point: Point3): Float {
+    val flat = HorizonBend.unbend(point)
+    val foot = HorizonBend.bend(Point3(flat.x, SEA_LEVEL, flat.z))
+    val toFoot = foot - eye
+    val distance = toFoot.length()
+    if (distance <= 0f) return 0f
+    val dir = toFoot * (1f / distance)
+    // A foot hidden behind the curve of the sea lies past the horizon: it takes the horizon's full mist.
+    val hidden = ((eye - foot) dot HorizonBend.surfaceNormal(foot)) <= 0f
+    val belowHorizon = if (hidden) 0f else -asin(dir.y.coerceIn(-1f, 1f)) - HorizonBend.horizonDip(eye, dir.x, dir.z)
+    return horizonMelt(distance, belowHorizon) * exp(-max(flat.y - SEA_LEVEL, 0f) / AIR_MIST_HEIGHT)
 }
 
 /** The atmosphere for the shown weather and time of day. */
@@ -145,6 +162,12 @@ internal const val AIR_SHELL = 12f
 
 /** Radians below the sea's horizon over which the sea melts into the sky's colour (about 30 pixels, E-G8). */
 internal const val AIR_HORIZON_BAND = 0.035f
+
+/**
+ * The sea's horizon mist thins to about a third this many units above the water: an islet's shore melts with the sea
+ * round it while its hills and pines keep their colours (E-G9).
+ */
+internal const val AIR_MIST_HEIGHT = 0.35f
 
 /** Facing is never taken below this, so a view along the surface gathers a long but finite path. */
 internal const val AIR_MIN_FACING = 0.005f

@@ -11,6 +11,7 @@ import id.branchworld.renderer.lighting.AIR_GRAZE_REACH
 import id.branchworld.renderer.lighting.AIR_HAZE
 import id.branchworld.renderer.lighting.AIR_HORIZON_BAND
 import id.branchworld.renderer.lighting.AIR_MIN_FACING
+import id.branchworld.renderer.lighting.AIR_MIST_HEIGHT
 import id.branchworld.renderer.lighting.AIR_SHELL
 import id.branchworld.renderer.lighting.Atmosphere
 import id.branchworld.renderer.lighting.SUN_CORE
@@ -104,15 +105,15 @@ internal fun KslScopeBuilder.horizonColor(dir: KslExprFloat3, air: AirUniforms):
 }
 
 /**
- * [color] of the drawn point [world] veiled by the air between it and the eye ([Atmosphere.aerial]); the open [sea]
- * also melts into the sky near its horizon ([horizonMelt]).
+ * [color] of the drawn point [world] veiled by the air between it and the eye ([Atmosphere.aerial]): the air along the
+ * view, then the sea's horizon mist read at the point's foot and thinned by its height ([seaMist]). Land, plants and
+ * water all take it alike.
  */
 internal fun KslScopeBuilder.aerial(
     color: KslExprFloat3,
     world: KslExprFloat3,
     camera: CameraData,
     air: AirUniforms,
-    sea: Boolean = false,
 ): KslExprFloat3 {
     if (!AIR_HAZE) return color
     val toPoint = float3Var(world - camera.position)
@@ -121,13 +122,28 @@ internal fun KslScopeBuilder.aerial(
     val facing = float1Var(clamp(-dot(dir, horizonUp(world)), AIR_MIN_FACING.const, 1f.const))
     val path = min(distance, AIR_SHELL.const / facing)
     val haze = float1Var(1f.const - exp(-max(path - AIR_CLEAR.const, 0f.const) / air.sun.w))
-    if (sea) {
-        val below = float1Var(-asin(clamp(dir.y, (-1f).const, 1f.const)) - horizonDip(camera.position, dir))
-        val melt = float1Var(
-            (1f.const - smoothStep(0f.const, AIR_HORIZON_BAND.const, abs(below))) *
-                smoothStep(AIR_CLEAR.const, (AIR_CLEAR + AIR_GRAZE_REACH).const, distance),
-        )
-        haze set 1f.const - (1f.const - haze) * (1f.const - melt)
-    }
-    return mix(color, horizonColor(dir, air), haze)
+    val mist = seaMist(world, camera.position)
+    return mix(color, horizonColor(dir, air), 1f.const - (1f.const - haze) * (1f.const - mist))
+}
+
+/** The sea's horizon mist over the drawn point [world] seen from [eye] ([id.branchworld.renderer.lighting.seaMist]). */
+private fun KslScopeBuilder.seaMist(world: KslExprFloat3, eye: KslExprFloat3): KslExprFloat1 {
+    // Unbend: the point's height above the sea and its flat distance from the centre (HorizonBend.unbend).
+    val d = float1Var(max(length(world.xz), 0.00001f.const))
+    val across = float1Var(max(d - HORIZON_FLAT_CORE.const, 0f.const))
+    val up = float1Var(world.y + HORIZON_RADIUS.const)
+    val altitude = float1Var(sqrt(across * across + up * up) - HORIZON_RADIUS.const)
+    val flatReach = float1Var(min(d, HORIZON_FLAT_CORE.const) + atan2(across, up) * HORIZON_RADIUS.const)
+    val way = float2Var(world.xz / d)
+    val flatFoot = float3Var(float3Value(way.x * flatReach, 0f.const, way.y * flatReach))
+    val foot = float3Var(bendToHorizon(flatFoot).position)
+    val toFoot = float3Var(foot - eye)
+    val distance = float1Var(max(length(toFoot), 0.0001f.const))
+    val dir = float3Var(toFoot / distance)
+    // A foot hidden behind the curve of the sea lies past the horizon and takes its full mist.
+    val hidden = step(dot(eye - foot, horizonUp(foot)), 0f.const)
+    val below = float1Var((-asin(clamp(dir.y, (-1f).const, 1f.const)) - horizonDip(eye, dir)) * (1f.const - hidden))
+    val melt = (1f.const - smoothStep(0f.const, AIR_HORIZON_BAND.const, abs(below))) *
+        smoothStep(AIR_CLEAR.const, (AIR_CLEAR + AIR_GRAZE_REACH).const, distance)
+    return float1Var(melt * exp(-max(altitude, 0f.const) / AIR_MIST_HEIGHT.const))
 }
