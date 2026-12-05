@@ -13,8 +13,15 @@ Welcome to BranchWorld! **Create a world. Fill it with life. Watch what it becom
 
 BranchWorld is a 3D living-world sandbox built with Kotlin Multiplatform. Set down animals and plants on a small island and watch them live on their own. Nothing is scripted.
 
+<p align="center">
+  <a href="https://youtu.be/Fxp6zMKXKtg">
+    <img src="https://img.youtube.com/vi/Fxp6zMKXKtg/maxresdefault.jpg" alt="Watch the BranchWorld video on YouTube" width="720">
+  </a>
+</p>
+
 Some handy links:
 
+* [Watch the video](https://youtu.be/Fxp6zMKXKtg)
 * [Play in the browser](https://hib4.github.io/BranchWorld/)
 * [How to play](docs/PLAYING.md)
 * [Building and running](docs/BUILDING.md)
