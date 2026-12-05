@@ -21,6 +21,7 @@ object BrandArt {
     val MONO_WALNUT = wordmark(Wood.WALNUT, Wood.WALNUT, Wood.WALNUT)
     val MONO_CREAM = wordmark(Wood.PALE_INK, Wood.PALE_INK, Wood.PALE_INK)
     val HORIZONTAL = horizontal(WORDMARK_ON_BEECH)
+    val HORIZONTAL_ON_ISLAND = horizontal(WORDMARK_ON_ISLAND)
     val STACKED = stacked(WORDMARK_ON_ISLAND)
 }
 

@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/brand/branchworld.svg" alt="BranchWorld" width="380">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/branchworld-island.svg">
+    <img src="assets/brand/branchworld.svg" alt="BranchWorld" width="380">
+  </picture>
 </p>
 
 [![Web build](https://github.com/hib4/BranchWorld/actions/workflows/web.yml/badge.svg)](https://github.com/hib4/BranchWorld/actions/workflows/web.yml)

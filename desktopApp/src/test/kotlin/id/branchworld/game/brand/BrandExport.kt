@@ -80,6 +80,7 @@ internal fun textAssets(): Map<String, String> = buildMap {
     put("assets/brand/wordmark-walnut.svg", svg(BrandArt.MONO_WALNUT))
     put("assets/brand/wordmark-cream.svg", svg(BrandArt.MONO_CREAM))
     put("assets/brand/branchworld.svg", svg(BrandArt.HORIZONTAL))
+    put("assets/brand/branchworld-island.svg", svg(BrandArt.HORIZONTAL_ON_ISLAND))
     put("assets/brand/branchworld-stacked.svg", svg(BrandArt.STACKED))
     put("assets/brand/icon.svg", svg(appIcon(1024)))
     put("$ANDROID_RES/drawable/ic_launcher_foreground.xml", androidVector(androidMark(BrandArt.MARK)))
