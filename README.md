@@ -31,26 +31,6 @@ Some handy links:
 * [Architecture](docs/ARCHITECTURE.md)
 * [Assets and credits](docs/ASSETS.md)
 
-## Features
-
-* **Create** – Start from a named island or your own seed, empty or already wild.
-* **Populate** – Set down rabbits, wolves, deer, foxes, trees and grass by hand.
-* **Observe** – Animals graze, hunt, form packs and raise young. Tap one to see what it is doing and why.
-* **Experiment** – Rewind to any moment, try another way, and compare the two histories.
-* **Discover** – Every boom, crash and wildfire is recorded with its causes, and the most striking moments are retold as short tales.
-* **Take your time** – Watch one animal, skip ahead to the next thing that happens, or frame the island in photo mode. Share a world as a code that rebuilds every history.
-
-## How to play
-
-| Action | Touch | Mouse and keyboard |
-| --- | --- | --- |
-| Set down or select | Tap | Click |
-| Orbit | Drag one finger | Drag, or arrow keys |
-| Pan | Drag two fingers | Right-drag, or Shift and arrow keys |
-| Zoom | Pinch | Scroll, or `+` and `-` |
-
-On first launch a short film and a tour show you around. Pick an animal or plant from the dock, then tap the island. Worlds save automatically. The full guide is in [docs/PLAYING.md](docs/PLAYING.md).
-
 ## Build environment requirements
 
 * JDK 21
@@ -78,6 +58,26 @@ On first launch a short film and a tour show you around. Pick an animal or plant
 For iOS, open `iosApp/iosApp.xcodeproj` in Xcode and run the `iosApp` scheme.
 
 See [docs/BUILDING.md](docs/BUILDING.md) for tests, devices and release builds.
+
+## Features
+
+* **Create** – Start from a named island or your own seed, empty or already wild.
+* **Populate** – Set down rabbits, wolves, deer, foxes, trees and grass by hand.
+* **Observe** – Animals graze, hunt, form packs and raise young. Tap one to see what it is doing and why.
+* **Experiment** – Rewind to any moment, try another way, and compare the two histories.
+* **Discover** – Every boom, crash and wildfire is recorded with its causes, and the most striking moments are retold as short tales.
+* **Take your time** – Watch one animal, skip ahead to the next thing that happens, or frame the island in photo mode. Share a world as a code that rebuilds every history.
+
+## How to play
+
+| Action | Touch | Mouse and keyboard |
+| --- | --- | --- |
+| Set down or select | Tap | Click |
+| Orbit | Drag one finger | Drag, or arrow keys |
+| Pan | Drag two fingers | Right-drag, or Shift and arrow keys |
+| Zoom | Pinch | Scroll, or `+` and `-` |
+
+On first launch a short film and a tour show you around. Pick an animal or plant from the dock, then tap the island. Worlds save automatically. The full guide is in [docs/PLAYING.md](docs/PLAYING.md).
 
 ## Contributing
 
