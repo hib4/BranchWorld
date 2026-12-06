@@ -298,12 +298,14 @@ class DesktopEcologyUiTest {
         waitUntil { mix == WorldAmbience.Silent }
         onNodeWithText("World sounds").performClick()
         waitUntil { mix == WorldAmbience.Sunlit }
-        // Music has its own switch, and the music's CC BY credit is in Settings.
+        // Music has its own switch; the CC BY music, OFL fonts and open-source libraries are credited in Settings.
         onNodeWithText("Music").performScrollTo().performClick()
         waitUntil { musicStopped > 0 }
         onNodeWithText("Music").performScrollTo().performClick()
         onNodeWithText("Credits").performScrollTo()
         onNodeWithText("Tom Feldmann", substring = true).assertExists()
+        onNodeWithText("SIL Open Font License", substring = true).assertExists()
+        onNodeWithText("open-source libraries", substring = true).assertExists()
         runOnIdle { owner.lifecycle.currentState = Lifecycle.State.STARTED }
         waitUntil { mix == WorldAmbience.Silent }
         runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }

@@ -6,7 +6,7 @@
 </p>
 
 [![Web build](https://github.com/hib4/BranchWorld/actions/workflows/web.yml/badge.svg)](https://github.com/hib4/BranchWorld/actions/workflows/web.yml)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF.svg?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF.svg)](https://kotlinlang.org)
 [![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.12.2-4285F4.svg)](https://www.jetbrains.com/compose-multiplatform/)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web-3B7A57.svg)](#kotlin-multiplatform)
 
@@ -88,4 +88,4 @@ On first launch a short film and a tour show you around. Pick an animal or plant
 
 ## License
 
-BranchWorld's code is licensed under the [Apache License 2.0](LICENSE). Music, sounds, models and fonts by other creators keep their own licences; see [Assets and credits](docs/ASSETS.md).
+Copyright 2026 Hibatullah Fawwaz Hana. BranchWorld's code is licensed under the [Apache License 2.0](LICENSE) (see also [NOTICE](NOTICE)). Music, sounds, models and fonts by other creators keep their own licences; see [Assets and credits](docs/ASSETS.md).

@@ -265,18 +265,26 @@ internal fun SettingsSheet(
                     settings.earlierStories,
                 ) { onChange(settings.copy(earlierStories = it)) }
             }
-            Text(
-                stringResource(Res.string.settings_credits),
-                Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                stringResource(Res.string.credits_music),
-                style = MaterialTheme.typography.bodySmall,
-                color = Wood.WALNUT_SOFT,
-            )
+            Credits()
             DeveloperUnlock(settings, onChange)
         }
+    }
+}
+
+/** Settings → Credits: the music's required CC BY credit, then the fonts and the open-source libraries. */
+@Composable
+private fun ColumnScope.Credits() {
+    Text(
+        stringResource(Res.string.settings_credits),
+        Modifier.padding(top = 8.dp),
+        style = MaterialTheme.typography.titleMedium,
+    )
+    for (credit in CREDITS) {
+        Text(
+            stringResource(credit),
+            style = MaterialTheme.typography.bodySmall,
+            color = Wood.WALNUT_SOFT,
+        )
     }
 }
 
@@ -322,3 +330,6 @@ private fun ColumnScope.DeveloperUnlock(settings: GameSettings, onChange: (GameS
 }
 
 private const val DEVELOPER_TAPS = 7
+
+/** The credit lines in [Credits], in the order they are shown. */
+private val CREDITS = listOf(Res.string.credits_music, Res.string.credits_fonts, Res.string.credits_software)

@@ -1,0 +1,23 @@
+BranchWorld
+Copyright 2026 Hibatullah Fawwaz Hana
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It includes third-party material under its own licence. The full list, with sources
+and the files each covers, is in docs/ASSETS.md.
+
+Music: Plains2, Village3 and MysticalForest1 by Tom Feldmann
+(https://tomfeldmann.itch.io/free-wild-music-pack), from the Free Wild Music Pack,
+licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Converted to MP3, faded and balanced in loudness.
+
+Fonts: Fredoka, Copyright 2016 The Fredoka Project Authors
+(https://github.com/hafontia/Fredoka-One), and Nunito, Copyright 2014 The Nunito
+Project Authors (https://github.com/googlefonts/nunito), both licensed under the
+SIL Open Font License, Version 1.1 (assets/fonts/).
+
+Models and sounds by Kenney (www.kenney.nl) and Kay Lousberg (www.kaylousberg.com),
+dedicated to the public domain under CC0 1.0 (assets/licenses/).
+
+Open-source libraries, including Kotlin, Compose Multiplatform, AndroidX, Kool,
+Skiko, LWJGL and JavaMP3, are used under the Apache License 2.0, BSD, MIT and zlib
+licences listed in docs/ASSETS.md.
